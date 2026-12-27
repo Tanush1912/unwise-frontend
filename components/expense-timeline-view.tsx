@@ -2,9 +2,10 @@
 
 import { Expense } from "@/components/group-details-page"
 import { Pizza, Beer, UtensilsCrossed, Banknote, Car, ShoppingBag, Coffee, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, MapPin, Pencil, User, Users } from "lucide-react"
-import { useState, useMemo } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { WindowVirtualizer } from "virtua"
+import { CacheSnapshot, WindowVirtualizer, WindowVirtualizerHandle } from "virtua"
+import { savedPlace, savePlace } from "@/lib/place"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
 import { dayName } from "@/components/expense-list-view"
@@ -45,8 +46,15 @@ export const ExpenseTimelineView = ({
   currentUserId,
 }: ExpenseTimelineViewProps) => {
   const router = useRouter()
-  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest")
-  const [viewMode, setViewMode] = useState<"personal" | "group">("personal")
+  const [place] = useState(() => savedPlace<{ sortOrder: "newest" | "oldest"; viewMode: "personal" | "group"; top: number; cache?: CacheSnapshot }>("timeline"))
+  const [sortOrder, setSortOrder] = useState(place?.sortOrder ?? "newest")
+  const [viewMode, setViewMode] = useState(place?.viewMode ?? "personal")
+  const daysRef = useRef<WindowVirtualizerHandle>(null)
+  useLayoutEffect(() => { if (place) window.scrollTo(0, place.top) }, [place])
+  const open = (path: string) => {
+    savePlace("timeline", { sortOrder, viewMode, top: window.scrollY, cache: daysRef.current?.cache })
+    router.push(path)
+  }
 
   const { data: history } = useGroupHistory(groupId)
   const { data: memories } = useMemories(groupId)
@@ -100,7 +108,7 @@ export const ExpenseTimelineView = ({
           {/* Sort Toggle */}
           <button
             onClick={() => setSortOrder(sortOrder === "newest" ? "oldest" : "newest")}
-            className="flex items-center gap-2 px-4 py-2 border-2 border-black rounded-xl font-bold bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all group"
+            className="flex items-center gap-2 px-3 py-2 border-2 border-black rounded-xl text-sm font-bold whitespace-nowrap bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none transition-all group"
           >
             {sortOrder === "newest" ? (
               <>
@@ -121,7 +129,7 @@ export const ExpenseTimelineView = ({
           <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-black z-0" />
 
           {/* Only the days near the screen exist: a phone froze for seconds on a few thousand bills. */}
-          <WindowVirtualizer>
+          <WindowVirtualizer ref={daysRef} cache={place?.cache}>
             {groupedByDate.map(([dateKey, entries]) => {
               const todayKey = format(new Date(), "yyyy-MM-dd")
               const isToday = dateKey === todayKey
@@ -146,12 +154,12 @@ export const ExpenseTimelineView = ({
                         key={expense.id}
                         expense={expense}
                         currentUserId={currentUserId}
-                        onClick={() => router.push(`/expenses/${expense.id}`)}
+                        onClick={() => open(`/expenses/${expense.id}`)}
                         viewMode={viewMode}
                         memory={memories?.[expense.id]}
                       />
                     ) : (
-                      <TimelineChange key={event.id} event={event} nameOf={nameOf} onClick={() => router.push(`/expenses/${event.expense_id}/history`)} />
+                      <TimelineChange key={event.id} event={event} nameOf={nameOf} onClick={() => open(`/expenses/${event.expense_id}/history`)} />
                     ))}
                   </div>
                 </div>

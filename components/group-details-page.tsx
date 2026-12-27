@@ -55,6 +55,7 @@ import { PageTransition } from "@/components/page-transition"
 import { CurrencyTabs } from "@/components/currency-tabs"
 import { hasStory, useAnswerTrip, useShowStory, useWrapped, WrappedFacts } from "@/hooks/use-wrapped"
 import { Debt, DEFAULT_CURRENCY } from "@/lib/currency"
+import { savedPlace, savePlace } from "@/lib/place"
 
 const OWL_BAR_HIDDEN = "unwise-owl-bar-hidden"
 /** The offered story that this person has already seen or put away. */
@@ -95,7 +96,12 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
     <CurrencyTabs currencies={spendCurrencies} value={statsCurrency} onChange={setPickedStatsCurrency} />
   )
   const currentUserId = user?.id || ""
-  const [activeTab, setActiveTab] = useState("list")
+  const [activeTab, setActiveTab] = useState(() => savedPlace<string>("tab") ?? "list")
+  // There are more tabs than fit on a phone.
+  useEffect(() => {
+    const isCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    document.querySelector("[role=tab][data-state=active]")?.scrollIntoView({ block: "nearest", inline: "center", behavior: isCalm ? "auto" : "smooth" })
+  }, [activeTab])
   const [isOwlOpen, setIsOwlOpen] = useState(false)
   const [isOwlBarHidden, setIsOwlBarHidden] = useState(false)
   const hasOwl = (group?.members.length ?? 0) > 1
@@ -300,7 +306,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
         <RecurringProblemBar bills={recurring} onOpen={() => setIsRecurringOpen(true)} />
         <SuggestionsBar groupId={groupId} members={group.members} />
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <Tabs value={activeTab} onValueChange={(tab) => { setActiveTab(tab); savePlace("tab", tab) }} className="w-full">
           <div className="sticky top-[56px] z-30 bg-white border-b-2 border-black h-[48px] flex-shrink-0">
             <TabsList className="h-full overflow-x-auto flex-nowrap">
               <TabsTrigger value="list" className="py-3 shrink-0">

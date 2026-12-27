@@ -2,7 +2,7 @@
 
 import { Expense } from "@/components/group-details-page"
 import { format, isThisYear, parseISO } from "date-fns"
-import { useState, useMemo } from "react"
+import { useLayoutEffect, useMemo, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Pizza, Beer, Coffee, UtensilsCrossed, Car, ShoppingBag, Banknote, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, CloudOff } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -12,13 +12,21 @@ interface ExpenseListViewProps {
   expenses: Expense[]
   currentUserId: string
 }
-import { VList } from "virtua"
+import { CacheSnapshot, VList, VListHandle } from "virtua"
+import { savedPlace, savePlace } from "@/lib/place"
 
 export const dayName = (day: Date) => format(day, isThisYear(day) ? "EEEE, MMMM d" : "EEEE, MMMM d, yyyy")
 
 export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProps) => {
   const router = useRouter()
-  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest")
+  const [place] = useState(() => savedPlace<{ sortOrder: "newest" | "oldest"; offset: number; cache: CacheSnapshot }>("list"))
+  const [sortOrder, setSortOrder] = useState(place?.sortOrder ?? "newest")
+  const listRef = useRef<VListHandle>(null)
+  useLayoutEffect(() => { if (place) listRef.current?.scrollTo(place.offset) }, [place])
+  const open = (id: string) => {
+    if (listRef.current) savePlace("list", { sortOrder, offset: listRef.current.scrollOffset, cache: listRef.current.cache })
+    router.push(`/expenses/${id}`)
+  }
 
   const sortedExpenses = useMemo(() => {
     return [...expenses].sort((a, b) => {
@@ -63,6 +71,8 @@ export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProp
   return (
     <div className="bg-white h-full relative">
       <VList
+        ref={listRef}
+        cache={place?.cache}
         className="h-full"
         style={{ height: 'calc(100vh - 110px)' }}
       >
@@ -126,7 +136,7 @@ export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProp
               key={item.id}
               expense={item.data}
               currentUserId={currentUserId}
-              onClick={() => router.push(`/expenses/${item.data.id}`)}
+              onClick={() => open(item.data.id)}
             />
           )
         })}
@@ -212,7 +222,7 @@ function ExpenseListItem({
               "text-sm font-bold",
               isRecipient ? "text-green-600" : "text-orange-600"
             )}>
-              {isRecipient ? "+" : "-"}{formatMoney(amount, expense.currency, 0)}
+              {isRecipient ? "+" : "-"}{formatMoney(amount, expense.currency)}
             </p>
           </div>
         )}
