@@ -34,6 +34,8 @@ import { OwlBar, OwlButton, WhoseTurn } from "@/components/whose-turn"
 import { CodeDrawer } from "@/components/code-drawer"
 import { SuggestionsBar } from "@/components/suggestions-bar"
 import { TabBar } from "@/components/tab-bar"
+import { BudgetBar, BudgetDrawer } from "@/components/budget"
+import { useBudget } from "@/hooks/use-budget"
 import { useOpenTab } from "@/hooks/use-tab"
 import { tileTotal } from "@/lib/tab-items"
 import { WrappedBar } from "@/components/wrapped-entry"
@@ -91,6 +93,8 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
   const { data: wrapped } = useWrapped(groupId)
   const { data: openTab } = useOpenTab(groupId)
+  const { data: budget } = useBudget(groupId)
+  const [isBudgetOpen, setIsBudgetOpen] = useState(false)
   const answerTrip = useAnswerTrip(groupId ?? "")
   const showStory = useShowStory(groupId ?? "")
   /** Has dates when someone asked for the story themselves, so the others have not seen it. */
@@ -267,6 +271,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
         )}
 
         {openTab && <TabBar openedAt={openTab.opened_at} count={openTab.tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)} onOpen={() => router.push(`/groups/${groupId}/tab`)} />}
+        {budget && <BudgetBar budget={budget} onOpen={() => setIsBudgetOpen(true)} />}
         <SuggestionsBar groupId={groupId} members={group.members} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
@@ -343,6 +348,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
               members={group.members}
               totalSpend={statsTotalSpend}
               currency={statsCurrency}
+              onSetBudget={budget === null ? () => setIsBudgetOpen(true) : undefined}
             />
           </TabsContent>
 
@@ -389,6 +395,8 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
             } : undefined}
           />
         )}
+
+        <BudgetDrawer groupId={groupId} currency={group.currency} expenses={expenses} isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} />
 
         <CodeDrawer isOpen={isCodeOpen} onClose={() => setIsCodeOpen(false)} group={group} />
 
