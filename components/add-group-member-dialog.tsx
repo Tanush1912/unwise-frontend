@@ -79,7 +79,7 @@ export const AddGroupMemberDialog = ({
         return null
     }, [searchQuery, searchResults, existingMemberIds, friends])
 
-    const handleAddMember = async (user: { id: string; name: string }) => {
+    const handleAddMember = async (user: { id: string; name: string; email: string }) => {
         if (existingMemberIds.has(user.id)) {
             toast.info(`${user.name} is already in this group`)
             return
@@ -89,8 +89,7 @@ export const AddGroupMemberDialog = ({
 
         setAddingUserId(user.id)
         try {
-            // Someone who was found by their address may not be known by their ID yet.
-            await onAddMember(searchQuery.includes("@") ? searchQuery.trim().toLowerCase() : user.id)
+            await onAddMember(user.email)
             toast.success(`${user.name} added to group!`)
         } catch (error) {
         } finally {
