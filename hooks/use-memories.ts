@@ -26,17 +26,16 @@ const send = async (url: string, options: RequestInit) => {
   if (!response.ok) throw await parseApiError(response)
 }
 
-export const useMemories = (groupId?: string) =>
-  useQuery({
-    queryKey: memoriesKey(groupId),
-    queryFn: async () => {
-      const response = await authFetch(`/api/groups/${groupId}/memories`)
-      if (!response.ok) throw await parseApiError(response)
-      return await response.json() as Memories
-    },
-    enabled: !!groupId,
-    retry: false,
-  })
+export const memoriesQuery = (groupId?: string) => ({
+  queryKey: memoriesKey(groupId),
+  queryFn: async () => {
+    const response = await authFetch(`/api/groups/${groupId}/memories`)
+    if (!response.ok) throw await parseApiError(response)
+    return await response.json() as Memories
+  },
+})
+
+export const useMemories = (groupId?: string) => useQuery({ ...memoriesQuery(groupId), enabled: !!groupId, retry: false })
 
 export const saveMemory = (expenseId: string, memory: { place?: string; note?: string }) =>
   send(`/api/expenses/${expenseId}/memory`, { method: "PUT", body: JSON.stringify(memory) })

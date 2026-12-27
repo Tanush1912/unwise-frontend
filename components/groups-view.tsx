@@ -1,18 +1,18 @@
 "use client"
 
-import { useMemo, useEffect, useState } from "react"
+import { useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { ChevronDown, Users, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useGroups, Group, useDashboard, fetchGroupDetails, useGroupDetails, fetchExpenseDetails } from "@/hooks/use-groups"
+import { NotOnPhone } from "@/components/connection"
+import { useAuth } from "@/contexts/auth-context"
+import { useAllGroupsOnPhone, useGroupDetails, useGroups, Group, useDashboard } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { BalanceHeader } from "./balance-header"
 import { BalanceBadge, BalanceBox } from "./balance-box"
 import { CurrencyAmount, DEFAULT_CURRENCY, formatMoney, sumByCurrency } from "@/lib/currency"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
-import { useQueryClient } from "@tanstack/react-query"
-import { useAuth } from "@/contexts/auth-context"
 import { Owl } from "@/components/owl"
 
 const getAccentColor = (name: string) => {
@@ -24,38 +24,15 @@ const getAccentColor = (name: string) => {
   return `oklch(0.75 0.15 ${h})`
 }
 
+const NO_GROUPS: Group[] = []
+
 export const GroupsView = () => {
   const router = useRouter()
-  const { user } = useAuth()
-  const queryClient = useQueryClient()
-  const { data: groupsData = [], isLoading: groupsLoading } = useGroups()
+  const { data: loadedGroups, isLoading: groupsLoading, refetch } = useGroups()
+  const groupsData = loadedGroups ?? NO_GROUPS
   const { data: dashboardData, isLoading: dashboardLoading } = useDashboard()
 
-  useEffect(() => {
-    if (groupsData.length > 0 && user?.id) {
-      groupsData.forEach(async (group: Group) => {
-        try {
-          const details = await queryClient.fetchQuery({
-            queryKey: ["group", group.id, user.id],
-            queryFn: () => fetchGroupDetails(group.id, user.id),
-            staleTime: 1000 * 60 * 5,
-          })
-
-          details.expenses.forEach((expense: any) => {
-            if (expense.type === "expense" || expense.type === "EXPENSE") {
-              queryClient.prefetchQuery({
-                queryKey: ["expense", expense.id],
-                queryFn: () => fetchExpenseDetails(expense.id),
-                staleTime: 1000 * 60 * 10
-              })
-            }
-          })
-        } catch (err) {
-          console.warn(`GroupsView: Failed to prefetch details for group ${group.id}`, err)
-        }
-      })
-    }
-  }, [groupsData, user?.id, queryClient])
+  useAllGroupsOnPhone(dashboardData?.groups)
 
   const groups = useMemo(() => {
     return groupsData.map((group: Group) => {
@@ -81,6 +58,7 @@ export const GroupsView = () => {
   if (groupsLoading || dashboardLoading) {
     return <DashboardLoading />
   }
+  if (!loadedGroups) return <NotOnPhone onRetry={refetch} />
 
   return (
     <div className="min-h-screen bg-white pb-32">

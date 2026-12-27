@@ -1,16 +1,20 @@
 "use client"
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState } from "react"
 
 let globalQueryClient: QueryClient | null = null
 
 export function getQueryClient(): QueryClient {
     if (!globalQueryClient) {
+        // It assumes a connection until it hears otherwise, but the app can be opened without one.
+        if (typeof navigator !== "undefined") onlineManager.setOnline(navigator.onLine)
         globalQueryClient = new QueryClient({
             defaultOptions: {
                 queries: {
                     staleTime: 60 * 1000,
+                    // Kept on the phone too, so nothing should be forgotten while the app is open.
+                    gcTime: 14 * 24 * 60 * 60 * 1000,
                     refetchOnWindowFocus: false,
                 },
             },

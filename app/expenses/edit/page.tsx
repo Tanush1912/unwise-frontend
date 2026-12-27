@@ -1,19 +1,20 @@
+"use client"
+
+import { Suspense } from "react"
+import { useSearchParams } from "next/navigation"
 import { AddExpenseFlow } from "@/components/add-expense-flow"
 import { BottomNav } from "@/components/bottom-nav"
 
-export default async function EditExpensePage({
-    searchParams,
-}: {
-    searchParams: Promise<{ groupId?: string; expenseId?: string }>
-}) {
-    const params = await searchParams
-    return (
-        <main className="min-h-screen pb-24">
-            <AddExpenseFlow
-                groupId={params?.groupId}
-                expenseId={params?.expenseId}
-            />
-            <BottomNav />
-        </main>
-    )
+const EditExpense = () => {
+  const params = useSearchParams()
+  return <AddExpenseFlow groupId={params.get("groupId") ?? undefined} expenseId={params.get("expenseId") ?? undefined} />
+}
+
+export default function EditExpensePage() {
+  return (
+    <main className="min-h-screen pb-24">
+      <Suspense><EditExpense /></Suspense>
+      <BottomNav />
+    </main>
+  )
 }

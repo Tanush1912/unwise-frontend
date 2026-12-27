@@ -5,17 +5,19 @@ import { useRouter, useParams } from "next/navigation"
 import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { useQueryClient } from "@tanstack/react-query"
-import { useExpenseDetails, useDeleteExpense } from "@/hooks/use-groups"
+import { useExpenseDetails, useDeleteExpense, useWaiting } from "@/hooks/use-groups"
+import { useRouteId } from "@/hooks/use-route-id"
 import { useRestoreBill } from "@/hooks/use-history"
 import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
 import { BillMemory } from "@/components/bill-memory"
 import { RepeatDrawer } from "@/components/recurring"
+import { questionOf } from "@/components/waiting"
 import { EVERY, useRecurring, useStopRepeating } from "@/hooks/use-recurring"
 import { ExpenseChat } from "@/components/expense-chat"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
-import { ChevronLeft, History, MoreVertical, Repeat, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
+import { ChevronLeft, ChevronRight, CloudOff, History, MoreVertical, Repeat, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -49,8 +51,9 @@ export default function ExpensePage() {
     const queryClient = useQueryClient()
     const deleteMutation = useDeleteExpense()
     const restore = useRestoreBill()
-    const expenseId = params.expenseId as string
+    const expenseId = useRouteId(params.expenseId as string)
     const { data: expense, isLoading, isError, refetch } = useExpenseDetails(expenseId)
+    const problem = useWaiting().find((item) => item.expenseId === expenseId && item.problem)
     const { data: recurring } = useRecurring(expense?.group_id)
     const repeating = recurring?.find((r) => r.id === expense?.recurring_id)
     const stopRepeating = useStopRepeating()
@@ -72,6 +75,12 @@ export default function ExpensePage() {
 
     const handleEdit = async () => {
         if (!expense) return
+
+        // The form loads the bill itself, also without a connection.
+        if (expense.type === "expense") {
+            router.push(`/expenses/edit?expenseId=${expense.id}&groupId=${expense.group_id}`)
+            return
+        }
 
         try {
             const expenseRes = await authFetch(`/api/expenses/${expense.id}`)
@@ -118,11 +127,12 @@ export default function ExpensePage() {
     const confirmDelete = async () => {
         setIsDeleting(true)
         try {
-            await deleteMutation.mutateAsync({
+            const { isWaiting } = await deleteMutation.mutateAsync({
                 id: expenseId,
                 groupId: expense?.group_id
             })
-            toast.success("Expense deleted", {
+            if (isWaiting) toast.success("Deleted on this phone. It goes for everyone when you're back online.")
+            else toast.success("Expense deleted", {
                 action: {
                     label: "Undo",
                     // This page is closed by then, and would not hear about the result otherwise.
@@ -142,7 +152,7 @@ export default function ExpensePage() {
 
     if (isLoading) return <ExpenseSkeleton />
 
-    if (isError || (!isLoading && !expense)) {
+    if (!expense) {
         return (
             <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
                 <div className="w-20 h-20 bg-orange-100 rounded-full flex items-center justify-center mb-6 border-2 border-black shadow-[4px_4px_0_0_rgba(0,0,0,1)]">
@@ -280,7 +290,15 @@ export default function ExpensePage() {
                             </div>
                         )}
 
-                        {expense.group_id && expense.type === "expense" && <BillMemory groupId={expense.group_id} expenseId={expense.id} />}
+                        {expense.isWaiting && (problem ? (
+                            <button onClick={() => router.push(`/groups/${problem.groupId}`)} className="flex w-full items-center justify-between gap-3 rounded-xl border-2 border-black bg-[#FFD60A] px-4 py-3 text-left font-bold active:scale-[0.98] transition-transform">
+                                {questionOf(problem)} <ChevronRight className="h-5 w-5 shrink-0" strokeWidth={3} />
+                            </button>
+                        ) : (
+                            <p className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-black px-4 py-3 font-bold"><CloudOff className="h-5 w-5 shrink-0" strokeWidth={2.5} /> Only on this phone until you&apos;re online</p>
+                        ))}
+
+                        {expense.group_id && expense.type === "expense" && !expense.isWaiting && <BillMemory groupId={expense.group_id} expenseId={expense.id} />}
 
                         <div className="text-center text-xs font-bold text-gray-400 uppercase tracking-widest">
                             {format(parseISO(expense.full_date), "MMMM d, yyyy • h:mm a")}

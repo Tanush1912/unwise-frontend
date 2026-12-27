@@ -1,6 +1,8 @@
 "use client"
 
 import { useRouter } from "next/navigation"
+import { NotOnPhone, OldData } from "@/components/connection"
+import { OfflineError } from "@/lib/auth-fetch"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/contexts/auth-context"
@@ -20,13 +22,11 @@ import { QrCode, Search,
 } from "lucide-react"
 import { formatDistanceToNow, format, parseISO } from "date-fns"
 import { cn } from "@/lib/utils"
-import { useDashboard, DashboardResponse, fetchGroups, fetchGroupDetails, fetchExpenseDetails } from "@/hooks/use-groups"
-import { fetchFriends } from "@/hooks/use-friends"
+import { useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
 import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
-import { useEffect, useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
 import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
 
@@ -68,66 +68,10 @@ const getCategoryIcon = (description: string, type: string) => {
 export const Dashboard = () => {
   const router = useRouter()
   const { user, loading: authLoading } = useAuth()
-  const { data, isLoading, isError } = useDashboard()
+  const { data, isLoading, isError, error, refetch } = useDashboard()
   const [isCodeOpen, setIsCodeOpen] = useState(false)
-  const queryClient = useQueryClient()
 
-  useEffect(() => {
-    if (!user?.id) return
-
-    const startAggressivePrefetch = async () => {
-      try {
-        const allGroups = await queryClient.fetchQuery({
-          queryKey: ["groups", user.id],
-          queryFn: () => fetchGroups(user.id),
-          staleTime: 1000 * 60 * 5,
-        })
-        queryClient.prefetchQuery({
-          queryKey: ["friends"],
-          queryFn: fetchFriends,
-          staleTime: 1000 * 60 * 5,
-        })
-
-        allGroups.forEach(async (group: any) => {
-          try {
-            const details = await queryClient.fetchQuery({
-              queryKey: ["group", group.id, user.id],
-              queryFn: () => fetchGroupDetails(group.id, user.id),
-              staleTime: 1000 * 60 * 5
-            })
-
-            details.expenses.forEach((expense: any) => {
-              if (expense.type === "expense" || expense.type === "EXPENSE") {
-                queryClient.prefetchQuery({
-                  queryKey: ["expense", expense.id],
-                  queryFn: () => fetchExpenseDetails(expense.id),
-                  staleTime: 1000 * 60 * 10
-                })
-              }
-            })
-          } catch (err) {
-            console.warn(`Failed to prefetch details for group ${group.id}`, err)
-          }
-        })
-      } catch (err) {
-        console.warn("Aggressive prefetch failed at group list level", err)
-      }
-    }
-
-    startAggressivePrefetch()
-
-    if (data?.recent_activity) {
-      data.recent_activity.forEach((activity) => {
-        if (activity.type === "EXPENSE") {
-          queryClient.prefetchQuery({
-            queryKey: ["expense", activity.id],
-            queryFn: () => fetchExpenseDetails(activity.id),
-            staleTime: 1000 * 60 * 10
-          })
-        }
-      })
-    }
-  }, [user?.id, queryClient, data?.recent_activity])
+  useAllGroupsOnPhone(data?.groups)
 
   const net = sumByCurrency(data?.metrics.total_balances ?? [])
   const owe = sumByCurrency(data?.metrics.balances_owe ?? [])
@@ -137,7 +81,10 @@ export const Dashboard = () => {
     return <DashboardLoading />
   }
 
-  if (isError) {
+  // A paused request has no error either.
+  if (!data && (!isError || error instanceof OfflineError)) return <NotOnPhone onRetry={refetch} />
+
+  if (!data) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
         <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4">
@@ -155,7 +102,7 @@ export const Dashboard = () => {
     )
   }
 
-  const { groups = [], recent_activity = [] } = data || {}
+  const { groups = [], recent_activity = [] } = data
   const activeGroups = groups.filter((group) => !group.is_settled)
   // With nothing going on, the settled ones are better than an empty space.
   const shownGroups = activeGroups.length > 0 ? activeGroups : groups
@@ -214,6 +161,7 @@ export const Dashboard = () => {
 
   return (
     <div className="min-h-screen bg-white pb-32">
+      {isError && <OldData onRetry={refetch} />}
       <div className="px-4 pt-6 pb-8">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">

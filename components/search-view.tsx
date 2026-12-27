@@ -2,11 +2,12 @@
 
 import { useDeferredValue, useState } from "react"
 import { useRouter } from "next/navigation"
-import { useQuery } from "@tanstack/react-query"
+import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
 import { ArrowLeft, Search } from "lucide-react"
 import { Owl } from "@/components/owl"
-import { authFetch } from "@/lib/auth-fetch"
+import { GroupDetails, Expense } from "@/hooks/use-groups"
+import { authFetch, OfflineError } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
 import { formatMoney } from "@/lib/currency"
 import { cn } from "@/lib/utils"
@@ -25,21 +26,44 @@ interface SearchResult {
 }
 
 const DELAY = 200
+const MOST = 50
+
+/** The same search over the bills that this phone has, for when there is no connection. */
+const searchPhone = (queryClient: QueryClient, query: string): SearchResult[] => {
+  const text = query.toLowerCase()
+  const amount = text.replaceAll(",", "")
+  return queryClient.getQueriesData<{ group?: GroupDetails; expenses?: Expense[] }>({ queryKey: ["group"] }).flatMap(([, data]) => {
+    if (!data?.group || !Array.isArray(data.expenses)) return []
+    return data.expenses.flatMap((e) => {
+      const isMatch = e.description.toLowerCase().includes(text) || String(e.amount) === amount || e.paidBy.name.toLowerCase().includes(text)
+      const item = isMatch ? undefined : e.receipt_items?.find((i) => i.name.toLowerCase().includes(text))?.name
+      if (!isMatch && !item) return []
+      return [{ id: e.id, group_id: data.group!.id, group_name: data.group!.name, description: e.description, amount: e.amount, currency: e.currency, date: e.date, paid_by: e.paidBy.name, item }]
+    })
+  }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, MOST)
+}
 
 export const SearchView = () => {
   const router = useRouter()
   const [text, setText] = useState("")
   const query = useDeferredValue(text.trim())
+  const queryClient = useQueryClient()
   const { data: results, isFetching, error } = useQuery({
     queryKey: ["search", query],
     queryFn: async ({ signal }) => {
       // Waits for a pause in typing. Another letter cancels this one.
       await new Promise((resolve) => setTimeout(resolve, DELAY))
       if (signal.aborted) return []
-      const response = await authFetch(`/api/search?${new URLSearchParams({ q: query })}`, { signal })
-      if (!response.ok) throw await parseApiError(response)
-      return await response.json() as SearchResult[]
+      try {
+        const response = await authFetch(`/api/search?${new URLSearchParams({ q: query })}`, { signal })
+        if (!response.ok) throw await parseApiError(response)
+        return await response.json() as SearchResult[]
+      } catch (error) {
+        if (!(error instanceof OfflineError)) throw error
+        return searchPhone(queryClient, query)
+      }
     },
+    networkMode: "always",
     enabled: query.length >= 2,
     placeholderData: (previous) => (query.length >= 2 ? previous : undefined),
     staleTime: 0,

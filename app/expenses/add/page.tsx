@@ -1,17 +1,31 @@
+"use client"
+
+import { Suspense } from "react"
+import { useSearchParams } from "next/navigation"
 import { AddExpenseFlow } from "@/components/add-expense-flow"
 import { BottomNav } from "@/components/bottom-nav"
 
-export default async function AddExpensePage({
-  searchParams,
-}: {
-  searchParams: Promise<{ groupId?: string; payer?: string; with?: string; suggestion?: string; description?: string; amount?: string; currency?: string; tab?: string; version?: string }>
-}) {
-  const params = await searchParams
+// Read in the browser, because the app can open this page from the phone without a server.
+const AddExpense = () => {
+  const params = useSearchParams()
+  const get = (name: string) => params.get(name) ?? undefined
+  const [suggestion, tab] = [get("suggestion"), get("tab")]
+  return (
+    <AddExpenseFlow
+      groupId={get("groupId")}
+      payerId={get("payer")}
+      withIds={get("with")?.split(",")}
+      suggestion={suggestion ? { id: suggestion, description: get("description") ?? "", amount: get("amount") ?? "", currency: get("currency") } : undefined}
+      tab={tab ? { id: tab, version: Number(get("version")), currency: get("currency") } : undefined}
+    />
+  )
+}
+
+export default function AddExpensePage() {
   return (
     <main className="min-h-screen pb-24">
-      <AddExpenseFlow groupId={params?.groupId} payerId={params?.payer} withIds={params?.with?.split(",")} suggestion={params?.suggestion ? { id: params.suggestion, description: params.description ?? "", amount: params.amount ?? "", currency: params.currency } : undefined} tab={params?.tab ? { id: params.tab, version: Number(params.version), currency: params.currency } : undefined} />
+      <Suspense><AddExpense /></Suspense>
       <BottomNav />
     </main>
   )
 }
-

@@ -28,7 +28,10 @@ import { SplitMethodDrawer } from "@/components/split-method-drawer"
 import { useExpenseStore } from "@/store/expense-store"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
-import { authFetch } from "@/lib/auth-fetch"
+import { authFetch, canSend, OfflineError, SAVES_WITHIN } from "@/lib/auth-fetch"
+import { alsoChangeNext, wait, waitingFor } from "@/lib/outbox"
+import { NotOnPhone } from "@/components/connection"
+import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
 import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
@@ -39,26 +42,6 @@ import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
-
-interface SavedExpense {
-  id: string
-  recurring_id?: string
-  updated_at: string
-  description: string
-  total_amount: number
-  currency: string
-  date: string
-  split_method: "EQUAL" | "EXACT_AMOUNT" | "PERCENTAGE" | "SHARES" | "ITEMIZED"
-  tax: number
-  cgst: number
-  sgst: number
-  service_charge: number
-  adjustments?: SavedAdjustment[]
-  receipt_image_url?: string
-  payers?: Array<{ user_id: string; amount_paid: number }>
-  splits?: Array<{ user_id: string; amount: number; percentage?: number; shares?: number }>
-  receipt_items?: Array<{ id: string; name: string; price: number; assignments?: Array<{ user_id: string }> }>
-}
 
 const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE", shares: "SHARES" } as const
 
@@ -141,7 +124,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
 
   const { receiptItems, adjustments, totalAmount, setReceipt, resetReceipt } = useExpenseStore()
-  const { data: groups = [] } = useGroups()
+  const { data: groups, isLoading: isLoadingGroups, refetch: refetchGroups } = useGroups()
   const [repeat, setRepeat] = useState<Every | null>(null)
   const [isRepeatOpen, setIsRepeatOpen] = useState(false)
   const { data: recurring } = useRecurring(expenseId ? internalGroupId : undefined)
@@ -157,11 +140,22 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const { data: savedExpense, isError, refetch } = useQuery({
     queryKey: ["expense-edit", expenseId],
     queryFn: async () => {
-      const response = await authFetch(`/api/expenses/${expenseId}`)
-      if (!response.ok) throw await parseApiError(response)
-      return await response.json() as SavedExpense
+      // What is still waiting on this phone is newer than what the server has.
+      const waiting = waitingFor(expenseId, user?.id)
+      if (waiting?.body) return fromBody(waiting.body, waiting.expenseId, waiting.base)
+      try {
+        const response = await authFetch(`/api/expenses/${expenseId}`)
+        if (!response.ok) throw await parseApiError(response)
+        return await response.json() as SavedExpense
+      } catch (error) {
+        const known = error instanceof OfflineError && detailsData?.expenses.find((e) => e.id === expenseId)?.saved
+        if (!known) throw error
+        return known
+      }
     },
-    enabled: !!expenseId && !!user,
+    networkMode: "always",
+    // The group is what there is to go by without a connection.
+    enabled: !!expenseId && !!user && !!detailsData,
     retry: 1,
     staleTime: Infinity,
     gcTime: 0,
@@ -336,33 +330,60 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
     isSavingRef.current = true
     setIsSaving(true)
+    const body: ExpenseBody = {
+      group_id: internalGroupId,
+      total_amount: total,
+      currency,
+      description: name,
+      ...(date && { date: format(date, "yyyy-MM-dd'T'HH:mm:ssXXX") }),
+      split_method: keepsReceipt ? "ITEMIZED" : METHODS[split.method],
+      type: "EXPENSE",
+      ...(keepsReceipt && { tax, cgst, sgst, service_charge: serviceCharge }),
+      receipt_image_url: receiptImageUrl,
+      payers: Object.entries(paid).map(([user_id, amount_paid]) => ({ user_id, amount_paid })),
+      splits: Object.entries(shares).map(([user_id, share]) => ({
+        user_id,
+        amount: share,
+        ...(!keepsReceipt && split.method === "percentage" && { percentage: split.percentages[user_id] }),
+        ...(!keepsReceipt && split.method === "shares" && { shares: split.shares[user_id] }),
+      })),
+      ...(isItemized && {
+        receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
+        // Opening and saving an older bill should not count as a change.
+        ...(!(isUntouched && !savedExpense.adjustments) && { adjustments: saveAdjustments(adjustments, receiptItems, workOutBill(receiptItems, adjustments).amounts) }),
+      }),
+    }
+    const { place } = useExpenseStore.getState()
+    // A different date only says when this one was paid.
+    const looksDifferent = !isUntouched || name !== savedExpense?.description || currency !== savedExpense.currency ||
+      JSON.stringify(Object.entries(paid).sort()) !== JSON.stringify((savedExpense.payers ?? []).map((p) => [p.user_id, p.amount_paid]).sort())
+    /** Keeps the bill on this phone until it can be sent. */
+    const saveForLater = async (wasSent = false) => {
+      await wait({
+        expenseId: expenseId ?? newId, userId: user!.id, groupId: internalGroupId, kind: expenseId ? "edit" : "add", body, base: savedExpense,
+        ...(wasSent && { tried: [body] }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }), ...(suggestion && { isSuggestion: true }),
+      })
+      lastCurrency.set(internalGroupId, currency, defaultCurrency)
+      if (savedExpense?.recurring_id && looksDifferent && (!recurring || recurring.some((r) => r.id === savedExpense.recurring_id))) return setIsAskingNext(true)
+      if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
+      else router.back()
+    }
+    const saidOffline = () => toast.success("Saved on this phone. Everyone gets it when you're back online.")
     try {
+      // Without a version, the bill was only on this phone when the form opened, and can have been sent since.
+      if (waitingFor(expenseId, user?.id) || (savedExpense && !savedExpense.updated_at)) return await saveForLater()
+      if (!tab && !canSend()) {
+        await saveForLater()
+        saidOffline()
+        return
+      }
       const response = await authFetch(expenseId ? `/api/expenses/${expenseId}` : "/api/expenses", {
         method: expenseId ? "PUT" : "POST",
+        within: SAVES_WITHIN,
         body: JSON.stringify({
           ...(savedExpense ? { version: savedExpense.updated_at } : { id: newId }),
           ...(tab && !ignoresTabRef.current && { tab_version: tab.version }),
-          group_id: internalGroupId,
-          total_amount: total,
-          currency,
-          description: name,
-          ...(date && { date: format(date, "yyyy-MM-dd'T'HH:mm:ssXXX") }),
-          split_method: keepsReceipt ? "ITEMIZED" : METHODS[split.method],
-          type: "EXPENSE",
-          ...(keepsReceipt && { tax, cgst, sgst, service_charge: serviceCharge }),
-          receipt_image_url: receiptImageUrl,
-          payers: Object.entries(paid).map(([user_id, amount_paid]) => ({ user_id, amount_paid })),
-          splits: Object.entries(shares).map(([user_id, share]) => ({
-            user_id,
-            amount: share,
-            ...(!keepsReceipt && split.method === "percentage" && { percentage: split.percentages[user_id] }),
-            ...(!keepsReceipt && split.method === "shares" && { shares: split.shares[user_id] }),
-          })),
-          ...(isItemized && {
-            receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
-            // Opening and saving an older bill should not count as a change.
-            ...(!(isUntouched && !savedExpense.adjustments) && { adjustments: saveAdjustments(adjustments, receiptItems, workOutBill(receiptItems, adjustments).amounts) }),
-          }),
+          ...body,
         }),
       })
       if (!response.ok) throw await parseApiError(response)
@@ -372,16 +393,12 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       const saved = await response.json() as SavedExpense
       if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
       else toast.success(expenseId ? "Expense updated!" : "Expense added!")
-      const { place } = useExpenseStore.getState()
       // The expense is saved either way, and the place can still be added later.
       if (place && !expenseId) await saveMemory(saved.id, { place }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
       if (repeat) await repeatBill(saved.id, repeat).catch(() => toast.error("The bill is saved, but it does not repeat. Try again from its menu."))
       await invalidateBalances(queryClient)
-      // A different date only says when this one was paid.
-      const looksDifferent = !isUntouched || name !== savedExpense?.description || currency !== savedExpense.currency ||
-        JSON.stringify(Object.entries(paid).sort()) !== JSON.stringify((savedExpense.payers ?? []).map((p) => [p.user_id, p.amount_paid]).sort())
       if (savedExpense?.recurring_id && looksDifferent) {
         const repeating = recurring ?? await queryClient.fetchQuery(recurringQuery(internalGroupId)).catch(() => [])
         if (repeating.some((r) => r.id === savedExpense.recurring_id)) return setIsAskingNext(true)
@@ -389,6 +406,18 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()
     } catch (error) {
+      // Someone else changed the bill in the meantime: both changes are brought together. A tab can
+      // only be closed with a connection, because others are still adding to it.
+      const isLate = error instanceof ApiError && error.code === "CONFLICT_007"
+      if (isLate || (error instanceof OfflineError && !tab)) {
+        try {
+          await saveForLater(!isLate)
+          if (!isLate) saidOffline()
+          return
+        } catch {
+          // The phone refuses to store it, so the form has to stay open.
+        }
+      }
       if (error instanceof ApiError && error.code === "CONFLICT_006") setHasTabChanged(true)
       else toast.error(error instanceof Error ? error.message : "Could not save this expense")
       isSavingRef.current = false
@@ -410,6 +439,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       </div>
     )
   }
+
+  if (!internalGroupId && !groups && !isLoadingGroups) return <NotOnPhone onRetry={refetchGroups} />
 
   if (!internalGroupId) {
     return (
@@ -439,7 +470,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         <div className="p-4 space-y-4">
           <p className="text-muted-foreground font-medium">Choose a group</p>
           <div className="space-y-2">
-            {groups.length === 0 ? (
+            {!groups ? null : groups.length === 0 ? (
               <p>No groups found. Create one first!</p>
             ) : (
               groups.map((group) => (
@@ -732,7 +763,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             <AlertDialogCancel onClick={() => router.back()} className="border-2 border-black h-12">Only this one</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                changeNextBills(savedExpense!.recurring_id!, savedExpense!.id)
+                const { id, recurring_id: recurringId } = savedExpense!
+                alsoChangeNext(id, user!.id, recurringId!)
+                  .then((isWaiting) => (isWaiting ? undefined : changeNextBills(recurringId!, id)))
                   .then(() => invalidateBalances(queryClient))
                   .catch(() => toast.error("The next ones stay as they were. Please try again."))
                 router.back()

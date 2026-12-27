@@ -1,25 +1,67 @@
 import { getAuthToken, BACKEND_URL } from './api-client'
 import { ApiError, parseApiError } from './api-error'
 import { isDemoMode, resolveDemoRequest } from './demo-mode'
+import { hasStoredSession } from './supabase'
+
+/** Whether the last request got through. The phone itself often believes that a dead Wi-Fi works. */
+export const serverReach = {
+  isReachable: true,
+  listeners: new Set<() => void>(),
+  set(isReachable: boolean) {
+    if (isReachable === serverReach.isReachable) return
+    serverReach.isReachable = isReachable
+    serverReach.listeners.forEach((listener) => listener())
+  },
+  subscribe(listener: () => void) {
+    serverReach.listeners.add(listener)
+    return () => { serverReach.listeners.delete(listener) }
+  },
+}
+
+/** Whether it is worth trying the server first, instead of keeping a change on this phone right away. */
+export const canSend = () => navigator.onLine && serverReach.isReachable
+/** How long someone waits for a change to be saved before it is kept on the phone. */
+export const SAVES_WITHIN = 10_000
+
+/** Nothing reached the server, as far as this phone can tell. */
+export class OfflineError extends Error {
+  constructor() {
+    super('No connection. Please try again later.')
+    this.name = 'OfflineError'
+  }
+}
+
+/** Renewing an old session is tried for half a minute, which is too long to wait for. */
+const TOKEN_WITHIN = 5_000
+/** A dead Wi-Fi never answers. Only for loading, because the AI can take longer than this. */
+const LOADS_WITHIN = 20_000
 
 export interface AuthFetchOptions extends RequestInit {
   throwOnError?: boolean
+  /** After how many milliseconds without an answer it counts as no connection. */
+  within?: number
 }
 
 export const authFetch = async (
   url: string,
   options: AuthFetchOptions = {}
 ): Promise<Response> => {
-  const { throwOnError = false, ...fetchOptions } = options
+  const { throwOnError = false, within, ...fetchOptions } = options
 
   // Demo mode: serve fixtures locally — no backend, no auth required.
   if (isDemoMode()) {
     return resolveDemoRequest(url, fetchOptions)
   }
 
-  const token = await getAuthToken()
+  if (!navigator.onLine) throw new OfflineError()
+  const token = await Promise.race([getAuthToken(), new Promise<null>((resolve) => setTimeout(resolve, TOKEN_WITHIN, null))])
 
   if (!token) {
+    // An old session has to be renewed first, which takes a connection.
+    if (hasStoredSession()) {
+      serverReach.set(false)
+      throw new OfflineError()
+    }
     if (throwOnError) {
       throw new ApiError({ error: 'Not authenticated', code: 'AUTH_001' }, 401)
     }
@@ -64,10 +106,19 @@ export const authFetch = async (
         ? `${cleanBackendUrl}${url}`
         : `${cleanBackendUrl}/${url}`
 
-  const response = await fetch(absoluteUrl, {
-    ...fetchOptions,
-    headers,
-  })
+  const limit = within ?? (!fetchOptions.method || fetchOptions.method === 'GET' ? LOADS_WITHIN : undefined)
+  const controller = new AbortController()
+  const stop = () => controller.abort()
+  if (fetchOptions.signal?.aborted) stop()
+  fetchOptions.signal?.addEventListener('abort', stop)
+  let isTooLate = false
+  const timer = limit && setTimeout(() => { isTooLate = true; stop() }, limit)
+  const response = await fetch(absoluteUrl, { ...fetchOptions, headers, signal: controller.signal }).catch((error) => {
+    if (!isTooLate && !(error instanceof TypeError)) throw error
+    serverReach.set(false)
+    throw new OfflineError()
+  }).finally(() => clearTimeout(timer))
+  serverReach.set(true)
 
 
   if (throwOnError && !response.ok) {
