@@ -18,7 +18,8 @@ export const ROUNDING = 1
 /** The order in which a bill is worked out: tax is charged on what is left after a discount. */
 const ORDER = ["discount", "charge", "tax"] as const
 
-const cents = (amount: number) => Math.round(amount * 100) / 100
+/** Half a cent goes up, also where the computer has 0.285 as 0.28499999. */
+const cents = (amount: number) => Math.round(Number((amount * 100).toFixed(6))) / 100
 
 /** What each line really costs, with its own discounts, charges and taxes. */
 export const workOutBill = (items: ReceiptItem[], adjustments: Adjustment[]) => {
