@@ -3,7 +3,7 @@ import { isDemoMode } from "@/lib/demo-mode"
 const PREFIX = "unwise-app-"
 /** Must match the list in public/sw.js. */
 const PAGES = [
-  "/", "/groups", "/friends", "/search", "/profile", "/groups/create", "/groups/shell", "/groups/shell/settings", "/groups/shell/tab",
+  "/", "/login", "/groups", "/friends", "/search", "/profile", "/groups/create", "/groups/shell", "/groups/shell/settings", "/groups/shell/tab",
   "/expenses/add", "/expenses/edit", "/expenses/shell", "/expenses/shell/history",
 ]
 /** Checking for a new version costs a request, so not every time the app comes to the front. */
@@ -47,6 +47,11 @@ const update = async () => {
     }
   }
   await Promise.all(names.filter((key) => key !== name).map((key) => caches.delete(key)))
+}
+
+/** Tells the service worker that the saved version works, so that it keeps using it. */
+export const reportStart = () => {
+  if ("caches" in window) caches.delete("unwise-starts").catch(() => {})
 }
 
 let lastCheck = 0

@@ -2,21 +2,26 @@ import { create } from "zustand"
 import { authFetch, OfflineError } from "@/lib/auth-fetch"
 import { ApiError, parseApiError } from "@/lib/api-error"
 import { deviceStore } from "@/lib/device-store"
-import { ExpenseBody, isSameBill, mergeBills, SavedExpense } from "@/lib/outbox-merge"
+import { ExpenseBody, fromBody, isSameBill, mergeBills, SavedExpense } from "@/lib/outbox-merge"
 
-/** A change to a bill that the server does not have yet. There is at most one for each bill. */
+/** A change to a bill that the server does not have yet. There is at most one for each person and bill. */
 export interface Waiting {
   /** The ID of the bill. A new one keeps it, so that sending it twice adds it once. */
   expenseId: string
   userId: string
   groupId: string
   kind: "add" | "edit" | "delete"
-  at: number
+  /** New each time the person changes it, to notice that while an earlier version is on its way. */
+  rev: string
   body?: ExpenseBody
   /** The bill as it was when this person changed it. */
   base?: SavedExpense
+  /** Versions that were sent, maybe without an answer. The server can have any one of them. */
+  tried?: ExpenseBody[]
   place?: string
   every?: string
+  /** The repeating bill whose next ones have to look like this too. */
+  changesNext?: string
   /**
    * What a person has to decide: both changed the money, the bill was deleted, it was changed
    * after being deleted here, or the server refused it.
@@ -35,41 +40,73 @@ interface Outbox {
 
 const KEY = "outbox"
 export const useOutbox = create<Outbox>(() => ({ items: [], isLoaded: false }))
+/** Two people can share a phone, and both can change the same bill. */
+const isFor = (item: Waiting, { expenseId, userId }: Pick<Waiting, "expenseId" | "userId">) => item.expenseId === expenseId && item.userId === userId
+export const waitingFor = (expenseId?: string, userId?: string) => useOutbox.getState().items.find((item) => item.expenseId === expenseId && item.userId === userId)
+
+const read = async () => {
+  const saved = await deviceStore.get<Waiting[]>(KEY).catch(() => undefined)
+  useOutbox.setState({ isLoaded: true, ...(saved && { items: saved }) })
+}
+// Another window of the app can change the list too.
+const otherWindows = typeof window === "undefined" || !("BroadcastChannel" in window) ? undefined : new BroadcastChannel("unwise-outbox")
+if (otherWindows) otherWindows.onmessage = read
 
 let loading: Promise<void> | undefined
 /** Reads what was still waiting when the app was closed. */
-export const loadOutbox = () => (loading ??= deviceStore.get<Waiting[]>(KEY).catch(() => undefined).then((saved) => {
-  useOutbox.setState(({ items }) => ({ isLoaded: true, items: [...(saved ?? []).filter((old) => !items.some((item) => item.expenseId === old.expenseId)), ...items] }))
-}))
+export const loadOutbox = () => (loading ??= read())
 
 const change = async (update: (items: Waiting[]) => Waiting[]) => {
-  await loadOutbox()
-  useOutbox.setState(({ items }) => ({ items: update(items) }))
-  await deviceStore.set(KEY, useOutbox.getState().items)
+  // What is stored counts, because this window may not know the newest list.
+  const items = await deviceStore.update<Waiting[]>(KEY, (saved) => update(saved ?? []))
+  useOutbox.setState({ isLoaded: true, items })
+  otherWindows?.postMessage("changed")
 }
-const replace = (expenseId: string, item: Waiting | null) =>
-  change((items) => (item ? items.map((old) => (old.expenseId === expenseId ? item : old)) : items.filter((old) => old.expenseId !== expenseId)))
+/** Does nothing when the person has changed it again since. */
+const replace = (item: Waiting, next: Waiting | null) =>
+  change((items) => items.flatMap((old) => (old.rev !== item.rev ? [old] : next ? [next] : [])))
 
 /** Adds a change, on top of an earlier one to the same bill. Fails when the phone cannot store it. */
-export const wait = (item: Omit<Waiting, "at">) => change((items) => {
-  const earlier = items.find((old) => old.expenseId === item.expenseId)
+export const wait = (item: Omit<Waiting, "rev">) => change((items) => {
+  const earlier = items.find((old) => isFor(old, item))
   const others = items.filter((old) => old !== earlier)
-  // Nobody else ever saw it, so there is nothing to delete.
-  if (item.kind === "delete" && earlier?.kind === "add") return others
-  const next: Waiting = { ...item, at: Date.now() }
-  if (earlier) {
-    if (item.kind === "edit") next.kind = earlier.kind === "add" ? "add" : "edit"
-    next.base = earlier.base ?? item.base
-    next.place = item.place ?? earlier.place
-    next.every = item.every ?? earlier.every
+  const next: Waiting = { ...item, rev: crypto.randomUUID() }
+  if (!earlier) return [...others, next]
+  next.tried = [...(earlier.tried ?? []), ...(item.tried ?? [])]
+  if (item.kind === "delete" && earlier.kind === "add") {
+    // Nobody else ever saw it, so there is nothing to delete.
+    if (next.tried.length === 0) return others
+    next.base = fromBody(next.tried.at(-1)!, item.expenseId)
+    return [...others, next]
   }
+  if (item.kind === "edit" && earlier.kind === "add") next.kind = "add"
+  next.base = earlier.base
+  // The form leaves out a date that it did not change, but the first change did.
+  if (next.body && !next.body.date && earlier.body?.date) next.body = { ...next.body, date: earlier.body.date }
+  next.place = item.place ?? earlier.place
+  next.every = item.every ?? earlier.every
+  next.changesNext = item.changesNext ?? earlier.changesNext
   return [...others, next]
 })
 
-export const forget = (expenseId: string) => replace(expenseId, null)
+export const forget = (item: Waiting) => replace(item, null)
+/** For someone who signs out. */
+export const forgetAll = (userId: string) => change((items) => items.filter((item) => item.userId !== userId))
 
+/** Also changes the next bills once this one has arrived. False when it has arrived already. */
+export const alsoChangeNext = async (expenseId: string, userId: string, recurringId: string) => {
+  let isWaiting = false
+  await change((items) => items.map((item) => {
+    if (!isFor(item, { expenseId, userId })) return item
+    isWaiting = true
+    return { ...item, changesNext: recurringId }
+  }))
+  return isWaiting
+}
+
+const ANSWERS_WITHIN = 20_000
 const send = async (url: string, method = "GET", body?: unknown) => {
-  const response = await authFetch(url, { method, ...(body !== undefined && { body: JSON.stringify(body) }) })
+  const response = await authFetch(url, { method, within: ANSWERS_WITHIN, ...(body !== undefined && { body: JSON.stringify(body) }) })
   if (!response.ok) throw await parseApiError(response)
   return response.json()
 }
@@ -92,71 +129,132 @@ const whoChanged = async (id: string) => {
 }
 
 const TRIES = 4
-const sendEdit = async (item: Waiting, money?: "mine"): Promise<Waiting | null> => {
-  let theirs: SavedExpense | null = item.base!
-  let body: ExpenseBody | null = item.body!
+/** With "mine" as the money, the person has chosen already. */
+const sendEdit = async (item: Waiting, theirs?: SavedExpense, money?: "mine"): Promise<Waiting | null> => {
+  const { expenseId, base, body, tried = [] } = item
+  // A bill that only exists on this phone has no version to start from.
+  let current: SavedExpense | null = theirs ?? (base!.updated_at ? base! : await find(expenseId))
   for (let i = 0; i < TRIES; i++) {
+    if (!current) return { ...item, problem: "deleted", by: await whoChanged(expenseId) }
+    // An earlier change from this phone that arrived without an answer is not someone else's.
+    const isMine = current === base || tried.some((sent) => isSameBill(sent, current!))
+    const merged = current === base ? body! : mergeBills(isMine ? current : base!, body!, current, money)
+    if (!merged) return { ...item, problem: "conflict", theirs: current, by: await whoChanged(expenseId) }
+    if (current !== base && isSameBill(merged, current)) return null
     try {
-      await send(`/api/expenses/${item.expenseId}`, "PUT", { ...body, version: theirs.updated_at })
+      await send(`/api/expenses/${expenseId}`, "PUT", { ...merged, version: current.updated_at })
       return null
     } catch (error) {
       if (!(error instanceof ApiError) || (error.status !== 404 && error.code !== "CONFLICT_007")) throw error
     }
-    theirs = await find(item.expenseId)
-    if (!theirs) return { ...item, problem: "deleted", by: await whoChanged(item.expenseId) }
-    body = mergeBills(item.base!, item.body!, theirs, money)
-    if (!body) return { ...item, problem: "conflict", theirs, by: await whoChanged(item.expenseId) }
-    if (isSameBill(body, theirs)) return null
+    current = await find(expenseId)
   }
   throw new OfflineError()
 }
 
-/** Sends one change. Returns what is left to decide, or null when it is done. */
-const sendItem = async (item: Waiting): Promise<Waiting | null> => {
-  if (item.kind === "add") {
-    await send("/api/expenses", "POST", { ...item.body, id: item.expenseId })
-    // The bill itself is safe by now, and both can still be done from its page.
-    if (item.place) await send(`/api/expenses/${item.expenseId}/memory`, "PUT", { place: item.place, note: "" }).catch(() => {})
-    if (item.every) await send(`/api/expenses/${item.expenseId}/repeat`, "POST", { every: item.every, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }).catch(() => {})
-    return null
-  }
-  if (item.kind === "edit") return sendEdit(item)
-  const theirs = await find(item.expenseId)
-  if (!theirs) return null
-  if (theirs.updated_at !== item.base!.updated_at) return { ...item, problem: "changed", theirs, by: await whoChanged(item.expenseId) }
-  await send(`/api/expenses/${item.expenseId}`, "DELETE")
-  return null
+/** The server has the new bill, but not always as it is here: an earlier version can have arrived. */
+const settleAdd = async (item: Waiting, saved: SavedExpense): Promise<Waiting | null> => {
+  if (isSameBill(item.body!, saved)) return null
+  const tried = item.tried ?? []
+  const arrived = tried.find((body) => isSameBill(body, saved)) ?? (tried.length === 1 ? tried[0] : undefined)
+  // Without knowing what arrived, nobody can tell who changed what.
+  if (!arrived) return { ...item, kind: "edit", tried: undefined, base: saved, theirs: saved, problem: "conflict", by: await whoChanged(item.expenseId) }
+  return sendEdit({ ...item, kind: "edit", tried: undefined, base: fromBody(arrived, item.expenseId) }, saved)
 }
 
 const isTemporary = (error: unknown) => !(error instanceof ApiError) || error.status >= 500 || [401, 408, 429].includes(error.status)
 
+/** What goes with a bill once the server has it. Returns what the server refused. */
+const sendExtras = async ({ expenseId, body, place, every, changesNext }: Waiting) => {
+  const steps: [unknown, () => Promise<unknown>, string][] = [
+    [place, () => send(`/api/expenses/${expenseId}/memory`, "PUT", { place, note: "" }), "is saved, but without its place"],
+    [every, () => send(`/api/expenses/${expenseId}/repeat`, "POST", { every, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), "is saved, but it does not repeat"],
+    [changesNext, () => send(`/api/recurring/${changesNext}`, "PUT", { expense_id: expenseId }), "is saved, but the next ones stay as they were"],
+  ]
+  const refused: string[] = []
+  for (const [isNeeded, step, message] of steps) {
+    if (!isNeeded) continue
+    try {
+      await step()
+    } catch (error) {
+      if (isTemporary(error)) throw error
+      refused.push(`${body?.description ?? "Your bill"} ${message}`)
+    }
+  }
+  return refused
+}
+
+/** Sends one change. Returns what is left to decide, or null when it is done. */
+const sendItem = async (item: Waiting, refused: string[]): Promise<Waiting | null> => {
+  let left: Waiting | null
+  // Noted first: if the answer gets lost, the change can be there all the same.
+  const before = item.tried ?? []
+  if (item.body && !before.some((body) => JSON.stringify(body) === JSON.stringify(item.body))) await replace(item, { ...item, tried: [...before, item.body] })
+  if (item.kind === "add") {
+    try {
+      left = await settleAdd(item, await send("/api/expenses", "POST", { ...item.body, id: item.expenseId }))
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code !== "CONFLICT_008") throw error
+      return { ...item, kind: "edit", base: fromBody(item.body!, item.expenseId), problem: "deleted", by: await whoChanged(item.expenseId) }
+    }
+  } else if (item.kind === "edit") {
+    left = await sendEdit(item)
+  } else {
+    const theirs = await find(item.expenseId)
+    if (!theirs) return null
+    const isUntouched = theirs.updated_at === item.base!.updated_at || before.some((body) => isSameBill(body, theirs))
+    if (!isUntouched) return { ...item, problem: "changed", theirs, by: await whoChanged(item.expenseId) }
+    await send(`/api/expenses/${item.expenseId}`, "DELETE")
+    return null
+  }
+  if (!left) refused.push(...await sendExtras(item))
+  return left
+}
+
+export interface Sent {
+  /** How many changes arrived. */
+  count: number
+  /** Changes that a person has to decide about. */
+  problems: Waiting[]
+  /** What the server refused although the bill itself arrived. */
+  refused: string[]
+}
+
 let isSending = false
-/** Sends what is waiting, in order. Returns how many changes arrived. */
-export const sendOutbox = async (userId: string): Promise<number> => {
+/** Sends what is waiting, in order. */
+export const sendOutbox = async (userId: string): Promise<Sent> => {
+  const result: Sent = { count: 0, problems: [], refused: [] }
   await loadOutbox()
-  if (isSending || !useOutbox.getState().items.some((item) => item.userId === userId && !item.problem)) return 0
+  if (isSending || !useOutbox.getState().items.some((item) => item.userId === userId && !item.problem)) return result
   isSending = true
-  let sent = 0
   try {
     // Another window of the app could be sending the same changes.
     const run = async () => {
+      await read()
       for (const item of useOutbox.getState().items) {
         if (item.userId !== userId || item.problem) continue
-        let left: Waiting | null
         try {
-          left = await sendItem(item)
+          const left = await sendItem(item, result.refused).catch((error): Waiting => {
+            if (isTemporary(error)) throw error
+            return { ...item, problem: "refused", error: (error as ApiError).message }
+          })
+          await read()
+          const current = waitingFor(item.expenseId, userId)
+          // Changed again while it was on its way: what is there now has to be sent too.
+          if (current?.rev !== item.rev) {
+            if (current && !left) await rebase(current)
+            continue
+          }
+          // The answer about the next ones can come while the bill is on its way.
+          if (!left && current.changesNext !== item.changesNext) result.refused.push(...await sendExtras({ ...current, place: undefined, every: undefined }))
+          await replace(item, left && { ...left, changesNext: current.changesNext, ...(left.problem === "refused" && { tried: current.tried }) })
+          if (left) result.problems.push(left)
+          else result.count++
         } catch (error) {
+          // The rest goes with the next try.
           if (isTemporary(error)) return
-          left = { ...item, problem: "refused", error: (error as ApiError).message }
+          throw error
         }
-        // Changed again while it was on its way: what is there now has to be sent too.
-        const current = useOutbox.getState().items.find((other) => other.expenseId === item.expenseId)
-        if (current !== item) {
-          if (current && !left) await rebase(current)
-          continue
-        }
-        await replace(item.expenseId, left)
-        if (!left) sent++
       }
     }
     if (navigator.locks) await navigator.locks.request("unwise-outbox", { ifAvailable: true }, async (lock) => { if (lock) await run() })
@@ -164,27 +262,36 @@ export const sendOutbox = async (userId: string): Promise<number> => {
   } finally {
     isSending = false
   }
-  return sent
+  return result
 }
 
 /** After the first version of a change arrived, the second one is an edit of that. */
 const rebase = async (item: Waiting) => {
   const base = await find(item.expenseId)
-  await replace(item.expenseId, base ? { ...item, kind: item.kind === "delete" ? "delete" : "edit", base } : { ...item, problem: "deleted" })
+  await replace(item, base ? { ...item, tried: undefined, kind: item.kind === "delete" ? "delete" : "edit", base } : { ...item, problem: "deleted" })
 }
 
 /** Carries out what the person decided about a problem. */
 export const decide = async (item: Waiting, useMine: boolean) => {
+  const settle = async (left: Waiting | null) => {
+    if (!left) await sendExtras(item)
+    await replace(item, left)
+  }
   if (item.problem === "conflict") {
-    if (useMine) return replace(item.expenseId, await sendEdit({ ...item, problem: undefined }, "mine"))
+    if (useMine) return settle(await sendEdit({ ...item, problem: undefined }, item.theirs, "mine"))
     // Stays in the history, so that nothing anyone wrote is ever lost.
     await send(`/api/expenses/${item.expenseId}/set-aside`, "POST", { ...item.body, version: item.theirs!.updated_at })
   } else if (item.problem === "deleted" && useMine) {
-    await send(`/api/expenses/${item.expenseId}/restore`, "POST")
-    const restored = await find(item.expenseId)
-    if (restored) return replace(item.expenseId, await sendEdit({ ...item, problem: undefined, base: { ...item.base!, updated_at: restored.updated_at } }, "mine"))
+    // It can be back already, when the answer to an earlier try got lost.
+    let restored = await find(item.expenseId)
+    if (!restored) {
+      await send(`/api/expenses/${item.expenseId}/restore`, "POST")
+      restored = await find(item.expenseId)
+    }
+    // Merged like any other change: someone can have renamed it before it was deleted.
+    if (restored) return settle(await sendEdit({ ...item, problem: undefined }, restored))
   } else if (item.problem === "changed" && useMine) {
     await send(`/api/expenses/${item.expenseId}`, "DELETE")
   }
-  return forget(item.expenseId)
+  return forget(item)
 }
