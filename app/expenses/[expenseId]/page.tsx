@@ -6,12 +6,13 @@ import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { useQueryClient } from "@tanstack/react-query"
 import { useExpenseDetails, useDeleteExpense } from "@/hooks/use-groups"
+import { useRestoreBill } from "@/hooks/use-history"
 import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
 import { ExpenseChat } from "@/components/expense-chat"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
-import { ChevronLeft, MoreVertical, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
+import { ChevronLeft, History, MoreVertical, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -44,6 +45,7 @@ export default function ExpensePage() {
     const { user } = useAuth()
     const queryClient = useQueryClient()
     const deleteMutation = useDeleteExpense()
+    const restore = useRestoreBill()
     const expenseId = params.expenseId as string
     const { data: expense, isLoading, isError, refetch } = useExpenseDetails(expenseId)
     const [showReceiptLightbox, setShowReceiptLightbox] = useState(false)
@@ -113,7 +115,15 @@ export default function ExpensePage() {
                 id: expenseId,
                 groupId: expense?.group_id
             })
-            toast.success("Expense deleted")
+            toast.success("Expense deleted", {
+                action: {
+                    label: "Undo",
+                    onClick: () => restore.mutate(expenseId, {
+                        onSuccess: () => toast.success("It's back"),
+                        onError: (error) => toast.error(error.message),
+                    }),
+                },
+            })
             router.back()
         } catch (error) {
             toast.error("Failed to delete expense")
@@ -178,6 +188,9 @@ export default function ExpensePage() {
                         <DropdownMenuContent align="end" className="w-40 border-2 border-black font-bold">
                             <DropdownMenuItem onClick={handleEdit}>
                                 <Edit className="mr-2 h-4 w-4" /> Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => router.push(`/expenses/${expenseId}/history`)}>
+                                <History className="mr-2 h-4 w-4" /> History
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={handleDelete} className="text-red-600 focus:text-red-600">
                                 <Trash2 className="mr-2 h-4 w-4" /> Delete
@@ -252,7 +265,7 @@ export default function ExpensePage() {
                         )}
 
                         <div className="text-center text-xs font-bold text-gray-400 uppercase tracking-widest">
-                            {format(parseISO(expense.date), "MMMM d, yyyy • h:mm a")}
+                            {format(parseISO(expense.full_date), "MMMM d, yyyy • h:mm a")}
                         </div>
                     </div>
 
@@ -299,7 +312,7 @@ export default function ExpensePage() {
                         <AlertDialogHeader>
                             <AlertDialogTitle className="text-xl font-black uppercase italic">Delete Expense?</AlertDialogTitle>
                             <AlertDialogDescription className="text-muted-foreground font-medium">
-                                Are you sure you want to delete <span className="font-bold text-black">"{expense.description}"</span>? This action cannot be undone and will update everyone's balances.
+                                <span className="font-bold text-black">{expense.description}</span> no longer counts for anyone. You can put it back from the group&apos;s timeline.
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter className="mt-4">

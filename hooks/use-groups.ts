@@ -639,7 +639,7 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         amount: data.total_amount,
         currency: data.currency || DEFAULT_CURRENCY,
         date: data.date,
-        full_date: data.date,
+        full_date: data.date_iso || data.date,
         paidBy: {
             id: data.payers?.[0]?.user_id || "unknown",
             name: getName(data.payers?.[0]?.user_id || "unknown", data.payers?.[0]),
@@ -701,6 +701,10 @@ export const useDeleteExpense = () => {
             }
             return response.json()
         },
-        onSuccess: () => invalidateBalances(queryClient),
+        onSuccess: (_data, { id }) => {
+            // The page of the deleted bill is still open. Asking for it again would only fail, slowly.
+            queryClient.invalidateQueries({ queryKey: ["expense", id], refetchType: "none" })
+            ;["group", "groups", "dashboard", "friends"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+        },
     })
 }

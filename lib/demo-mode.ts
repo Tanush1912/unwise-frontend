@@ -410,6 +410,7 @@ export async function resolveDemoRequest(
     if (sub === "suggestions") return json([])
     if (sub?.startsWith("tab")) return method === "GET" ? json(null) : json({ error: "Live tabs need an account." }, 400)
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
+    if (sub === "history") return json({ group_id: group.id, exists: true, events: [], names: {} })
     if (sub === "budget") {
       if (method === "PUT") demoBudgets[group.id] = JSON.parse(String(options.body))
       if (method === "DELETE") delete demoBudgets[group.id]
@@ -442,6 +443,12 @@ export async function resolveDemoRequest(
       before: [],
       after: [],
     })
+  }
+
+  const historyMatch = path.match(/^\/expenses\/([^/]+)\/history$/)
+  if (historyMatch) {
+    const tx = allTxs().find((t) => t.id === historyMatch[1])
+    return tx ? json({ group_id: tx.group_id, exists: true, created_at: tx.created_at, events: [], names: {} }) : json({ error: "Not found" }, 404)
   }
 
   const expenseMatch = path.match(/^\/expenses\/([^/]+)$/)

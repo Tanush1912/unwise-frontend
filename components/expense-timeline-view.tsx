@@ -1,11 +1,14 @@
 "use client"
 
 import { Expense } from "@/components/group-details-page"
-import { Pizza, Beer, UtensilsCrossed, Banknote, Car, ShoppingBag, Coffee, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, User, Users } from "lucide-react"
+import { Pizza, Beer, UtensilsCrossed, Banknote, Car, ShoppingBag, Coffee, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, Pencil, User, Users } from "lucide-react"
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
+import { ChangeLine, changesOf } from "@/components/bill-history"
+import { useGroupHistory } from "@/hooks/use-history"
+import { BillEvent, describeEvent } from "@/lib/history"
 
 function formatTime(time: string): string {
   if (!time) return ""
@@ -23,11 +26,18 @@ function formatTime(time: string): string {
 import { format, parseISO, isSameDay } from "date-fns"
 
 interface ExpenseTimelineViewProps {
+  groupId: string
+  /** Changes to bills are left out of search results. */
+  isSearching: boolean
   expenses: Expense[]
   currentUserId: string
 }
 
+type Entry = { at: number; expense: Expense; event?: undefined } | { at: number; event: BillEvent; expense?: undefined }
+
 export const ExpenseTimelineView = ({
+  groupId,
+  isSearching,
   expenses,
   currentUserId,
 }: ExpenseTimelineViewProps) => {
@@ -35,35 +45,20 @@ export const ExpenseTimelineView = ({
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest")
   const [viewMode, setViewMode] = useState<"personal" | "group">("personal")
 
-  const sortedExpenses = useMemo(() => {
-    return [...expenses].sort((a, b) => {
-      const dateA = new Date(a.full_date || a.date).getTime()
-      const dateB = new Date(b.full_date || b.date).getTime()
+  const { data: history } = useGroupHistory(groupId)
+  const nameOf = (id: string) => (id === currentUserId ? "You" : history?.names[id] ?? "Someone who left")
 
-      if (sortOrder === "newest") {
-        return dateB - dateA
-      } else {
-        return dateA - dateB
-      }
-    })
-  }, [expenses, sortOrder])
-
+  // A change shows on the day it was made, which can be long after the bill.
   const groupedByDate = useMemo(() => {
-    const grouped = sortedExpenses.reduce((acc, expense) => {
-      const dateKey = expense.date
-      if (!acc[dateKey]) {
-        acc[dateKey] = []
-      }
-      acc[dateKey].push(expense)
-      return acc
-    }, {} as Record<string, Expense[]>)
-
-    return Object.entries(grouped).sort((a, b) => {
-      return sortOrder === "newest"
-        ? b[0].localeCompare(a[0])
-        : a[0].localeCompare(b[0])
-    })
-  }, [sortedExpenses, sortOrder])
+    const grouped: Record<string, Entry[]> = {}
+    expenses.forEach((expense) => (grouped[expense.date] ??= []).push({ at: new Date(expense.full_date || expense.date).getTime(), expense }))
+    if (!isSearching) {
+      history?.events.forEach((event) => (grouped[format(parseISO(event.created_at), "yyyy-MM-dd")] ??= []).push({ at: parseISO(event.created_at).getTime(), event }))
+    }
+    const direction = sortOrder === "newest" ? -1 : 1
+    Object.values(grouped).forEach((entries) => entries.sort((a, b) => direction * (a.at - b.at)))
+    return Object.entries(grouped).sort(([a], [b]) => direction * a.localeCompare(b))
+  }, [expenses, history, isSearching, sortOrder])
 
   return (
     <div className="bg-white py-6">
@@ -122,7 +117,7 @@ export const ExpenseTimelineView = ({
           <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-black z-0" />
 
           <div className="space-y-8">
-            {groupedByDate.map(([dateKey, dateExpenses]) => {
+            {groupedByDate.map(([dateKey, entries]) => {
               const todayKey = format(new Date(), "yyyy-MM-dd")
               const isToday = dateKey === todayKey
               const date = parseISO(dateKey)
@@ -141,15 +136,16 @@ export const ExpenseTimelineView = ({
                   </div>
 
                   <div className="space-y-6">
-                    {dateExpenses.map((expense, index) => (
+                    {entries.map(({ expense, event }) => expense ? (
                       <TimelineItem
                         key={expense.id}
                         expense={expense}
                         currentUserId={currentUserId}
                         onClick={() => router.push(`/expenses/${expense.id}`)}
-                        isLast={index === dateExpenses.length - 1}
                         viewMode={viewMode}
                       />
+                    ) : (
+                      <TimelineChange key={event.id} event={event} nameOf={nameOf} onClick={() => router.push(`/expenses/${event.expense_id}/history`)} />
                     ))}
                   </div>
                 </div>
@@ -162,17 +158,34 @@ export const ExpenseTimelineView = ({
   )
 }
 
+const MAX_CHANGES = 3
+
+function TimelineChange({ event, nameOf, onClick }: { event: BillEvent; nameOf: (id: string) => string; onClick: () => void }) {
+  const changes = changesOf(event, nameOf)
+  const more = changes.length - MAX_CHANGES
+  return (
+    <button onClick={onClick} className="relative flex w-full items-start gap-4 text-left active:opacity-70 transition-opacity">
+      <span className="relative z-10 ml-3 h-10 w-10 shrink-0 rounded-full border-4 border-black bg-white flex items-center justify-center">
+        <Pencil className="h-4 w-4" strokeWidth={2.5} />
+      </span>
+      <span className="ml-3 min-w-0 flex-1 block pt-1.5 space-y-1">
+        <span className="block font-bold break-words">{describeEvent(event, nameOf(event.user_id), (event.before ?? event.after)?.description ?? "a bill")}</span>
+        {changes.slice(0, MAX_CHANGES).map((change, i) => <ChangeLine key={i} change={change} />)}
+        {more > 0 && <span className="block text-sm font-medium text-black/60">and {more} more</span>}
+      </span>
+    </button>
+  )
+}
+
 function TimelineItem({
   expense,
   currentUserId,
   onClick,
-  isLast,
   viewMode,
 }: {
   expense: Expense
   currentUserId: string
   onClick: () => void
-  isLast: boolean
   viewMode: "personal" | "group"
 }) {
   const isRepayment = expense.type === "repayment"

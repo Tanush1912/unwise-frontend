@@ -317,7 +317,9 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
           <TabsContent value="timeline" className="mt-0">
             <ExpenseTimelineView
+              groupId={groupId}
               expenses={filteredExpenses}
+              isSearching={!!searchQuery}
               currentUserId={currentUserId}
             />
           </TabsContent>
