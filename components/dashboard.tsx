@@ -154,6 +154,9 @@ export const Dashboard = () => {
   }
 
   const { groups = [], recent_activity = [] } = data || {}
+  const activeGroups = groups.filter((group) => !group.is_settled)
+  // With nothing going on, the settled ones are better than an empty space.
+  const shownGroups = activeGroups.length > 0 ? activeGroups : groups
 
   const getInitials = (name: string) => {
     return (name || "??")
@@ -267,7 +270,7 @@ export const Dashboard = () => {
 
         <div className="w-full overflow-x-auto overscroll-contain -mx-4 px-4">
           <div className="flex gap-3 pb-2">
-            {groups.length === 0 ? (
+            {shownGroups.length === 0 ? (
               <div className="w-full bg-gray-50 border-2 border-dashed border-black/10 rounded-2xl py-12 px-6 text-center">
                 <div className="w-16 h-16 bg-white border-2 border-black rounded-2xl flex items-center justify-center mx-auto mb-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
                   <Users className="h-8 w-8 text-black" />
@@ -282,7 +285,7 @@ export const Dashboard = () => {
                 </Button>
               </div>
             ) : (
-              groups.map((group) => {
+              shownGroups.map((group) => {
                 return (
                   <div
                     key={group.id}
