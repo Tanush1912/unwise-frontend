@@ -180,8 +180,8 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
                       {item.assignedUsers.length === 0 ? (
                         <span>Tap to assign users</span>
                       ) : (
-                        <span>
-                          {item.assignedUsers.length} user{item.assignedUsers.length > 1 ? "s" : ""} assigned
+                        <span className="truncate">
+                          {item.assignedUsers.map((id) => groupMembers.find((m) => m.id === id)?.name ?? "Someone").join(", ")}
                         </span>
                       )}
                     </Button>

@@ -16,6 +16,7 @@ import {
   PieChart,
   BarChart3,
   Sparkles,
+  Coffee,
   Search,
   X
 } from "lucide-react"
@@ -26,6 +27,7 @@ import { BreakdownView } from "@/components/breakdown-view"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
 import { GroupChartsView } from "@/components/group-charts-view"
 import { ExpenseInsightsView } from "@/components/expense-insights-view"
+import { TeaView } from "@/components/tea-view"
 import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
@@ -192,6 +194,10 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
                 <Sparkles className="h-4 w-4 mr-1.5" />
                 Insights
               </TabsTrigger>
+              <TabsTrigger value="tea" className="py-3 shrink-0">
+                <Coffee className="h-4 w-4 mr-1.5" />
+                The Tea
+              </TabsTrigger>
             </TabsList>
           </div>
 
@@ -245,6 +251,10 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
           <TabsContent value="insights" className="mt-0">
             <ExpenseInsightsView expenses={filteredExpenses} members={group.members} />
+          </TabsContent>
+
+          <TabsContent value="tea" className="mt-0">
+            <TeaView groupId={groupId} members={group.members} currentUserId={currentUserId} />
           </TabsContent>
         </Tabs>
 
