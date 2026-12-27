@@ -258,8 +258,8 @@ export const CreateGroupPage = () => {
                   {searchQuery ? "Search Results" : "Suggestions"}
                 </p>
                 {displayUsers.map(user => {
-                  // Someone who was found by their address may not be known by their ID yet.
-                  const who = searchQuery.includes("@") ? searchQuery.trim().toLowerCase() : user.id
+                  // Never what is typed now, because this row can be from an earlier search.
+                  const who = user.email
                   const selected = members.some((member) => member.who === who)
                   return (
                     <div

@@ -34,7 +34,7 @@ import { NotOnPhone } from "@/components/connection"
 import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit } from "@/lib/currency"
-import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
+import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill, tooLargeDiscount } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts, personInCredit } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
@@ -342,17 +342,24 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       setIsReceiptOpen(true)
       return
     }
-    const inCredit = isItemized && personInCredit(receiptItems, adjustments)
+    // Working the shares out again could change them: claiming a placeholder adds two people's
+    // shares together, which the items alone do not show.
+    const isUntouched = !!savedExpense && total === savedExpense.total_amount && currency === savedExpense.currency &&
+      (isItemized ? JSON.stringify([receiptItems, adjustments]) === loadedItemsRef.current : split === loadedSplitRef.current)
+    const discount = isItemized && !isUntouched && tooLargeDiscount(receiptItems, adjustments)
+    if (discount) {
+      toast.error(`${discount.name} takes off more than its items cost. Lower it, or pick more items for it.`)
+      setReceiptStep("verify")
+      setIsReceiptOpen(true)
+      return
+    }
+    const inCredit = isItemized && !isUntouched && personInCredit(receiptItems, adjustments)
     if (inCredit) {
       toast.error(`${nameOf(inCredit)} has more discounts than items. Share those with whoever had the items.`)
       setReceiptStep("verify")
       setIsReceiptOpen(true)
       return
     }
-    // Working the shares out again could change them: claiming a placeholder adds two people's
-    // shares together, which the items alone do not show.
-    const isUntouched = !!savedExpense && total === savedExpense.total_amount && currency === savedExpense.currency &&
-      (isItemized ? JSON.stringify([receiptItems, adjustments]) === loadedItemsRef.current : split === loadedSplitRef.current)
     const shares = isUntouched ? Object.fromEntries((savedExpense.splits ?? []).map((s) => [s.user_id, s.amount])) :
       isItemized ? receiptShares(receiptItems, total, adjustments, currency) : splitShares(split, total, members.map((m) => m.id), currency)
     if (sumAmounts(shares) !== total) {

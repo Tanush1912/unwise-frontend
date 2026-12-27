@@ -6,6 +6,8 @@ import { CurrencyAmount } from "@/lib/currency"
 export interface Friend {
     id: string
     name: string
+    /** What adds this person: the address that was searched for, or else their ID. */
+    email: string
     avatar?: string | null
     avatar_url?: string | null
     /** Missing when settled up in every currency. */
@@ -27,6 +29,8 @@ export interface Friend {
 export interface SearchUser {
     id: string
     name: string
+    /** What adds this person: the address that was searched for, or else their ID. */
+    email: string
     avatar_url?: string
 }
 

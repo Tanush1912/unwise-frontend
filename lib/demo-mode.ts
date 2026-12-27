@@ -478,7 +478,7 @@ export async function resolveDemoRequest(
       bills: bills.map((t) => ({
         id: t.id, group_id: t.group_id, description: t.description, date: t.date.slice(0, 10), category: demoCategory(t.id, t.description), repeats: false,
         share: inEuros(t.splits.find((s) => s.user_id === ME.id)?.amount ?? 0, t.currency),
-        paid: t.paid_by_user.id === ME.id ? inEuros(t.total_amount, t.currency) : 0,
+        paid: inEuros(t.payers.find((p) => p.user_id === ME.id)?.amount_paid ?? 0, t.currency),
         with: t.splits.map((s) => s.user_id).filter((id) => id !== ME.id),
       })),
       people: [...new Map(store.groups.flatMap((g) => g.members).filter((m) => m.id !== ME.id).map((m) => [m.id, { id: m.id, name: m.name }])).values()],
