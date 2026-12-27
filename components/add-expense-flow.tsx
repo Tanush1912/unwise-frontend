@@ -34,7 +34,7 @@ import { NotOnPhone } from "@/components/connection"
 import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
-import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
+import { adjustmentsFromTaxes, loadAdjustments, ROUNDING, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
@@ -137,6 +137,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const [hasTabChanged, setHasTabChanged] = useState(false)
   /** Set once someone has said to save the bill without what was added to the tab later. */
   const ignoresTabRef = useRef(false)
+  /** How much of the total the receipt's lines do not explain. Set while asking about it. */
+  const [gap, setGap] = useState<number | null>(null)
+  const acceptedGapRef = useRef<number | null>(null)
   const { data: detailsData } = useGroupDetails(internalGroupId)
 
   // Always loaded fresh: saving sends the whole expense, so starting from an old copy would undo
@@ -326,6 +329,12 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
       openSplit()
+      return
+    }
+
+    const unexplained = isItemized && !isUntouched ? Math.round((total - workOutBill(receiptItems, adjustments).sum) * 100) / 100 : 0
+    if (Math.abs(unexplained) > ROUNDING && acceptedGapRef.current !== unexplained) {
+      setGap(unexplained)
       return
     }
 
@@ -780,6 +789,35 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               className="h-12 bg-black hover:bg-gray-800"
             >
               The next ones too
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={gap !== null} onOpenChange={(open) => !open && setGap(null)}>
+        <AlertDialogContent className="border-2 border-black">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-black">{formatMoney(Math.abs(gap ?? 0), currency)} {(gap ?? 0) > 0 ? "is missing from the items" : "too much in the items"}</AlertDialogTitle>
+            <AlertDialogDescription className="text-base font-medium">The items come to {formatMoney(total - (gap ?? 0), currency)}, and the total is {formatMoney(total, currency)}.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                acceptedGapRef.current = gap
+                save()
+              }}
+              className="border-2 border-black h-12"
+            >
+              Share it between everyone
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setReceiptStep("verify")
+                setIsReceiptOpen(true)
+              }}
+              className="h-12 bg-black hover:bg-gray-800"
+            >
+              Check the bill
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
