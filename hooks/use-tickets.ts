@@ -28,8 +28,10 @@ export const ticketsQuery = (groupId: string | undefined, userId: string | undef
   queryKey: ticketsKey(groupId),
   queryFn: async () => {
     const response = await authFetch(`/api/groups/${groupId}/tickets`)
-    if (!response.ok) throw await parseApiError(response)
-    const tickets = await response.json() as Ticket[]
+    // Not in this group any more, so its tickets go from this phone.
+    const isOut = response.status === 403 || response.status === 404
+    if (!response.ok && !isOut) throw await parseApiError(response)
+    const tickets = isOut ? [] : await response.json() as Ticket[]
     // Not waited for: the list is worth showing before the pictures are there.
     keepTickets(userId!, groupId!, tickets).catch((error) => console.warn("Could not keep the tickets on this phone:", error))
     return tickets

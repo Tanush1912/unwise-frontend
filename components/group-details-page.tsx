@@ -101,7 +101,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   useEffect(() => {
     const isCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches
     document.querySelector("[role=tab][data-state=active]")?.scrollIntoView({ block: "nearest", inline: "center", behavior: isCalm ? "auto" : "smooth" })
-  }, [activeTab])
+  }, [activeTab, !group])
   const [isOwlOpen, setIsOwlOpen] = useState(false)
   const [isOwlBarHidden, setIsOwlBarHidden] = useState(false)
   const hasOwl = (group?.members.length ?? 0) > 1

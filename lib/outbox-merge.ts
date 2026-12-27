@@ -42,7 +42,7 @@ export interface ExpenseBody {
   receipt_image_url: string | null
   payers: { user_id: string; amount_paid: number }[]
   splits: { user_id: string; amount: number; percentage?: number; shares?: number }[]
-  receipt_items?: { name: string; price: number; assigned_to: string[] }[]
+  receipt_items?: { id?: string; name: string; price: number; assigned_to: string[] }[]
   adjustments?: SavedAdjustment[]
 }
 

@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { tellApart } from "@/lib/names"
 import { useAuth } from "@/contexts/auth-context"
 import { BACKEND_URL } from "@/lib/api-client"
 import { authFetch } from "@/lib/auth-fetch"
@@ -61,7 +62,10 @@ export const sendPublic = async <T,>(path: string, body?: unknown) => {
 
 export const useSharedGroup = (code: string, enabled = true) =>
   useQuery({ enabled, queryKey: ["shared-group", code], // Servers from before couples leave them out.
-    queryFn: async () => ({ couples: [], ...await sendPublic<Omit<SharedGroup, "couples"> & Partial<Pick<SharedGroup, "couples">>>(`/groups/${code}`) }), retry: 1 })
+    queryFn: async () => {
+      const group = await sendPublic<Omit<SharedGroup, "couples"> & Partial<Pick<SharedGroup, "couples">>>(`/groups/${code}`)
+      return { couples: [], ...group, members: tellApart(group.members) }
+    }, retry: 1 })
 
 export const useSharedProfile = (code: string, enabled = true) =>
   useQuery({ enabled, queryKey: ["shared-profile", code], queryFn: () => sendPublic<{ name: string; avatar_url?: string }>(`/friends/${code}`), retry: 1 })
@@ -89,6 +93,7 @@ export interface ItemClaim {
   description: string
   items: number[]
   version: string
+  sent_at: string
 }
 
 /** What guests say they had, for a member to look at. The phone can have an old copy: `isFresh` is after asking again. */
@@ -97,7 +102,7 @@ export const useItemClaims = (groupId?: string) => {
   const queryKey = ["group", groupId, "claims"]
   const query = useQuery({ queryKey, queryFn: () => send<ItemClaim[]>(`/api/groups/${groupId}/claims`), enabled: !!groupId, retry: false, refetchOnMount: "always" })
   const dismiss = useMutation({
-    mutationFn: (claim: ItemClaim) => send(`/api/groups/${groupId}/claims/${claim.expense_id}/${claim.user_id}?items=${claim.items}`, "DELETE"),
+    mutationFn: (claim: ItemClaim) => send(`/api/groups/${groupId}/claims/${claim.expense_id}/${claim.user_id}?sent=${encodeURIComponent(claim.sent_at)}`, "DELETE"),
     onMutate: (claim) => {
       queryClient.setQueryData(queryKey, (old?: ItemClaim[]) => old?.filter((c) => c.expense_id !== claim.expense_id || c.user_id !== claim.user_id))
     },

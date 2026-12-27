@@ -42,6 +42,7 @@ import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
+import { tellApart } from "@/lib/names"
 import { ItemClaim, useItemClaims } from "@/hooks/use-links"
 import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
 
@@ -247,12 +248,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
   const members = useMemo(() => {
     const current = detailsData?.group.members ?? []
-    const isRepeated = (name: string) => current.filter((m) => m.name === name).length > 1
-    const list = current.map((m, i) => ({
-      id: m.id,
-      name: !isRepeated(m.name) ? m.name :
-        m.is_placeholder ? `${m.name} (guest ${i + 1})` : m.id === user?.id ? `${m.name} (you)` : `${m.name} (${i + 1})`,
-    }))
+    const list = tellApart(current, user?.id).map(({ id, name }) => ({ id, name }))
     // People who left the group stay on the expenses they were part of.
     const involved = [...(savedExpense?.payers ?? []), ...(savedExpense?.splits ?? [])].map((p) => p.user_id)
     const left = Array.from(new Set(involved)).filter((id) => !current.some((m) => m.id === id))
@@ -437,7 +433,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         ...(!keepsReceipt && split.method === "shares" && { shares: split.shares[user_id] }),
       })),
       ...(isItemized && {
-        receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
+        receipt_items: receiptItems.map((item) => ({ id: item.id, name: item.name, price: item.price, assigned_to: item.assignedUsers })),
         // Opening and saving an older bill should not count as a change.
         ...(!(isUntouched && !savedExpense.adjustments) && { adjustments: saveAdjustments(adjustments, receiptItems, workOutBill(receiptItems, adjustments).amounts) }),
       }),

@@ -6,13 +6,19 @@ import { X } from "lucide-react"
 import { Member } from "@/hooks/use-groups"
 import { useItemClaims, useSuggestions } from "@/hooks/use-links"
 import { formatMoney } from "@/lib/currency"
+import { tellApart } from "@/lib/names"
 
 /** Bills proposed by people with the group's link. Adding one opens the normal form to check it. */
 export const SuggestionsBar = ({ groupId, members }: { groupId: string; members: Member[] }) => {
   const router = useRouter()
   const { suggestions, dismiss } = useSuggestions(groupId)
   const { claims, dismiss: dismissClaim } = useItemClaims(groupId)
-  const nameOf = (id: string) => members.find((m) => m.id === id)?.name.split(" ")[0] ?? "Someone"
+  const named = tellApart(members)
+  const nameOf = (id: string) => {
+    const name = members.find((m) => m.id === id)?.name
+    // A first name, unless there are two of them.
+    return (name && members.filter((m) => m.name === name).length > 1 ? named.find((m) => m.id === id)!.name : name?.split(" ")[0]) ?? "Someone"
+  }
 
   // Anyone with the link can send these, so they must never push the group itself off the screen.
   const [isShowingAll, setIsShowingAll] = useState(false)

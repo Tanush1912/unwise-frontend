@@ -53,5 +53,11 @@ export const keepData = (client: QueryClient, userId: string) => {
   }
 }
 
+/** Tickets of someone who signed out in a window that did not know about tickets yet. */
+export const forgetOtherTickets = (userId?: string) =>
+  deviceStore.keys(ticketsPrefix("").slice(0, -1))
+    .then((keys) => Promise.all(keys.filter((key) => !userId || !key.startsWith(ticketsPrefix(userId))).map((key) => deviceStore.remove(key))))
+    .then(() => {}, () => {})
+
 export const forgetData = (userId: string) =>
   Promise.all([deviceStore.remove(keyOf(userId)), deviceStore.removeAll(ticketsPrefix(userId))]).then(() => {}, () => {})
