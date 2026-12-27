@@ -541,7 +541,7 @@ export default function GroupSettingsPage() {
                     {budget && <span className="text-lg font-bold text-muted-foreground">{formatMoney(budget.amount, budget.currency, 0)}</span>}
                 </button>
 
-                {group.members.length > 2 && (
+                {(group.members.length > 2 || group.couples.length > 0) && (
                     <button
                         onClick={() => setIsCouplesOpen(true)}
                         className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"

@@ -107,8 +107,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const { data: groups, isLoading: isLoadingGroups, refetch: refetchGroups } = useGroups()
   /** Null while someone is choosing another group than the suggested one. */
   const [pickedGroupId, setPickedGroupId] = useState<string | null | undefined>(initialGroupId)
-  const likelyGroupId = useMemo(() => likelyGroup((groups ?? []).map((g) => g.id)), [groups])
-  const internalGroupId = pickedGroupId === undefined ? likelyGroupId : pickedGroupId ?? undefined
+  // Decided once, for the same reason as the split below.
+  const likelyGroupRef = useRef<string | undefined>(undefined)
+  if (!likelyGroupRef.current && groups) likelyGroupRef.current = likelyGroup(groups.map((g) => g.id))
+  const internalGroupId = pickedGroupId === undefined ? likelyGroupRef.current : pickedGroupId ?? undefined
   const [description, setDescription] = useState(suggestion?.description ?? "")
   const [amount, setAmount] = useState(() => suggestion?.amount ?? (tab ? String(useExpenseStore.getState().totalAmount || "") : ""))
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(suggestion?.currency ?? tab?.currency ?? null)
@@ -251,7 +253,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const recentIds = useMemo(
     () => (expenseId || suggestion ? null : lastPeople(detailsData?.expenses ?? [], user?.id, (detailsData?.group.members ?? []).map((m) => m.id))),
     [expenseId, suggestion, detailsData, user?.id])
-  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentIds })
+  const suggested = suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentIds }
+  // Decided once: what others add in the meantime must not change a bill that someone is writing.
+  const suggestedRef = useRef<{ groupId: string; split: Split } | null>(null)
+  if (internalGroupId && detailsData && suggestedRef.current?.groupId !== internalGroupId) suggestedRef.current = { groupId: internalGroupId, split: suggested }
+  const split = pickedSplit ?? suggestedRef.current?.split ?? suggested
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
   const isReady = isLoaded && members.length > 0
 

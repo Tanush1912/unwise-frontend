@@ -16,11 +16,11 @@ export const CategoryPicker = ({ groupId, expenseId }: { groupId: string; expens
   const [isOpen, setIsOpen] = useState(false)
   if (!categories) return null
 
-  const current = categories[expenseId] ?? "other"
+  const current = categories[expenseId] as Category | undefined
   return (
     <Popover open={isOpen} onOpenChange={setIsOpen}>
       <PopoverTrigger className="mx-auto flex h-11 items-center rounded-xl border-2 border-black px-3.5 font-bold active:scale-[0.97] transition-transform">
-        {categoryLabel(CATEGORIES[current])} <ChevronDown className="ml-1.5 h-4 w-4" strokeWidth={3} />
+        {current ? categoryLabel(CATEGORIES[current]) : "What was it for?"} <ChevronDown className="ml-1.5 h-4 w-4" strokeWidth={3} />
       </PopoverTrigger>
       <PopoverContent onOpenAutoFocus={(event) => event.preventDefault()} className="max-h-(--radix-popover-content-available-height) w-60 overflow-y-auto rounded-xl border-2 border-black p-1.5 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
         {(Object.keys(CATEGORIES) as Category[]).map((key) => (

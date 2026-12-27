@@ -9,17 +9,19 @@ export type Categories = Record<string, Category>
 
 const categoriesKey = (groupId?: string) => ["group", groupId, "categories"]
 
-const load = async (url: string) => {
-  const response = await authFetch(url)
+const load = async (url: string, method = "GET") => {
+  const response = await authFetch(url, { method })
   if (!response.ok) throw await parseApiError(response)
   return response.json()
 }
 
-export const categoriesQuery = (groupId?: string) => ({
-  queryKey: categoriesKey(groupId),
-  queryFn: () => load(`/api/groups/${groupId}/categories`) as Promise<Categories>,
-})
-export const useCategories = (groupId?: string) => useQuery({ ...categoriesQuery(groupId), enabled: !!groupId, retry: 1 })
+/** What is known already. The names of the other bills stay where they are. */
+export const useCategories = (groupId?: string) =>
+  useQuery({ queryKey: categoriesKey(groupId), queryFn: () => load(`/api/groups/${groupId}/categories`) as Promise<Categories>, enabled: !!groupId, retry: 1 })
+
+/** Lets the AI name what is still unknown, which only the charts need. */
+export const useAllCategories = (groupId?: string) =>
+  useQuery({ queryKey: [...categoriesKey(groupId), "all"], queryFn: () => load(`/api/groups/${groupId}/categories`, "POST") as Promise<Categories>, enabled: !!groupId, retry: 1 })
 
 export const useChooseCategory = (groupId: string, expenseId: string) => {
   const queryClient = useQueryClient()
@@ -31,11 +33,11 @@ export const useChooseCategory = (groupId: string, expenseId: string) => {
     },
     onMutate: async (category) => {
       await queryClient.cancelQueries({ queryKey: key })
-      const before = queryClient.getQueryData<Categories>(key)
-      queryClient.setQueryData<Categories>(key, { ...before, [expenseId]: category })
+      const before = queryClient.getQueriesData<Categories>({ queryKey: key })
+      queryClient.setQueriesData<Categories>({ queryKey: key }, (known) => ({ ...known, [expenseId]: category }))
       return before
     },
-    onError: (_error, _category, before) => queryClient.setQueryData(key, before),
+    onError: (_error, _category, before) => before?.forEach(([queryKey, known]) => queryClient.setQueryData(queryKey, known)),
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: key })
       queryClient.invalidateQueries({ queryKey: ["spending"] })

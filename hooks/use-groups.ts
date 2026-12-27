@@ -267,6 +267,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             created_at: tx.created_at,
             full_date: tx.date_iso || tx.date,
             group_id: groupId,
+            recurring_id: tx.recurring_id,
             saved: tx as unknown as SavedExpense,
         }
     })

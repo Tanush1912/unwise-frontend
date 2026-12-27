@@ -5,7 +5,7 @@ import { format, parseISO } from "date-fns"
 import { ArrowLeft, X } from "lucide-react"
 import { categoryLabel, Few, shortDay, SpendBar, SpendRow } from "@/components/spending"
 import { Skeleton } from "@/components/ui/skeleton"
-import { useCategories } from "@/hooks/use-categories"
+import { useAllCategories } from "@/hooks/use-categories"
 import type { Expense } from "@/hooks/use-groups"
 import { formatMoney } from "@/lib/currency"
 import { add, CATEGORIES, Category, columnLimit, daysFrom, daysIn, dishName, extrasOf, isLong, monthChange, monthOf, monthsFrom, rank, Spend } from "@/lib/trends"
@@ -54,7 +54,7 @@ const Columns = ({ bars, picked, onPick }: { bars: { key: string; label: string;
 }
 
 export const TrendsView = ({ groupId, expenses, currency, currentUserId }: TrendsViewProps) => {
-  const { data: categories, isLoading } = useCategories(groupId)
+  const { data: categories, isLoading } = useAllCategories(groupId)
   const [month, setMonth] = useState<string | null>(null)
   const [day, setDay] = useState<string | null>(null)
   const [category, setCategory] = useState<Category | null>(null)
@@ -101,9 +101,9 @@ export const TrendsView = ({ groupId, expenses, currency, currentUserId }: Trend
 
   const ids = new Set(shown.map((b) => b.id))
   const receipts = paid.filter((e) => ids.has(e.id))
-  const partOf = (e: Expense) => add(e.splits.filter((s) => s.userId === currentUserId), (s) => s.amount) / e.amount
-  const tax = add(receipts, (e) => extrasOf(e).tax * partOf(e))
-  const tips = add(receipts, (e) => extrasOf(e).tips * partOf(e))
+  const extras = receipts.map((e) => extrasOf(e, currentUserId))
+  const tax = add(extras, (e) => e.tax)
+  const tips = add(extras, (e) => e.tips)
   const dishes = rank(
     receipts.flatMap((e) => (e.receipt_items ?? []).filter((item) => item.price > 0 && item.assignedUsers.includes(currentUserId))),
     (item) => dishName(item.name),

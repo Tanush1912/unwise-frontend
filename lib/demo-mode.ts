@@ -419,6 +419,7 @@ export async function resolveDemoRequest(
     if (sub?.startsWith("tab")) return method === "GET" ? json(null) : json({ error: "Live tabs need an account." }, 400)
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
     if (sub === "recurring") return json([])
+    if (sub === "couples") return json({ error: "Couples need an account." }, 400)
     if (sub === "memories") return json(demoMemories)
     if (sub === "categories") return json(Object.fromEntries(group.transactions.map((t) => [t.id, demoCategory(t.id, t.description)])))
     if (sub === "history") return json({ group_id: group.id, exists: true, events: [], names: {} })

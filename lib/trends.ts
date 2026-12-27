@@ -83,10 +83,19 @@ export const monthChange = (bills: Spend[], month: string, today: string) => {
   return previous > 0 && current > 0 ? { before, untilDay, change: current - previous } : null
 }
 
-/** Taxes and tips, however this bill has them saved. */
-export const extrasOf = (e: Expense) => {
-  const of = (kind: "tax" | "charge") => add((e.saved?.adjustments ?? []).filter((a) => a.kind === kind), (a) => a.amount)
-  return e.saved?.adjustments?.length ? { tax: of("tax"), tips: of("charge") } : { tax: e.tax ?? 0, tips: e.service_charge ?? 0 }
+/** Someone's part of the taxes and tips on a bill. A tax on one dish belongs to who had it. */
+export const extrasOf = (e: Expense, userId: string) => {
+  const items = (e.saved?.receipt_items ?? []).map((item) => ({ price: Math.max(item.price, 0), people: (item.assignments ?? []).map((a) => a.user_id) }))
+  const partOf = (positions?: number[] | null) => {
+    const scope = positions?.length ? positions.flatMap((i) => items[i] ?? []) : items
+    const total = add(scope, (item) => item.price)
+    if (total > 0 && scope.every((item) => item.people.length > 0)) return add(scope.filter((item) => item.people.includes(userId)), (item) => item.price / item.people.length) / total
+    return e.amount > 0 ? add(e.splits.filter((s) => s.userId === userId), (s) => s.amount) / e.amount : 0
+  }
+  const adjustments = e.saved?.adjustments ?? []
+  if (adjustments.length === 0) return { tax: (e.tax ?? 0) * partOf(), tips: (e.service_charge ?? 0) * partOf() }
+  const of = (kind: "tax" | "charge") => add(adjustments.filter((a) => a.kind === kind), (a) => a.amount * partOf(a.items))
+  return { tax: of("tax"), tips: of("charge") }
 }
 
 /** "2 x Garlic Naan" and "garlic naan ×3" are the same dish. */
