@@ -41,6 +41,7 @@ import { RecurringDrawer, RecurringProblemBar } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
 import { useMemories } from "@/hooks/use-memories"
 import { stopsOf } from "@/lib/stops"
+import { rememberGroup } from "@/lib/smart-defaults"
 import { useOpenTab } from "@/hooks/use-tab"
 import { tileTotal } from "@/lib/tab-items"
 import { WrappedBar } from "@/components/wrapped-entry"
@@ -111,6 +112,10 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const [isCodeOpen, setIsCodeOpen] = useState(false)
   const [seenTrip, setSeenTrip] = useState<string | null>(null)
   const offer = hasStory(wrapped) && wrapped.offer_key !== seenTrip ? wrapped.offer : undefined
+
+  useEffect(() => {
+    if (data && groupId) rememberGroup(groupId)
+  }, [!!data, groupId])
 
   useEffect(() => {
     try {

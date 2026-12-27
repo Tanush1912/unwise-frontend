@@ -41,6 +41,7 @@ import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
+import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
 
 const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE", shares: "SHARES" } as const
 
@@ -102,7 +103,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const queryClient = useQueryClient()
   const descriptionRef = useRef<HTMLInputElement>(null)
 
-  const [internalGroupId, setInternalGroupId] = useState<string | undefined>(initialGroupId)
+  const { data: groups = [], isLoading: isLoadingGroups } = useGroups()
+  /** Null while someone is choosing another group than the suggested one. */
+  const [pickedGroupId, setPickedGroupId] = useState<string | null | undefined>(initialGroupId)
+  const likelyGroupId = useMemo(() => likelyGroup(groups.map((g) => g.id)), [groups])
+  const internalGroupId = pickedGroupId === undefined ? likelyGroupId : pickedGroupId ?? undefined
   const [description, setDescription] = useState(suggestion?.description ?? "")
   const [amount, setAmount] = useState(() => suggestion?.amount ?? (tab ? String(useExpenseStore.getState().totalAmount || "") : ""))
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(suggestion?.currency ?? tab?.currency ?? null)
@@ -123,7 +128,6 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
 
   const { receiptItems, adjustments, totalAmount, setReceipt, resetReceipt } = useExpenseStore()
-  const { data: groups = [] } = useGroups()
   const [repeat, setRepeat] = useState<Every | null>(null)
   const [isRepeatOpen, setIsRepeatOpen] = useState(false)
   const { data: recurring } = useRecurring(expenseId ? internalGroupId : undefined)
@@ -240,7 +244,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const suggestedIds = withIds?.filter(isMember) ?? []
   const memberIds = members.map((m) => m.id)
   const groupDefault = expenseId ? null : fromDefaultSplit(detailsData?.group.defaultSplit, memberIds)
-  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? EQUAL_SPLIT)
+  const recentIds = useMemo(
+    () => (expenseId || suggestion ? null : lastPeople(detailsData?.expenses ?? [], user?.id, (detailsData?.group.members ?? []).map((m) => m.id))),
+    [expenseId, suggestion, detailsData, user?.id])
+  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentIds })
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
   const isReady = isLoaded && members.length > 0
 
@@ -327,6 +334,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const keepsReceipt = isItemized || isOldReceipt
     const date = pickedDate ?? (expenseId ? null : new Date())
 
+    rememberGroup(internalGroupId)
     isSavingRef.current = true
     setIsSaving(true)
     const body: ExpenseBody = {
@@ -455,13 +463,13 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         <div className="p-4 space-y-4">
           <p className="text-muted-foreground font-medium">Choose a group</p>
           <div className="space-y-2">
-            {groups.length === 0 ? (
+            {isLoadingGroups ? null : groups.length === 0 ? (
               <p>No groups found. Create one first!</p>
             ) : (
               groups.map((group) => (
                 <button
                   key={group.id}
-                  onClick={() => setInternalGroupId(group.id)}
+                  onClick={() => setPickedGroupId(group.id)}
                   className="w-full flex items-center gap-3 p-3 border-2 border-black rounded-xl hover:bg-gray-50 transition-colors shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
                 >
                   <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center border border-black/10">
@@ -514,7 +522,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
                   setPickedCurrency(null)
                   setSplit(null)
                   discardReceipt()
-                  setInternalGroupId(undefined)
+                  setPickedGroupId(null)
                 }}
                 className="flex items-center gap-1.5 hover:opacity-70 transition-opacity"
               >
