@@ -116,7 +116,8 @@ const moneyOf = (body: ExpenseBody) => JSON.stringify([
   body.total_amount, body.currency, body.split_method,
   byUser(body.payers).map((p) => [p.user_id, p.amount_paid]),
   byUser(body.splits).map((s) => [s.user_id, s.amount]),
-  (body.receipt_items ?? []).map((item) => [item.name, item.price, [...item.assigned_to].sort()]),
+  // The server stores two decimals.
+  (body.receipt_items ?? []).map((item) => [item.name, Math.round(item.price * 100) / 100, [...item.assigned_to].sort()]),
   (body.adjustments ?? []).map((a) => [a.kind, a.name, a.amount, a.items ?? null]),
 ])
 const timeOf = (body: ExpenseBody) => (body.date ? new Date(body.date).getTime() : 0)

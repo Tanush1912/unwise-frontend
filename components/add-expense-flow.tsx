@@ -393,7 +393,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     }
     const saidOffline = () => toast.success("Saved on this phone. Everyone gets it when you're back online.")
     try {
-      if (waitingFor(expenseId, user?.id)) return await saveForLater()
+      // Without a version, the bill was only on this phone when the form opened, and can have been sent since.
+      if (waitingFor(expenseId, user?.id) || (savedExpense && !savedExpense.updated_at)) return await saveForLater()
       if (!tab && !canSend()) {
         await saveForLater()
         saidOffline()
