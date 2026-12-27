@@ -313,11 +313,13 @@ interface WrappedStoryProps {
   facts: WrappedFacts
   members: Member[]
   onClose: () => void
+  /** Given when the others have not been offered this story. */
+  onShowGroup?: () => void
   /** Given when the person watching still has something to settle here. */
   onSettleUp?: () => void
 }
 
-export const WrappedStory = ({ title, facts, members, onClose, onSettleUp }: WrappedStoryProps) => {
+export const WrappedStory = ({ title, facts, members, onClose, onShowGroup, onSettleUp }: WrappedStoryProps) => {
   const isStill = useReducedMotion()
   const [index, setIndex] = useState(0)
   const [isHeld, setIsHeld] = useState(false)
@@ -463,7 +465,10 @@ export const WrappedStory = ({ title, facts, members, onClose, onSettleUp }: Wra
             >
               <Share className="h-[18px] w-[18px]" strokeWidth={2.6} /> Share
             </button>
-            {onSettleUp && <button onClick={onSettleUp} className="w-full h-11 font-bold">Settle up</button>}
+            <div className="flex">
+              {onShowGroup && <button onClick={onShowGroup} className="flex-1 h-11 font-bold">Show the group</button>}
+              {onSettleUp && <button onClick={onSettleUp} className="flex-1 h-11 font-bold">Settle up</button>}
+            </div>
           </div>
         )}
       </div>

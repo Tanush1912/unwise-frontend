@@ -8,6 +8,7 @@ import { useRouter, usePathname } from "next/navigation"
 import { getQueryClient } from "@/components/providers/query-provider"
 // Here because every page loads this, and the event it waits for comes early.
 import "@/lib/install"
+import { pendingInvite } from "@/lib/links"
 import { isDemoMode, DEMO_USER } from "@/lib/demo-mode"
 
 interface AuthContextType {
@@ -105,9 +106,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, [])
 
   useEffect(() => {
-    if (!loading && !user && pathname !== "/login") {
-      router.push("/login")
-    }
+    if (loading) return
+    // Shared links work without signing in.
+    const isPublic = pathname === "/login" || /^\/[jf]\//.test(pathname)
+    if (!user && !isPublic) router.push("/login")
+    const invite = user && pathname === "/" && pendingInvite.get()
+    if (invite) router.replace(invite)
   }, [loading, user, pathname, router])
 
   const signOut = async () => {

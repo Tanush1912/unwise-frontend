@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation"
 import { useFriends, useRemoveFriend, Friend } from "@/hooks/use-friends"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { Trash2, Smile, Users, Plus, Loader2 } from "lucide-react"
+import { QrCode, Trash2, Smile, Users, Plus, Loader2 } from "lucide-react"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
 import { BalanceBadge, BalanceBox } from "./balance-box"
@@ -24,6 +24,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog"
 import { motion, AnimatePresence } from "framer-motion"
+import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
 
 const getAccentColor = (name: string) => {
@@ -56,6 +57,8 @@ export const FriendsView = () => {
         }
     }, [friends])
     const emptyCurrency = friends?.[0]?.groups[0]?.currency ?? DEFAULT_CURRENCY
+
+    const [isCodeOpen, setIsCodeOpen] = useState(false)
 
     const handleDelete = () => {
         if (!friendToDelete) return
@@ -106,6 +109,7 @@ export const FriendsView = () => {
 
     return (
         <div className="min-h-screen bg-white pb-20">
+            <CodeDrawer isOpen={isCodeOpen} onClose={() => setIsCodeOpen(false)} />
             {/* Global Header */}
             <div className="sticky top-0 z-20 bg-white border-b-2 border-black shadow-[0_4px_0_0_rgba(0,0,0,0.05)]">
                 <div className="max-w-2xl mx-auto px-4 py-4">
@@ -138,14 +142,19 @@ export const FriendsView = () => {
                                 )}
                             </div>
                         ) : (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="font-bold border-2 border-black rounded-xl px-4 hover:bg-gray-100 h-9 text-sm shrink-0"
-                                onClick={() => setIsRemoveMode(true)}
-                            >
-                                Manage
-                            </Button>
+                            <div className="flex items-center gap-2 shrink-0">
+                                <Button variant="ghost" size="icon" onClick={() => setIsCodeOpen(true)} aria-label="Scan a code" className="h-9 w-9 rounded-xl border-2 border-black">
+                                    <QrCode className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="font-bold border-2 border-black rounded-xl px-4 hover:bg-gray-100 h-9 text-sm shrink-0"
+                                    onClick={() => setIsRemoveMode(true)}
+                                >
+                                    Manage
+                                </Button>
+                            </div>
                         )}
                     </div>
                     <BalanceHeader net={net} owe={owe} owed={owed} emptyCurrency={emptyCurrency} />

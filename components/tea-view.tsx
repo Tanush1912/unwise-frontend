@@ -42,7 +42,7 @@ interface TeaViewProps {
   groupId: string
   members: Member[]
   currentUserId: string
-  onStory: (facts: WrappedFacts) => void
+  onStory: (facts: WrappedFacts, dates: { from: string; to: string }) => void
 }
 
 export const TeaView = ({ groupId, members, currentUserId, onStory }: TeaViewProps) => {

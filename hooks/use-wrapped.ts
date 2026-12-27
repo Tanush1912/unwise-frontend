@@ -27,24 +27,29 @@ export interface WrappedFacts {
 }
 
 /** With too few bills there is only their number. */
-export type Wrapped = { offer?: "ask" | "ready"; bills: number } & Partial<WrappedFacts>
+export type Wrapped = { offer?: "ask" | "ready"; offer_key?: string; bills: number } & Partial<WrappedFacts>
 
-export const hasStory = (wrapped?: Wrapped): wrapped is WrappedFacts & Pick<Wrapped, "offer"> => !!wrapped?.biggest
+export const hasStory = (wrapped?: Wrapped): wrapped is WrappedFacts & Pick<Wrapped, "offer" | "offer_key"> => !!wrapped?.biggest
 
-export const wrappedQuery = (groupId: string, from = "", to = "") => ({
+const query = (groupId: string, params: Record<string, string>) => ({
   // Under "group", so it refreshes whenever the group's expenses change.
-  queryKey: ["group", groupId, "wrapped", from, to],
+  queryKey: ["group", groupId, "wrapped", params],
   queryFn: async () => {
-    const response = await authFetch(`/api/groups/${groupId}/wrapped?${new URLSearchParams({ from, to })}`)
+    const response = await authFetch(`/api/groups/${groupId}/wrapped?${new URLSearchParams(params)}`)
     if (!response.ok) throw await parseApiError(response)
     return await response.json() as Wrapped
   },
 })
 
+/** The story of these dates, or of everything when they are empty. */
+export const wrappedQuery = (groupId: string, from = "", to = "") => query(groupId, { from, to })
+/** The story to offer right now: a trip that just ended, or one that someone showed to the group. */
+const offerQuery = (groupId: string) => query(groupId, { offer: "1" })
+
 // Not worth an error message: without an answer there is simply nothing to offer.
 export const useWrapped = (groupId?: string) => {
   const { user } = useAuth()
-  return useQuery({ ...wrappedQuery(groupId ?? ""), enabled: !!groupId && !!user, retry: false })
+  return useQuery({ ...offerQuery(groupId ?? ""), enabled: !!groupId && !!user, retry: false })
 }
 
 export const useAnswerTrip = (groupId: string) => {
@@ -55,8 +60,16 @@ export const useAnswerTrip = (groupId: string) => {
       if (!response.ok) throw await parseApiError(response)
     },
     onMutate: (isOver) => {
-      queryClient.setQueryData(wrappedQuery(groupId).queryKey, (old?: Wrapped) => old && { ...old, offer: isOver ? "ready" as const : undefined })
+      queryClient.setQueryData(offerQuery(groupId).queryKey, (old?: Wrapped) => old && { ...old, offer: isOver ? "ready" as const : undefined })
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: wrappedQuery(groupId).queryKey }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: offerQuery(groupId).queryKey }),
   })
 }
+
+export const useShowStory = (groupId: string) =>
+  useMutation({
+    mutationFn: async (dates: { from: string; to: string }) => {
+      const response = await authFetch(`/api/groups/${groupId}/wrapped/show`, { method: "POST", body: JSON.stringify(dates) })
+      if (!response.ok) throw await parseApiError(response)
+    },
+  })

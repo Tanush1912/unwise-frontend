@@ -60,7 +60,7 @@ const RANGES = {
 }
 
 /** Tells the story whenever someone asks for it, over any dates. */
-export const WrapItUp = ({ groupId, onStory }: { groupId: string; onStory: (facts: WrappedFacts) => void }) => {
+export const WrapItUp = ({ groupId, onStory }: { groupId: string; onStory: (facts: WrappedFacts, dates: { from: string; to: string }) => void }) => {
   const queryClient = useQueryClient()
   const [isOpen, setIsOpen] = useState(false)
   const [choice, setChoice] = useState<keyof typeof RANGES>("Everything")
@@ -69,13 +69,13 @@ export const WrapItUp = ({ groupId, onStory }: { groupId: string; onStory: (fact
 
   const load = useMutation({
     mutationFn: ([from, to]: string[]) => queryClient.fetchQuery(wrappedQuery(groupId, from, to)),
-    onSuccess: (wrapped) => {
+    onSuccess: (wrapped, [from, to]) => {
       if (!hasStory(wrapped)) {
         toast.error(`A story takes 5 bills. There ${wrapped.bills === 1 ? "is" : "are"} ${wrapped.bills || "none"} here.`)
         return
       }
       setIsOpen(false)
-      onStory(wrapped)
+      onStory(wrapped, { from, to })
     },
     onError: (error) => toast.error(error.message),
   })

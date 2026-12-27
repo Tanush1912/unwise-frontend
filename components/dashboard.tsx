@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/contexts/auth-context"
-import {
+import { QrCode,
   Users,
   History,
   ArrowRight,
@@ -25,8 +25,9 @@ import { fetchFriends } from "@/hooks/use-friends"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
 import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
 
 const getTimeAgo = (dateString: string): string => {
@@ -68,6 +69,7 @@ export const Dashboard = () => {
   const router = useRouter()
   const { user, loading: authLoading } = useAuth()
   const { data, isLoading, isError } = useDashboard()
+  const [isCodeOpen, setIsCodeOpen] = useState(false)
   const queryClient = useQueryClient()
 
   useEffect(() => {
@@ -219,6 +221,10 @@ export const Dashboard = () => {
             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
           </div>
           <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" onClick={() => setIsCodeOpen(true)} aria-label="Scan a code" className="h-10 w-10 rounded-full border-2 border-black">
+              <QrCode className="h-5 w-5" />
+            </Button>
+            <CodeDrawer isOpen={isCodeOpen} onClose={() => setIsCodeOpen(false)} />
             <Avatar className="h-10 w-10 border-2 border-black cursor-pointer" onClick={() => router.push('/profile')}>
               <AvatarImage src={data?.user?.avatar_url || user?.user_metadata?.avatar_url || user?.user_metadata?.picture || user?.user_metadata?.avatar} />
               <AvatarFallback className="bg-orange-100 text-black font-bold">

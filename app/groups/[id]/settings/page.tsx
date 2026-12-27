@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
     ArrowLeft,
+    ReceiptText,
+    QrCode,
     UserPlus,
     LogOut,
     Trash2,
@@ -49,6 +51,8 @@ import { AddGroupMemberDialog } from "@/components/add-group-member-dialog"
 import { useApiErrorHandler } from "@/hooks/use-api-error"
 import { useAvatarUpload } from "@/hooks/use-avatar-upload"
 import { SplitwiseImportDialog } from "@/components/splitwise-import-dialog"
+import { ReceiptsDrawer, withReceipt } from "@/components/receipts-drawer"
+import { CodeDrawer } from "@/components/code-drawer"
 import { AssignPlaceholdersDialog } from "@/components/assign-placeholders-dialog"
 
 export default function GroupSettingsPage() {
@@ -78,12 +82,16 @@ export default function GroupSettingsPage() {
     const [isConfirmRemoveOpen, setIsConfirmRemoveOpen] = useState(false)
     const [isExporting, setIsExporting] = useState(false)
     const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
+    const [isCodeOpen, setIsCodeOpen] = useState(false)
+    const [isReceiptsOpen, setIsReceiptsOpen] = useState(false)
     const [claimingId, setClaimingId] = useState<string | null>(null)
     const [isLeaveGroupDialogOpen, setIsLeaveGroupDialogOpen] = useState(false)
     const [isDeleteGroupDialogOpen, setIsDeleteGroupDialogOpen] = useState(false)
     const [isAssignPlaceholdersDialogOpen, setIsAssignPlaceholdersDialogOpen] = useState(false)
 
     const addPlaceholderAction = useAddPlaceholderMember(groupId)
+
+    const receipts = withReceipt(data?.expenses ?? [])
 
     if (isLoading || !group) {
         return (
@@ -381,6 +389,16 @@ export default function GroupSettingsPage() {
                     <h3 className="text-xl font-black text-[#424242]">Group members</h3>
 
                     <div className="bg-white border-4 border-black rounded-3xl overflow-hidden divide-y-4 divide-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                        <button
+                            onClick={() => setIsCodeOpen(true)}
+                            className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
+                        >
+                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-[#FFD60A]">
+                                <QrCode className="h-6 w-6" />
+                            </div>
+                            <span className="text-lg font-bold">Invite with a link or code</span>
+                        </button>
+
                         {/* Add Member Action */}
                         <button
                             onClick={() => setIsAddDialogOpen(true)}
@@ -496,6 +514,19 @@ export default function GroupSettingsPage() {
                         })}
                     </div>
                 </div>
+
+                {receipts.length > 0 && (
+                    <button
+                        onClick={() => setIsReceiptsOpen(true)}
+                        className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
+                    >
+                        <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                            <ReceiptText className="h-6 w-6" />
+                        </div>
+                        <span className="flex-1 text-lg font-bold">Receipts</span>
+                        <span className="text-lg font-bold text-muted-foreground">{receipts.length}</span>
+                    </button>
+                )}
 
                 {/* Advanced Settings Section */}
                 <div className="space-y-4">
@@ -747,6 +778,10 @@ export default function GroupSettingsPage() {
             </AlertDialog>
 
             {/* Splitwise Import Dialog */}
+            <ReceiptsDrawer expenses={receipts} isOpen={isReceiptsOpen} onClose={() => setIsReceiptsOpen(false)} />
+
+            <CodeDrawer isOpen={isCodeOpen} onClose={() => setIsCodeOpen(false)} group={group} />
+
             <SplitwiseImportDialog
                 currency={group.currency}
                 groupId={groupId}

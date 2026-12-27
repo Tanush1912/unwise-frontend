@@ -279,6 +279,7 @@ const DEMO_TEA: Record<string, { roast: string; awards: Array<{ key: string; tit
 const DEMO_WRAPPED: Record<string, Wrapped> = {
   "g-trip": {
     offer: "ready",
+    offer_key: "demo",
     bills: 4,
     from: daysAgo(12).slice(0, 10),
     to: daysAgo(9).slice(0, 10),
@@ -402,6 +403,8 @@ export async function resolveDemoRequest(
       if (target && !DEMO_RATES[target]) return json({ error: "The demo has no rate for this currency." }, 503)
       return json({ debts: target ? simplifyDebts(group.debts, target) : group.debts })
     }
+    if (sub === "link") return json({ error: "The demo has no links to share." }, 400)
+    if (sub === "suggestions") return json([])
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
     if (sub === "awards") return json(DEMO_TEA[group.id].awards)
     if (sub === "roast") return json({ roast: DEMO_TEA[group.id].roast })
