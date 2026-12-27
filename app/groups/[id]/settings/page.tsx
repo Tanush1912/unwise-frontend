@@ -17,6 +17,7 @@ import {
     Trash2,
     Camera,
     Loader2,
+    FileText,
     VenetianMask,
     FileDown,
     FileUp,
@@ -71,7 +72,7 @@ export default function GroupSettingsPage() {
     const queryClient = useQueryClient()
     const groupId = useRouteId(params.id as string)
 
-    const { data, isLoading } = useGroupDetails(groupId)
+    const { data, isLoading, refetch } = useGroupDetails(groupId)
     const group = data?.group
     const { user } = useAuth()
     const addMemberAction = useAddMember(groupId)
@@ -91,6 +92,7 @@ export default function GroupSettingsPage() {
     const [memberToDelete, setMemberToDelete] = useState<{ id: string, name: string } | null>(null)
     const [isConfirmRemoveOpen, setIsConfirmRemoveOpen] = useState(false)
     const [isExporting, setIsExporting] = useState(false)
+    const [isMakingReport, setIsMakingReport] = useState(false)
     const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
     const [isCodeOpen, setIsCodeOpen] = useState(false)
     const { data: budget } = useBudget(groupId)
@@ -252,6 +254,36 @@ export default function GroupSettingsPage() {
         } finally {
             setIsExporting(false)
         }
+    }
+
+    const handleReport = async () => {
+        if (data?.expenses.some((e) => e.isWaiting)) {
+            toast.error("Some bills are only on this phone. Make the report once they are sent.")
+            return
+        }
+        setIsMakingReport(true)
+        try {
+            const [{ drawReport, reportOf }, { data: fresh }] = await Promise.all([import("@/lib/report"), refetch()])
+            if (!fresh) throw new Error("Could not load the group. Please try again.")
+            const pdf = await drawReport(reportOf(fresh.group, fresh.expenses), getComputedStyle(document.body).fontFamily)
+            const file = new File([pdf], `${fresh.group.name.replace(/[/\\:*?"<>|]/g, " ").trim()}.pdf`, { type: "application/pdf" })
+            // An installed app on an iPhone has no downloads, only the share menu, and that needs a tap
+            // of its own once the file is there.
+            const isPhone = window.matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })
+            if (isPhone) toast.success("Your report is ready", { duration: 60_000, action: { label: "Open", onClick: () => { navigator.share({ files: [file] }).catch(() => {}) } } })
+            else download(file)
+        } catch (error) {
+            toast.error((error as Error).message)
+        } finally {
+            setIsMakingReport(false)
+        }
+    }
+    const download = (file: File) => {
+        const link = document.createElement("a")
+        link.href = URL.createObjectURL(file)
+        link.download = file.name
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     }
 
     const handleLeaveGroupClick = () => {
@@ -599,6 +631,17 @@ export default function GroupSettingsPage() {
                                 )}
                             </div>
                             <span className="text-lg font-bold">Export data as CSV</span>
+                        </button>
+
+                        <button
+                            onClick={handleReport}
+                            disabled={isMakingReport}
+                            className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left disabled:opacity-50"
+                        >
+                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-gray-100">
+                                {isMakingReport ? <Loader2 className="h-6 w-6 animate-spin" /> : <FileText className="h-6 w-6" />}
+                            </div>
+                            <span className="text-lg font-bold">Report as PDF</span>
                         </button>
 
                         {/* Import from Splitwise Action */}
