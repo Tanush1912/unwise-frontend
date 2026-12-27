@@ -2,7 +2,8 @@
 
 import { createContext, useContext, useEffect, useState } from "react"
 import { User, Session } from "@supabase/supabase-js"
-import { supabase } from "@/lib/supabase"
+import { toast } from "sonner"
+import { hasStoredSession, oauthReturn, supabase } from "@/lib/supabase"
 import { useRouter, usePathname } from "next/navigation"
 import { getQueryClient } from "@/components/providers/query-provider"
 import { isDemoMode, DEMO_USER } from "@/lib/demo-mode"
@@ -48,26 +49,64 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       return
     }
 
-    supabase.auth.getSession().then(({ data: { session } }) => {
+    let isActive = true
+    const apply = (session: Session | null) => {
+      if (!isActive) return
       setSession(session)
       setUser(session?.user ?? null)
       setLoading(false)
-    })
+    }
+
+    // An installed app is often opened before the phone is back online. As long as this device
+    // has a session, that means waiting for the network, not signing in again.
+    const restoreSession = async () => {
+      for (let attempt = 1; isActive; attempt++) {
+        let { data: { session } } = await supabase.auth.getSession()
+        const { isPending, accessToken, refreshToken } = oauthReturn
+        if (!session && isPending && accessToken && refreshToken) {
+          const { data } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
+          session = data.session
+        }
+
+        const canRetry = hasStoredSession() || (isPending && !!accessToken && attempt < 5)
+        if (session || !canRetry) {
+          if (!session && isPending) toast.error("Google sign in didn't finish. Please try again.")
+          // The client only removes the tokens from the address when its own first try worked.
+          if (isPending) window.history.replaceState(null, "", window.location.pathname)
+          oauthReturn.isPending = false
+          toast.dismiss("reconnecting")
+          apply(session)
+          return
+        }
+        if (attempt === 3) toast.loading("Waiting for a connection", { id: "reconnecting" })
+        await new Promise((resolve) => {
+          window.addEventListener("online", resolve, { once: true })
+          setTimeout(resolve, Math.min(attempt * 1000, 5000))
+        })
+      }
+    }
+    restoreSession()
+
+    // Asks the browser not to clear the session when the device runs low on space.
+    navigator.storage?.persist?.()
 
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session)
-      setUser(session?.user ?? null)
-      setLoading(false)
-
-      if (!session && pathname !== "/login") {
-        router.push("/login")
-      }
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (session || event === "SIGNED_OUT") apply(session)
     })
 
-    return () => subscription.unsubscribe()
-  }, [router, pathname])
+    return () => {
+      isActive = false
+      subscription.unsubscribe()
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!loading && !user && pathname !== "/login") {
+      router.push("/login")
+    }
+  }, [loading, user, pathname, router])
 
   const signOut = async () => {
     const queryClient = getQueryClient()

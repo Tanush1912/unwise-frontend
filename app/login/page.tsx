@@ -2,13 +2,14 @@
 
 export const dynamic = "force-dynamic"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { supabase } from "@/lib/supabase"
 import { toast } from "sonner"
+import { useAuth } from "@/contexts/auth-context"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -17,6 +18,13 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [name, setName] = useState("")
   const [isLoading, setIsLoading] = useState(false)
+  const { user } = useAuth()
+
+  // The one way out of this page, however the session arrived: email, Google, another tab, or
+  // already being signed in.
+  useEffect(() => {
+    if (user) router.replace("/")
+  }, [user, router])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -39,19 +47,7 @@ export default function LoginPage() {
 
         if (data.user) {
           toast.success("Account created! Please check your email to verify your account.")
-          const { error: signInError } = await supabase.auth.signInWithPassword({
-            email,
-            password,
-          })
-
-          if (!signInError) {
-            await new Promise(resolve => setTimeout(resolve, 1000))
-            const { data: { session } } = await supabase.auth.getSession()
-            if (session) {
-              router.push("/")
-              router.refresh()
-            }
-          }
+          await supabase.auth.signInWithPassword({ email, password })
         }
       } else {
         const { error } = await supabase.auth.signInWithPassword({
@@ -60,16 +56,6 @@ export default function LoginPage() {
         })
 
         if (error) throw error
-        await new Promise(resolve => setTimeout(resolve, 1000))
-        const { data: { session } } = await supabase.auth.getSession()
-
-        if (session) {
-          toast.success("Logged in successfully!")
-          router.push("/")
-          router.refresh()
-        } else {
-          throw new Error("Session not available after login")
-        }
       }
     } catch (error: any) {
       console.error("Auth error:", error)
