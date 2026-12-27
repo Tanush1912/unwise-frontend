@@ -30,6 +30,20 @@ const jumpTransition: Transition = { duration: JUMP, times: JUMP_TIMES, ease: "e
 /** One beat of the dance, in seconds. It sways one way and back over two. */
 const BEAT = 0.46
 const sway = (duration = BEAT * 2): Transition => ({ duration, repeat: Infinity, ease: "easeInOut" })
+/** The eyes have their own routine over eight beats. It opens with the best move, as loading is often quick. */
+const DANCE_STEPS = Array.from({ length: 129 }, (_, i) => i / 16)
+const danceEye = (eye: number) => DANCE_STEPS.map((beat): Direction => {
+  const angle = Math.PI * beat
+  // A slow roll of the eyes, over the top and back underneath.
+  if (beat < 2) return { x: -Math.cos(angle), y: -Math.sin(angle) }
+  // Spinning in opposite directions.
+  if (beat >= 4 && beat < 6) return { x: -Math.cos(angle * 2), y: Math.sin(angle * 2) * (eye === 0 ? -1 : 1) }
+  // Looking at whichever wing is up.
+  return { x: -Math.cos(angle), y: 0.32 - 0.32 * Math.cos(angle * 2) }
+})
+const DANCE_EYES = [danceEye(0), danceEye(1)]
+/** Half closed for the eye roll, then a blink near the end. */
+const DANCE_LIDS = { y: [-12, 24, 24, -12, -12, 85, -12, -12], times: [0, 0.3, 1.7, 2, 6.8, 7.05, 7.35, 8].map((beat) => beat / 8) }
 /** Seconds from deciding until the owl lands, for whatever should happen on impact. */
 export const LANDING = JUMP * 0.68
 
@@ -176,14 +190,15 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
             <circle cx={cx} cy="222" r="61" fill="#fff" stroke="#000" strokeWidth="18" />
             <g clipPath={`url(#${clipId}${eye})`}>
               <motion.g
-                initial={false}
+                // `false` would skip the first animation, and the dance has only one.
+                initial={isDancing ? { x: -REACH, y: 0 } : false}
                 animate={mood === "dizzy" && !isStill
                   ? { x: CIRCLE.map((a) => Math.sin(a) * REACH * turn), y: CIRCLE.map((a) => Math.cos(a) * REACH), scale: 0.85 }
-                  : isDancing ? { x: [-REACH * 0.8, REACH * 0.8, -REACH * 0.8], y: [6, -4, 6], scale: 1.08 }
+                  : isDancing ? { x: DANCE_EYES[eye].map((d) => d.x * REACH), y: DANCE_EYES[eye].map((d) => d.y * REACH), scale: 1.08 }
                   : { x: x * REACH * (isSure ? 0.7 : 1), y: y * REACH * (isSure ? 0.7 : 1), scale: isSure ? 1.2 : 1 }}
                 transition={mood === "dizzy"
                   ? { duration: 0.42, repeat: Infinity, ease: "linear", scale: { duration: 0.2 } }
-                  : isDancing ? { ...sway(), scale: { duration: 0.2 } }
+                  : isDancing ? { duration: BEAT * 8, repeat: Infinity, ease: "linear", scale: { duration: 0.2 } }
                   : { type: "spring", stiffness: 520, damping: 26 }}
               >
                 <circle cx={cx} cy="222" r="25" fill="#000" />
@@ -194,10 +209,10 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
                 fill={isBlack ? "#000" : "#fff"}
                 stroke={detail}
                 strokeWidth="9"
-                initial={false}
+                initial={isDancing ? { y: -12 } : false}
                 // Suspicious: the inner corners come down.
-                animate={{ y: lid * 118 - 12, rotate: mood === "watching" ? 9 * turn : 0 }}
-                transition={isBlinking ? { duration: 0.08 } : { type: "spring", stiffness: 420, damping: 30 }}
+                animate={{ y: isDancing ? DANCE_LIDS.y : lid * 118 - 12, rotate: mood === "watching" ? 9 * turn : 0 }}
+                transition={isDancing ? { duration: BEAT * 8, times: DANCE_LIDS.times, repeat: Infinity } : isBlinking ? { duration: 0.08 } : { type: "spring", stiffness: 420, damping: 30 }}
               />
             </g>
           </motion.g>
