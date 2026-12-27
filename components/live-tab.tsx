@@ -86,13 +86,13 @@ interface LiveTabProps {
   /** Buttons at the top right. */
   actions?: ReactNode
   /** What a member can do at the bottom. */
-  footer?: (tiles: TabTile[]) => ReactNode
+  footer?: (tiles: TabTile[], version: number, isSending: boolean) => ReactNode
   /** Shown when nobody has a tab open. */
   closed: ReactNode
 }
 
 export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTabProps) => {
-  const { tab, tiles, isWaiting, isPending, error, change, addTile, refetch } = useLiveTab(source)
+  const { tab, tiles, isWaiting, isSending, isPending, error, change, addTile, refetch } = useLiveTab(source)
   const [who, setWho] = useState(meId)
   const [adding, setAdding] = useState<(typeof SECTIONS)[number] | null>(null)
   const [newName, setNewName] = useState("")
@@ -211,7 +211,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
 
       {footer && (
         <div className="fixed inset-x-0 bottom-0 z-30 bg-white border-t-4 border-black px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
-          <div className="mx-auto max-w-2xl">{footer(tiles)}</div>
+          <div className="mx-auto max-w-2xl">{footer(tiles, tab.version, isSending)}</div>
         </div>
       )}
 
