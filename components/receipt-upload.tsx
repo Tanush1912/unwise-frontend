@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card"
 import { toast } from "sonner"
 import { shrinkImage } from "@/lib/shrink-image"
 import { apiRequestFormData } from "@/lib/api-client"
+import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, withoutIncluded, workOutBill } from "@/lib/bill"
 
 interface ReceiptUploadProps {
   /** The currency is missing when the receipt does not make it clear. */
@@ -23,20 +24,8 @@ interface ScanReceiptResponse {
   sgst: number
   service_charge: number
   receipt_image_url?: string
-  prices_include_tax?: boolean
+  adjustments?: SavedAdjustment[]
   currency?: string
-}
-
-const detectTaxInclusive = (data: ScanReceiptResponse): boolean => {
-  if (data.prices_include_tax !== undefined) {
-    return data.prices_include_tax
-  }
-
-  const itemsSum = (data.items || []).reduce((sum, item) => sum + item.price, 0)
-  const diffToTotal = Math.abs(itemsSum - (data.total || 0))
-  const diffToSubtotal = Math.abs(itemsSum - (data.subtotal || 0))
-
-  return diffToTotal < diffToSubtotal
 }
 
 export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
@@ -69,28 +58,25 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
       const data = await apiRequestFormData("/scan-receipt", formData) as ScanReceiptResponse
       // Closed or moved on to another expense: this receipt no longer belongs anywhere.
       if (!isMountedRef.current) return
-      const detectedTaxInclusive = detectTaxInclusive(data)
-      const transformedItems = (data.items || []).map((item, index) => ({
+      const scannedItems = (data.items || []).map((item, index) => ({
         id: `item-${index}`,
         name: item.name,
         price: item.price,
         assignedUsers: [],
       }))
-
-      if (transformedItems.length === 0) throw new Error("No items found")
+      const taxes = { tax: data.tax || 0, cgst: data.cgst || 0, sgst: data.sgst || 0, serviceCharge: data.service_charge || 0 }
+      const scannedAdjustments = data.adjustments?.length ? loadAdjustments(data.adjustments, scannedItems) : adjustmentsFromTaxes(taxes)
+      // Nobody has to pay for a free item, so nobody has to be picked for it.
+      const receiptItems = scannedItems.filter((item) => item.price !== 0)
+      if (receiptItems.length === 0) throw new Error("No items found")
+      const adjustments = data.total ? withoutIncluded(receiptItems, scannedAdjustments, data.total) : scannedAdjustments
       setReceipt({
-        receiptItems: transformedItems,
+        receiptItems,
+        adjustments,
         // Some receipts have no readable total.
-        totalAmount: data.total || Math.round((
-          transformedItems.reduce((sum, item) => sum + item.price, 0) +
-          (detectedTaxInclusive ? 0 : (data.tax || (data.cgst || 0) + (data.sgst || 0)) + (data.service_charge || 0))
-        ) * 100) / 100,
+        totalAmount: data.total || workOutBill(receiptItems, adjustments).sum,
         receiptImageUrl: data.receipt_image_url || null,
-        tax: data.tax || 0,
-        cgst: data.cgst || 0,
-        sgst: data.sgst || 0,
-        serviceCharge: data.service_charge || 0,
-        pricesIncludeTax: detectedTaxInclusive,
+        ...taxes,
       })
 
       onUploaded(data.currency || undefined)

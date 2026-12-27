@@ -1,3 +1,4 @@
+import { Adjustment, workOutBill } from "@/lib/bill"
 import type { ReceiptItem } from "@/store/expense-store"
 
 /** Divides an amount by weight into whole cents that always add up to it exactly. */
@@ -11,7 +12,8 @@ export const splitAmount = (total: number, weights: number[]): number[] => {
   // Whoever lost the most to rounding down gets a cent back first. The backend does the same.
   weights
     .map((_, i) => i)
-    .sort((a, b) => (exact[b] - cents[b]) - (exact[a] - cents[a]) || a - b)
+    // Rounded, because equal parts can differ in the last digits, and then chance would decide.
+    .sort((a, b) => Math.round((exact[b] - cents[b] - (exact[a] - cents[a])) * 1e6) || a - b)
     .slice(0, left)
     .forEach((i) => { cents[i] += 1 })
   return cents.map((c) => c / 100)
@@ -80,14 +82,17 @@ export const splitShares = (split: Split, total: number, memberIds: string[]): A
 }
 
 /**
- * What each person owes for a receipt. Tax, service charges and discounts are whatever the
- * total differs from the items by, shared in proportion to what each person had.
+ * What each person owes for a receipt. Discounts, charges and taxes follow the items they are on.
+ * Whatever is left, such as rounding, is shared in proportion to what each person had.
  */
-export const receiptShares = (items: ReceiptItem[], total: number): Amounts => {
-  const subtotals: Amounts = {}
-  items.forEach((item) => {
-    const shares = splitAmount(item.price, item.assignedUsers.map(() => 1))
-    item.assignedUsers.forEach((id, i) => { subtotals[id] = (subtotals[id] ?? 0) + shares[i] })
-  })
-  return byWeight(total, subtotals)
+export const receiptShares = (items: ReceiptItem[], total: number, adjustments: Adjustment[] = []): Amounts => {
+  const { costs } = workOutBill(items, adjustments)
+  const weights: Amounts = {}
+  // Not rounded yet: cents that are rounded for every item would add up on the same person.
+  items.forEach((item) => item.assignedUsers.forEach((id) => {
+    weights[id] = (weights[id] ?? 0) + costs.get(item.id)! / item.assignedUsers.length
+  }))
+  // Discounts that were misread can eat up the whole bill. Someone still has to pay its total.
+  if (adjustments.length > 0 && Object.values(weights).every((weight) => weight <= 0)) return receiptShares(items, total)
+  return byWeight(total, weights)
 }

@@ -14,8 +14,8 @@ export const tileTotal = (tile: TabTile) => Object.values(tile.counts).reduce((s
  * person tapped its tile, which fits both "three beers for Asha, one for Ben" and "one plate of
  * nachos for four people".
  */
-export const tabItems = (lines: (BillLine & { tile?: TabTile })[], nameOf: (id: string) => string, everyone: string[]): ReceiptItem[] => {
-  const items: Omit<ReceiptItem, "id">[] = lines.flatMap(({ name, price, tile }) => {
+export const tabItems = (lines: (BillLine & { tile?: TabTile })[], nameOf: (id: string) => string, everyone: string[]) => {
+  const itemsOf = ({ name, price, tile }: (typeof lines)[number]): Omit<ReceiptItem, "id">[] => {
     const people = Object.entries(tile?.counts ?? {}).filter(([, count]) => count > 0).sort(([a], [b]) => a.localeCompare(b))
     // A discount belongs to everybody. Anything else unknown is for the group to decide.
     if (people.length === 0) return [{ name, price, assignedUsers: price < 0 ? everyone : [] }]
@@ -23,8 +23,13 @@ export const tabItems = (lines: (BillLine & { tile?: TabTile })[], nameOf: (id: 
     // The app shares an item equally, so an uneven one becomes one item for each person.
     const prices = splitAmount(price, people.map(([, count]) => count))
     return people.map(([id, count], i) => ({ name: `${name} (${nameOf(id)} ×${count})`, price: prices[i], assignedUsers: [id] })).filter((item) => item.price !== 0)
-  })
-  return items.map((item, i) => ({ ...item, id: `item-${i}` }))
+  }
+  const byLine = lines.map((line, i) => itemsOf(line).map((item, j) => ({ ...item, id: `item-${i}-${j}` })))
+  return {
+    items: byLine.flat(),
+    /** The items that a line of the bill became. */
+    idsOf: (line: number) => (byLine[line] ?? []).map((item) => item.id),
+  }
 }
 
 const EMOJI: [RegExp, string][] = [

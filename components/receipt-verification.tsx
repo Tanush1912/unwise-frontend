@@ -2,6 +2,9 @@
 
 import { useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
+import { AdjustmentDrawer } from "@/components/adjustment-drawer"
+import { BillLines } from "@/components/bill-lines"
+import { Adjustment } from "@/lib/bill"
 import { CurrencySelect } from "@/components/currency-select"
 import { VoiceAssignButton } from "@/components/voice-assign-button"
 import { formatMoney, formatSigned, MAX_AMOUNT } from "@/lib/currency"
@@ -10,7 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { DrawerNested, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
-import { Users, Edit2, Check } from "lucide-react"
+import { Users, Edit2, Check, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { toast } from "sonner"
 
@@ -30,18 +33,14 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
     updateReceiptItem,
     assignUserToItem,
     unassignUserFromItem,
-    tax,
-    cgst,
-    sgst,
-    serviceCharge,
     totalAmount,
-    pricesIncludeTax
   } = useExpenseStore()
 
   const [editingItemId, setEditingItemId] = useState<string | null>(null)
   const [editName, setEditName] = useState("")
   const [editPrice, setEditPrice] = useState("")
   const [assigningItemId, setAssigningItemId] = useState<string | null>(null)
+  const [editingAdjustment, setEditingAdjustment] = useState<Adjustment | "new" | null>(null)
   const [unassignedItemIds, setUnassignedItemIds] = useState<Set<string>>(new Set())
 
   const handleEditStart = (itemId: string) => {
@@ -250,60 +249,18 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
         </DrawerContent>
       </DrawerNested>
 
+      <AdjustmentDrawer editing={editingAdjustment} currency={currency} onClose={() => setEditingAdjustment(null)} />
+
       <Card className="bg-muted/30 border-2 border-black">
         <CardContent className="p-4 space-y-2">
           <div className="flex justify-between items-center">
             <span className="font-bold">Currency</span>
             <CurrencySelect value={currency} onChange={onCurrencyChange} recent={recentCurrencies} className="w-auto font-bold bg-white" />
           </div>
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Items Base Total:</span>
-            <span className="font-semibold">{formatMoney(totalAssigned, currency)}</span>
-          </div>
-
-          {(cgst > 0 || sgst > 0 || serviceCharge > 0 || tax > 0) && (
-            <div className="space-y-1 py-2 border-y border-black/10">
-              {/* Tax-inclusive indicator */}
-              {pricesIncludeTax ? (
-                <div className="flex justify-center mb-1">
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-semibold border border-green-200">
-                    Tax Included in Prices
-                  </span>
-                </div>
-              ) : (
-                <div className="flex justify-center mb-1">
-                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-orange-100 text-orange-700 font-semibold border border-orange-200">
-                    + Tax Added Proportionally
-                  </span>
-                </div>
-              )}
-              {cgst > 0 && (
-                <div className="flex justify-between text-xs">
-                  <span>CGST:</span>
-                  <span>{formatMoney(cgst, currency)}</span>
-                </div>
-              )}
-              {sgst > 0 && (
-                <div className="flex justify-between text-xs">
-                  <span>SGST:</span>
-                  <span>{formatMoney(sgst, currency)}</span>
-                </div>
-              )}
-              {serviceCharge > 0 && (
-                <div className="flex justify-between text-xs">
-                  <span>Service Charge:</span>
-                  <span>{formatMoney(serviceCharge, currency)}</span>
-                </div>
-              )}
-              {tax > 0 && cgst === 0 && sgst === 0 && (
-                <div className="flex justify-between text-xs">
-                  <span>Tax:</span>
-                  <span>{formatMoney(tax, currency)}</span>
-                </div>
-              )}
-            </div>
-          )}
-
+          <BillLines currency={currency} onEdit={setEditingAdjustment} />
+          <button type="button" onClick={() => setEditingAdjustment("new")} className="-mx-1 h-11 px-1 flex items-center gap-2 font-bold active:opacity-60">
+            <Plus className="h-5 w-5" strokeWidth={3} /> Discount or tax
+          </button>
           <div className="flex justify-between items-center pt-1">
             <span className="font-bold text-lg">Total Amount:</span>
             <span className="text-2xl font-black">{formatMoney(totalAmount, currency)}</span>

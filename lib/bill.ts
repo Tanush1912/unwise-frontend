@@ -1,0 +1,68 @@
+import type { ReceiptItem } from "@/store/expense-store"
+
+export interface Adjustment {
+  id: string
+  kind: "discount" | "charge" | "tax"
+  name: string
+  /** Never negative. A discount lowers the bill. */
+  amount: number
+  /** Set when a person entered a percentage, which then decides the amount. */
+  percent?: number
+  /** Null means everything on the bill. */
+  itemIds: string[] | null
+}
+
+/** The order in which a bill is worked out: tax is charged on what is left after a discount. */
+const ORDER = ["discount", "charge", "tax"] as const
+
+const cents = (amount: number) => Math.round(amount * 100) / 100
+
+/** What each line really costs, with its own discounts, charges and taxes. */
+export const workOutBill = (items: ReceiptItem[], adjustments: Adjustment[]) => {
+  const costs = new Map(items.map((item) => [item.id, item.price]))
+  const amounts = new Map<string, number>()
+  ORDER.forEach((kind) => adjustments.filter((a) => a.kind === kind).forEach((a) => {
+    const scope = items.filter((item) => !a.itemIds || a.itemIds.includes(item.id))
+    const base = scope.reduce((sum, item) => sum + Math.max(costs.get(item.id)!, 0), 0)
+    const amount = a.percent === undefined ? a.amount : cents((base * a.percent) / 100)
+    amounts.set(a.id, amount)
+    if (base <= 0) return
+    const factor = Math.max(0, 1 + ((kind === "discount" ? -1 : 1) * amount) / base)
+    scope.forEach((item) => { if (costs.get(item.id)! > 0) costs.set(item.id, costs.get(item.id)! * factor) })
+  }))
+  return { costs, amounts, sum: cents([...costs.values()].reduce((sum, cost) => sum + cost, 0)) }
+}
+
+/**
+ * Some bills have prices with tax and then list that tax again. Whichever reading comes closest to
+ * the printed total is the right one, and what is in the prices already is left out.
+ */
+export const withoutIncluded = (items: ReceiptItem[], adjustments: Adjustment[], total: number) => {
+  const readings = [adjustments, adjustments.filter((a) => a.kind !== "tax"), adjustments.filter((a) => a.kind === "discount")]
+  const distance = (reading: Adjustment[]) => Math.abs(workOutBill(items, reading).sum - total)
+  return readings.reduce((best, other) => (distance(other) < distance(best) - 0.005 ? other : best))
+}
+
+/** For bills from before discounts and taxes had their own items. */
+export const adjustmentsFromTaxes = ({ tax, cgst, sgst, serviceCharge }: { tax: number; cgst: number; sgst: number; serviceCharge: number }): Adjustment[] =>
+  ([
+    { id: "service", kind: "charge", name: "Service charge", amount: serviceCharge },
+    { id: "cgst", kind: "tax", name: "CGST", amount: cgst },
+    { id: "sgst", kind: "tax", name: "SGST", amount: sgst },
+    { id: "tax", kind: "tax", name: "Tax", amount: cents(tax - cgst - sgst) },
+  ] as const).filter((a) => a.amount > 0).map((a) => ({ ...a, itemIds: null }))
+
+/** On the server, items have a position instead of an ID. */
+export interface SavedAdjustment extends Omit<Adjustment, "id" | "itemIds"> {
+  items: number[] | null
+}
+
+export const saveAdjustments = (adjustments: Adjustment[], items: ReceiptItem[], amounts: Map<string, number>): SavedAdjustment[] =>
+  adjustments.map(({ id, itemIds, ...a }) => ({
+    ...a,
+    amount: amounts.get(id) ?? a.amount,
+    items: itemIds && itemIds.map((itemId) => items.findIndex((item) => item.id === itemId)).filter((i) => i >= 0),
+  }))
+
+export const loadAdjustments = (saved: SavedAdjustment[], items: { id: string }[]): Adjustment[] =>
+  saved.map(({ items: positions, ...a }, i) => ({ ...a, id: `adjustment-${i}`, itemIds: positions?.length ? positions.flatMap((p) => items[p]?.id ?? []) : null }))

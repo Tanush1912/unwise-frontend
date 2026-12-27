@@ -38,6 +38,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, group, onBack }: CloseTabProp
   const [step, setStep] = useState<"start" | "matching" | "match" | "prices">("start")
   const [currency, setCurrency] = useState(group.currency)
   const [lines, setLines] = useState<BillLine[]>([])
+  const [lineIds, setLineIds] = useState<string[]>([])
   /** Tile ID for each line of the bill, by position. */
   const [tileOf, setTileOf] = useState<Record<number, string | undefined>>({})
   const [prices, setPrices] = useState<Record<string, string>>({})
@@ -51,13 +52,21 @@ export const CloseTab = ({ tabId, tiles: allTiles, group, onBack }: CloseTabProp
   const nameOf = (id: string) => group.members.find((m) => m.id === id)?.name.split(" ")[0] ?? "Someone"
 
   const finish = (billLines: (BillLine & { tile?: TabTile })[], paidIn: string) => {
-    setReceipt({ receiptItems: tabItems(billLines, nameOf, everyone) })
+    const { items, idsOf } = tabItems(billLines, nameOf, everyone)
+    const { adjustments } = useExpenseStore.getState()
+    setReceipt({
+      receiptItems: items,
+      // A line can have become one item for each person.
+      adjustments: adjustments.map((a) => ({ ...a, itemIds: a.itemIds && a.itemIds.flatMap((id) => idsOf(lineIds.indexOf(id))) })),
+    })
     router.push(`/expenses/add?${new URLSearchParams({ groupId: group.id, tab: tabId, taps: String(tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)), currency: paidIn })}`)
   }
 
   const handleScanned = async (billCurrency?: string) => {
-    const items = useExpenseStore.getState().receiptItems.map(({ name, price }) => ({ name, price }))
+    const { receiptItems } = useExpenseStore.getState()
+    const items = receiptItems.map(({ name, price }) => ({ name, price }))
     setLines(items)
+    setLineIds(receiptItems.map(({ id }) => id))
     if (billCurrency) setCurrency(billCurrency)
     setStep("matching")
     try {
@@ -189,7 +198,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, group, onBack }: CloseTabProp
           <Button
             disabled={total <= 0 || total > MAX_AMOUNT}
             onClick={() => {
-              setReceipt({ receiptImageUrl: null, totalAmount: total, tax: 0, cgst: 0, sgst: 0, serviceCharge: 0, pricesIncludeTax: true })
+              setReceipt({ receiptImageUrl: null, totalAmount: total, tax: 0, cgst: 0, sgst: 0, serviceCharge: 0, adjustments: [] })
               finish(priced.filter(({ price }) => price > 0).map(({ tile, price }) => ({ name: tile.name, price, tile })), currency)
             }}
             className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold"

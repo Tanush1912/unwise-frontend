@@ -20,6 +20,7 @@ export interface BillVersion {
   cgst: number
   sgst: number
   service_charge: number
+  adjustments: { kind: string; name: string; amount: number }[] | null
   receipt_image_url: string | null
 }
 
@@ -100,8 +101,19 @@ export const changesBetween = (before: BillVersion, after: BillVersion, nameOf: 
   })
   left.forEach((item) => compare(item.name, undefined, is(item.price)))
 
-  const extras = (v: BillVersion) => v.tax + v.cgst + v.sgst + v.service_charge
-  if (extras(before) || extras(after)) compare("Tax and charges", was(extras(before)), is(extras(after)))
+  // Bills from before discounts and taxes were stored one by one only have the sums.
+  const listed = (v: BillVersion) => v.adjustments ?? []
+  if (listed(before).length || listed(after).length) {
+    const signed = (a: { kind: string; amount: number }, money: typeof was) => (a.kind === "discount" ? "-" : "") + money(a.amount)
+    const names = new Set([...listed(before), ...listed(after)].map((a) => a.name))
+    names.forEach((name) => {
+      const from = listed(before).find((a) => a.name === name), to = listed(after).find((a) => a.name === name)
+      compare(name, from && signed(from, was), to && signed(to, is))
+    })
+  } else {
+    const extras = (v: BillVersion) => v.tax + v.cgst + v.sgst + v.service_charge
+    if (extras(before) || extras(after)) compare("Tax and charges", was(extras(before)), is(extras(after)))
+  }
   if (before.receipt_image_url !== after.receipt_image_url) {
     changes.push({ label: after.receipt_image_url ? (before.receipt_image_url ? "New receipt photo" : "Receipt photo added") : "Receipt photo removed" })
   }

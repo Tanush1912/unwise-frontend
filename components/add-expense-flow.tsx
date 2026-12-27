@@ -31,6 +31,7 @@ import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
 import { ApiError, parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
+import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
@@ -47,6 +48,7 @@ interface SavedExpense {
   cgst: number
   sgst: number
   service_charge: number
+  adjustments?: SavedAdjustment[]
   receipt_image_url?: string
   payers?: Array<{ user_id: string; amount_paid: number }>
   splits?: Array<{ user_id: string; amount: number; percentage?: number; shares?: number }>
@@ -133,7 +135,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const isSavingRef = useRef(false)
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
 
-  const { receiptItems, setReceipt, resetReceipt } = useExpenseStore()
+  const { receiptItems, adjustments, totalAmount, setReceipt, resetReceipt } = useExpenseStore()
   const { data: groups = [] } = useGroups()
   const [hasTabChanged, setHasTabChanged] = useState(false)
   /** Set once someone has said to save the bill without what was added to the tab later. */
@@ -192,10 +194,12 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       cgst: savedExpense.cgst,
       sgst: savedExpense.sgst,
       serviceCharge: savedExpense.service_charge,
-      pricesIncludeTax: items.reduce((sum, item) => sum + item.price, 0) >= savedExpense.total_amount - 0.005,
+      adjustments: savedExpense.adjustments ? loadAdjustments(savedExpense.adjustments, items) : withoutIncluded(items, adjustmentsFromTaxes({
+        tax: savedExpense.tax, cgst: savedExpense.cgst, sgst: savedExpense.sgst, serviceCharge: savedExpense.service_charge,
+      }), savedExpense.total_amount),
     })
     if (savedExpense.split_method === "ITEMIZED" && hasAssignments) {
-      loadedItemsRef.current = JSON.stringify(items)
+      loadedItemsRef.current = JSON.stringify([items, useExpenseStore.getState().adjustments])
       setIsItemized(true)
       setReceiptStep("verify")
     }
@@ -254,6 +258,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     if (isItemized) setReceipt({ totalAmount: parseFloat(value) || 0 })
   }
 
+  // Correcting a line of the bill can change its total.
+  useEffect(() => {
+    if (isItemized && isLoaded && totalAmount !== (parseFloat(amount) || 0)) setAmount(String(totalAmount))
+  }, [totalAmount])
+
   const openSplit = () => (isItemized ? setIsReceiptOpen(true) : setIsSplitMethodOpen(true))
 
   const handleReceiptUploaded = (receiptCurrency?: string) => {
@@ -300,9 +309,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     // Working the shares out again could change them: claiming a placeholder adds two people's
     // shares together, which the items alone do not show.
     const isUntouched = !!savedExpense && total === savedExpense.total_amount &&
-      (isItemized ? JSON.stringify(receiptItems) === loadedItemsRef.current : split === loadedSplitRef.current)
+      (isItemized ? JSON.stringify([receiptItems, adjustments]) === loadedItemsRef.current : split === loadedSplitRef.current)
     const shares = isUntouched ? loadSplit({ ...savedExpense, split_method: "EXACT_AMOUNT" }).amounts :
-      isItemized ? receiptShares(receiptItems, total) : splitShares(split, total, members.map((m) => m.id))
+      isItemized ? receiptShares(receiptItems, total, adjustments) : splitShares(split, total, members.map((m) => m.id))
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
       openSplit()
@@ -341,6 +350,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           })),
           ...(isItemized && {
             receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
+            adjustments: saveAdjustments(adjustments, receiptItems, workOutBill(receiptItems, adjustments).amounts),
           }),
         }),
       })

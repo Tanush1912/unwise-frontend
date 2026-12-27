@@ -525,7 +525,6 @@ export async function resolveDemoRequest(
       cgst: 0,
       sgst: 0,
       service_charge: 0,
-      prices_include_tax: true,
     })
   }
 

@@ -1,5 +1,6 @@
 "use client"
 
+import { BillLines } from "@/components/bill-lines"
 import { useExpenseStore } from "@/store/expense-store"
 import { formatMoney, formatSigned } from "@/lib/currency"
 import { Amounts, receiptShares, splitAmount } from "@/lib/split"
@@ -32,8 +33,8 @@ export const ExpenseReview = ({
   onPayerChange,
   isSubmitting,
 }: ExpenseReviewProps) => {
-  const { receiptItems, totalAmount } = useExpenseStore()
-  const userTotals = receiptShares(receiptItems, totalAmount)
+  const { receiptItems, adjustments, totalAmount } = useExpenseStore()
+  const userTotals = receiptShares(receiptItems, totalAmount, adjustments)
   const getUserName = (userId: string) => members.find((u) => u.id === userId)?.name ?? "Someone"
   const isPayer = (userId: string) => (typeof payer === "string" ? payer === userId : userId in payer)
 
@@ -97,6 +98,7 @@ export const ExpenseReview = ({
       <Card className="bg-muted border-2 border-black">
         <CardContent className="p-4">
           <div className="space-y-2">
+            <BillLines currency={currency} />
             <div className="flex justify-between">
               <span className="font-semibold">Total Amount:</span>
               <span className="font-bold text-lg">{formatMoney(totalAmount, currency)}</span>
