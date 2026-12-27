@@ -1,6 +1,8 @@
 "use client"
 
 import { useRouter } from "next/navigation"
+import { NotOnPhone, OldData } from "@/components/connection"
+import { OfflineError } from "@/lib/auth-fetch"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/contexts/auth-context"
@@ -66,7 +68,7 @@ const getCategoryIcon = (description: string, type: string) => {
 export const Dashboard = () => {
   const router = useRouter()
   const { user, loading: authLoading } = useAuth()
-  const { data, isLoading, isError } = useDashboard()
+  const { data, isLoading, isError, error, refetch } = useDashboard()
   const [isCodeOpen, setIsCodeOpen] = useState(false)
 
   useAllGroupsOnPhone(data?.groups)
@@ -79,7 +81,10 @@ export const Dashboard = () => {
     return <DashboardLoading />
   }
 
-  if (isError && !data) {
+  // A paused request has no error either.
+  if (!data && (!isError || error instanceof OfflineError)) return <NotOnPhone onRetry={refetch} />
+
+  if (!data) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
         <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4">
@@ -97,7 +102,7 @@ export const Dashboard = () => {
     )
   }
 
-  const { groups = [], recent_activity = [] } = data || {}
+  const { groups = [], recent_activity = [] } = data
   const activeGroups = groups.filter((group) => !group.is_settled)
   // With nothing going on, the settled ones are better than an empty space.
   const shownGroups = activeGroups.length > 0 ? activeGroups : groups
@@ -156,6 +161,7 @@ export const Dashboard = () => {
 
   return (
     <div className="min-h-screen bg-white pb-32">
+      {isError && <OldData onRetry={refetch} />}
       <div className="px-4 pt-6 pb-8">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">

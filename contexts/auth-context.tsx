@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react"
 import { User, Session } from "@supabase/supabase-js"
 import { toast } from "sonner"
-import { hasStoredSession, oauthReturn, storedUser, supabase } from "@/lib/supabase"
+import { endSession, hasStoredSession, oauthReturn, storedUser, supabase } from "@/lib/supabase"
 import { forgetData, keepData, restoreData } from "@/lib/saved-data"
 import { useRouter, usePathname } from "next/navigation"
 import { getQueryClient } from "@/components/providers/query-provider"
@@ -63,6 +63,13 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       stopKeeping = userId ? keepData(getQueryClient(), userId) : () => {}
     }
     const apply = async (session: Session | null) => {
+      if (keptUserId && session?.user.id !== keptUserId) {
+        // The next person on this phone must not see anything of the one before.
+        const previous = keptUserId
+        keep(undefined)
+        getQueryClient().clear()
+        await forgetData(previous)
+      }
       if (session && session.user.id !== keptUserId) await restoreData(getQueryClient(), session.user.id)
       if (!isActive) return
       keep(session?.user.id)
@@ -139,12 +146,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, [loading, user, pathname, router])
 
   const signOut = async () => {
-    const queryClient = getQueryClient()
-    queryClient.clear()
+    getQueryClient().clear()
     if (user) await forgetData(user.id)
-
-    await supabase.auth.signOut()
-    router.replace("/login")
+    await endSession()
+    // Loaded fresh, because the client would still have the session in memory.
+    window.location.replace("/login")
   }
 
   const refreshUser = async () => {

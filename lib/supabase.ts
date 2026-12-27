@@ -27,11 +27,23 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
 })
 
 
+const sessionKey = () => `sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`
 const readSession = () => {
   try {
-    return localStorage.getItem(`sb-${new URL(supabaseUrl).hostname.split(".")[0]}-auth-token`)
+    return localStorage.getItem(sessionKey())
   } catch {
     return null
+  }
+}
+
+const SIGNS_OUT_WITHIN = 4000
+/** Always signs out on this device. The client itself keeps the session when it cannot reach the server. */
+export const endSession = async () => {
+  await Promise.race([supabase.auth.signOut().catch(() => {}), new Promise((resolve) => setTimeout(resolve, SIGNS_OUT_WITHIN))])
+  try {
+    localStorage.removeItem(sessionKey())
+  } catch {
+    // Without storage there is no session to remove either.
   }
 }
 

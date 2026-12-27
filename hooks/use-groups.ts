@@ -5,7 +5,7 @@ import {
     useMutation,
     useQueryClient,
 } from "@tanstack/react-query"
-import { authFetch, OfflineError } from "@/lib/auth-fetch"
+import { authFetch, canSend, OfflineError, SAVES_WITHIN } from "@/lib/auth-fetch"
 import { useOutbox, wait, Waiting } from "@/lib/outbox"
 import { fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { parseApiError } from "@/lib/api-error"
@@ -812,20 +812,20 @@ export const useDeleteExpense = () => {
 
     return useMutation({
         mutationFn: async ({ id }: { id: string; groupId?: string }) => {
-            const base = waiting.find((item) => item.expenseId === id)?.base ?? knownExpense(queryClient, id)?.saved
-            const later = () => wait({ expenseId: id, userId: user!.id, groupId: base!.group_id, kind: "delete", base })
-            if (waiting.some((item) => item.expenseId === id)) {
-                await later()
+            const earlier = waiting.find((item) => item.expenseId === id)
+            const base = earlier?.base ?? knownExpense(queryClient, id)?.saved
+            const later = async () => {
+                await wait({ expenseId: id, userId: user!.id, groupId: earlier?.groupId ?? base!.group_id, kind: "delete", base })
                 return { isWaiting: true }
             }
+            if (earlier || (base && !canSend())) return await later()
             try {
-                const response = await authFetch(`/api/expenses/${id}`, { method: "DELETE" })
+                const response = await authFetch(`/api/expenses/${id}`, { method: "DELETE", within: SAVES_WITHIN })
                 if (!response.ok) throw await parseApiError(response)
                 return { isWaiting: false }
             } catch (error) {
                 if (!(error instanceof OfflineError) || !base) throw error
-                await later()
-                return { isWaiting: true }
+                return await later()
             }
         },
         onSuccess: (_data, { id }) => {

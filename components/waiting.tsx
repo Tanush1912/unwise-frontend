@@ -16,12 +16,13 @@ import { decide, forget, Waiting } from "@/lib/outbox"
 import { fromBody, SavedExpense, toVersion } from "@/lib/outbox-merge"
 
 const nameOfBill = (item: Waiting) => item.base?.description ?? item.body?.description ?? "A bill"
-const QUESTION = {
+const QUESTIONS = {
   conflict: (by: string, bill: string) => `${by} changed ${bill} too`,
   deleted: (by: string, bill: string) => `${by} deleted ${bill}`,
   changed: (by: string, bill: string) => `${by} changed ${bill} after you deleted it`,
   refused: (_by: string, bill: string) => `${bill} could not be saved`,
 }
+export const questionOf = (item: Waiting) => QUESTIONS[item.problem!](item.by ?? "Someone", nameOfBill(item))
 
 const Version = ({ title, base, version, nameOf }: { title: string; base: SavedExpense; version: SavedExpense; nameOf: (id: string) => string }) => (
   <section className="border-t-2 border-black py-4">
@@ -66,7 +67,7 @@ const Decision = ({ item, members, onClose }: { item: Waiting; members: Member[]
 
   return (
     <>
-      <DrawerTitle className="pb-4 text-2xl font-black tracking-tight break-words">{QUESTION[item.problem!](by, nameOfBill(item))}</DrawerTitle>
+      <DrawerTitle className="pb-4 text-2xl font-black tracking-tight break-words">{questionOf(item)}</DrawerTitle>
       {item.problem === "refused" && <p className="border-t-2 border-black py-4 font-bold">{item.error}</p>}
       {item.base && item.theirs && <Version title={`${by}'s`} base={item.base} version={item.theirs} nameOf={nameOf} />}
       {item.base && mine && <Version title="Yours" base={item.base} version={mine} nameOf={nameOf} />}
@@ -81,7 +82,7 @@ const Decision = ({ item, members, onClose }: { item: Waiting; members: Member[]
         <Button
           variant="outline"
           disabled={!!busy}
-          onClick={() => (item.problem === "refused" ? forget(item.expenseId).then(onClose) : pick(false))}
+          onClick={() => (item.problem === "refused" ? forget(item).then(onClose) : pick(false))}
           className="h-14 w-full rounded-xl border-2 border-black text-base font-bold"
         >
           {busy === "theirs" && <Loader2 className="h-5 w-5 animate-spin" />} {labels[1]}
@@ -108,7 +109,7 @@ export const WaitingBar = ({ groupId, members }: { groupId: string; members: Mem
       )}
       {problems.map((item) => (
         <button key={item.expenseId} onClick={() => setOpenedId(item.expenseId)} className="flex w-full items-center gap-3 border-b-2 border-black bg-[#FFD60A] px-5 py-3.5 text-left font-black active:opacity-70 transition-opacity">
-          <span className="min-w-0 flex-1 truncate">{QUESTION[item.problem!](item.by ?? "Someone", nameOfBill(item))}</span>
+          <span className="min-w-0 flex-1 truncate">{questionOf(item)}</span>
           <ChevronRight className="h-5 w-5 shrink-0" strokeWidth={3} />
         </button>
       ))}
