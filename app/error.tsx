@@ -1,9 +1,28 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { AlertCircle, RotateCcw, Home } from 'lucide-react'
 import Link from 'next/link'
+import { DashboardLoading } from '@/components/dashboard-loading'
+
+const RELOADED_AT = 'unwise-reloaded-at'
+
+/**
+ * An app that was open during a release asks for scripts that are gone. Loading it again gets the
+ * new version. Not twice in a row, in case something else is wrong.
+ */
+const reloadForNewVersion = (error: Error) => {
+    if (error.name !== 'ChunkLoadError' && !/Loading (CSS )?chunk/i.test(error.message)) return false
+    try {
+        if (Date.now() - Number(sessionStorage.getItem(RELOADED_AT) ?? 0) < 30_000) return false
+        sessionStorage.setItem(RELOADED_AT, String(Date.now()))
+    } catch {
+        return false
+    }
+    window.location.reload()
+    return true
+}
 
 export default function Error({
     error,
@@ -12,9 +31,14 @@ export default function Error({
     error: Error & { digest?: string }
     reset: () => void
 }) {
+    const [isReloading, setIsReloading] = useState(false)
+
     useEffect(() => {
         console.error('App Error:', error)
+        setIsReloading(reloadForNewVersion(error))
     }, [error])
+
+    if (isReloading) return <DashboardLoading />
 
     return (
         <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
