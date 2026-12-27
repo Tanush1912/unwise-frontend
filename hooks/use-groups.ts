@@ -14,6 +14,7 @@ import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
 import { DefaultSplit } from "@/lib/split"
 import { Couples } from "@/lib/couples"
 import { fetchFriends } from "@/hooks/use-friends"
+import { ticketsQuery } from "@/hooks/use-tickets"
 import { memoriesQuery } from "@/hooks/use-memories"
 
 interface BackendMember {
@@ -798,6 +799,7 @@ export const useAllGroupsOnPhone = (groups?: DashboardResponse["groups"]) => {
                 await Promise.all([
                     queryClient.prefetchQuery({ queryKey, queryFn: () => fetchGroupDetails(group.id, user.id) }),
                     queryClient.prefetchQuery(memoriesQuery(group.id)),
+                    queryClient.prefetchQuery(ticketsQuery(group.id, user.id)),
                 ])
             }
         }

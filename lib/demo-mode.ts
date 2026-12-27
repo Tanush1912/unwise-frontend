@@ -431,6 +431,7 @@ export async function resolveDemoRequest(
       return json({ debts: target ? simplifyDebts(group.debts, target) : group.debts })
     }
     if (sub === "link") return json({ error: "The demo has no links to share." }, 400)
+    if (sub === "tickets") return method === "GET" ? json([]) : json({ error: "Tickets need an account." }, 400)
     if (sub === "suggestions" || sub === "claims") return json([])
     if (sub?.startsWith("tab")) return method === "GET" ? json(null) : json({ error: "Live tabs need an account." }, 400)
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })

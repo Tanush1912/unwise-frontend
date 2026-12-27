@@ -1,5 +1,6 @@
 import { dehydrate, DehydratedState, hydrate, QueryClient } from "@tanstack/react-query"
 import { deviceStore } from "@/lib/device-store"
+import { ticketsPrefix } from "@/lib/ticket-files"
 
 /** Goes up when the shape of the data changes, so that an update never reads old data wrongly. */
 const FORMAT = 2
@@ -52,4 +53,5 @@ export const keepData = (client: QueryClient, userId: string) => {
   }
 }
 
-export const forgetData = (userId: string) => deviceStore.remove(keyOf(userId)).catch(() => {})
+export const forgetData = (userId: string) =>
+  Promise.all([deviceStore.remove(keyOf(userId)), deviceStore.removeAll(ticketsPrefix(userId))]).then(() => {}, () => {})

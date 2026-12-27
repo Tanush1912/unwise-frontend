@@ -18,6 +18,7 @@ import {
     Camera,
     Loader2,
     FileText,
+    Ticket,
     VenetianMask,
     FileDown,
     FileUp,
@@ -56,6 +57,8 @@ import { useApiErrorHandler } from "@/hooks/use-api-error"
 import { useAvatarUpload } from "@/hooks/use-avatar-upload"
 import { SplitwiseImportDialog } from "@/components/splitwise-import-dialog"
 import { ReceiptsDrawer, withReceipt } from "@/components/receipts-drawer"
+import { TicketsDrawer } from "@/components/tickets"
+import { useTickets } from "@/hooks/use-tickets"
 import { BudgetDrawer } from "@/components/budget"
 import { CouplesDrawer } from "@/components/couples-drawer"
 import { standIn } from "@/lib/couples"
@@ -101,6 +104,8 @@ export default function GroupSettingsPage() {
     const [isRecurringOpen, setIsRecurringOpen] = useState(false)
     const [isBudgetOpen, setIsBudgetOpen] = useState(false)
     const [isReceiptsOpen, setIsReceiptsOpen] = useState(false)
+    const [isTicketsOpen, setIsTicketsOpen] = useState(false)
+    const { data: tickets = [] } = useTickets(groupId)
     const [claimingId, setClaimingId] = useState<string | null>(null)
     const [isLeaveGroupDialogOpen, setIsLeaveGroupDialogOpen] = useState(false)
     const [isDeleteGroupDialogOpen, setIsDeleteGroupDialogOpen] = useState(false)
@@ -595,6 +600,17 @@ export default function GroupSettingsPage() {
                     </button>
                 )}
 
+                <button
+                    onClick={() => setIsTicketsOpen(true)}
+                    className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
+                >
+                    <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                        <Ticket className="h-6 w-6" />
+                    </div>
+                    <span className="flex-1 text-lg font-bold">Tickets</span>
+                    {tickets.length > 0 && <span className="text-lg font-bold text-muted-foreground">{tickets.length}</span>}
+                </button>
+
                 {receipts.length > 0 && (
                     <button
                         onClick={() => setIsReceiptsOpen(true)}
@@ -875,6 +891,7 @@ export default function GroupSettingsPage() {
 
             <RecurringDrawer bills={recurring} isOpen={isRecurringOpen} onClose={() => setIsRecurringOpen(false)} />
 
+            <TicketsDrawer groupId={group.id} members={group.members} isOpen={isTicketsOpen} onClose={() => setIsTicketsOpen(false)} />
             <ReceiptsDrawer expenses={receipts} isOpen={isReceiptsOpen} onClose={() => setIsReceiptsOpen(false)} />
 
             <CodeDrawer isOpen={isCodeOpen} onClose={() => setIsCodeOpen(false)} group={group} />
