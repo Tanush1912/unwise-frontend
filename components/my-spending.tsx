@@ -7,7 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spending, useSpending } from "@/hooks/use-categories"
 import { isComing, useGroups } from "@/hooks/use-groups"
-import { formatMoney } from "@/lib/currency"
+import { formatRound } from "@/lib/currency"
 import { add, CATEGORIES, columnLimit, daysBetween, daysFrom, isLong, monthOf, monthsFrom, rank } from "@/lib/trends"
 import { cn } from "@/lib/utils"
 
@@ -78,8 +78,7 @@ export const MySpending = () => {
   if (bills.length === 0) return failed || null
 
   const { currency, people } = spending
-  // Nobody needs the cents of a year.
-  const money = (amount: number) => (spending.is_estimate ? "≈ " : "") + formatMoney(amount, currency, 0)
+  const money = (amount: number) => (spending.is_estimate ? "≈ " : "") + formatRound(amount, currency)
   const mine = bills.filter((b) => b.share > 0)
   const categories = rank(mine, (b) => b.category, (b) => b.share)
   // The bills come with the newest first, so the groups do too.
@@ -107,7 +106,7 @@ export const MySpending = () => {
 
       <section className="pt-6">
         <h3 className="px-5 pb-1 text-xl font-black tracking-tight">What it went on</h3>
-        <Few items={categories} noun="categories">{([key, amount]) => <SpendBar key={key} name={categoryLabel(CATEGORIES[key])} amount={amount} most={categories[0][1]} currency={currency} decimals={0} />}</Few>
+        <Few items={categories} noun="categories">{([key, amount]) => <SpendBar key={key} name={categoryLabel(CATEGORIES[key])} amount={amount} most={categories[0][1]} money={money} />}</Few>
       </section>
 
       {friends.length > 0 && (

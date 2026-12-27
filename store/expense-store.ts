@@ -1,4 +1,5 @@
 import { create } from "zustand"
+import { smallestUnit } from "@/lib/currency"
 import { Adjustment, isRounding, workOutBill } from "@/lib/bill"
 
 export interface ReceiptItem {
@@ -26,8 +27,10 @@ interface ExpenseState extends TaxDetails {
   totalAmount: number
   /** What the receipt itself says it was rounded by. */
   rounding: number
+  /** It was a bill already, so its total may have been typed or rounded by a person. */
+  isSaved: boolean
 
-  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount" | "rounding" | "currency"> & TaxDetails>) => void
+  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount" | "rounding" | "isSaved" | "currency"> & TaxDetails>) => void
   setReceiptItems: (items: ReceiptItem[]) => void
   updateReceiptItem: (id: string, updates: Partial<ReceiptItem>) => void
   /** Adds or replaces it. */
@@ -45,23 +48,28 @@ const emptyReceipt = {
   adjustments: [],
   totalAmount: 0,
   rounding: 0,
+  isSaved: false,
   tax: 0,
   cgst: 0,
   sgst: 0,
   serviceCharge: 0,
 }
 
-type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount" | "rounding" | "currency">
+type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount" | "rounding" | "isSaved" | "currency">
 
 /**
  * A change to a bill that added up changes its total. If it did not add up, the change is a
- * correction of what was read, and the printed total stays.
+ * correction of what was read, and the printed total stays. A saved bill can have a gap that was
+ * accepted before: then only a change that closes it is a correction.
  */
 const changeBill = (bill: Bill, change: Partial<Bill>): Partial<Bill> => {
-  const rounding = bill.totalAmount - workOutBill(bill.receiptItems, bill.adjustments).sum
-  if (!isRounding(rounding - bill.rounding, bill.totalAmount, bill.currency)) return change
   const next = { ...bill, ...change }
-  return { ...change, totalAmount: Math.max(0, Math.round((workOutBill(next.receiptItems, next.adjustments).sum + rounding) * 100) / 100) }
+  const sum = workOutBill(next.receiptItems, next.adjustments).sum
+  const gap = bill.totalAmount - workOutBill(bill.receiptItems, bill.adjustments).sum
+  const closesGap = Math.abs(bill.totalAmount - sum) < Math.abs(gap)
+  if (!isRounding(gap - bill.rounding, bill.totalAmount, bill.currency) && (!bill.isSaved || closesGap)) return change
+  const perOne = smallestUnit(bill.totalAmount, bill.currency) === 1 ? 1 : 100
+  return { ...change, totalAmount: Math.max(0, Math.round((sum + gap) * perOne) / perOne) }
 }
 
 export const useExpenseStore = create<ExpenseState>((set) => {

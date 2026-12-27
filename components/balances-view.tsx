@@ -66,7 +66,10 @@ export const BalancesView = ({
   const debts = showSimplified ? simplified.data! : exactDebts
   const estimate = showSimplified ? "≈ " : ""
 
-  const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "Someone"
+  // Someone who left can still owe something, for example after an old bill was put back.
+  const left = debts.flatMap((d) => [d.from_user, d.to_user]).filter((p, i, all) => !members.some((m) => m.id === p.id) && all.findIndex((other) => other.id === p.id) === i)
+  const people: Member[] = [...members, ...left]
+  const nameOf = (id: string) => people.find((m) => m.id === id)?.name ?? "Someone"
   /** A couple is named after both, and "you" are always first. */
   const named = (id: string, you: string) => {
     const partner = partnerOf(couples, id)
@@ -78,7 +81,7 @@ export const BalancesView = ({
   const object = (id: string) => named(id, "you")
   const verb = (id: string, you: string, they: string) => (id === currentUserId || partnerOf(couples, id) ? you : they)
 
-  const sortedMembers = members.filter((m) => standIn(couples, m.id, currentUserId) === m.id).sort((a, b) =>
+  const sortedMembers = people.filter((m) => standIn(couples, m.id, currentUserId) === m.id).sort((a, b) =>
     Number(b.id === currentUserId) - Number(a.id === currentUserId) || a.name.localeCompare(b.name)
   )
 

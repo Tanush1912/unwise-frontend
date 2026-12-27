@@ -18,8 +18,9 @@ import { cn } from "@/lib/utils"
 
 const isoDay = (date: Date) => format(date, "yyyy-MM-dd")
 
-/** Rounded down when it can still be spent and up when it is too much, so it never flatters. */
-const whole = (amount: number, currency: string) => formatMoney(amount < 0 ? Math.ceil(-amount) : Math.floor(amount), currency, 0)
+/** Rounded down when it can still be spent and up when it is too much, so it never flatters. Small amounts stay exact. */
+const whole = (amount: number, currency: string) =>
+  Math.abs(amount) < 100 ? formatMoney(amount, currency) : formatMoney(amount < 0 ? Math.ceil(-amount) : Math.floor(amount), currency, 0)
 
 const describe = (budget: Budget) => {
   const pace = budgetPace(budget, isoDay(new Date()))

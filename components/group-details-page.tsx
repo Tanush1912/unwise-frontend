@@ -242,6 +242,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
                     setIsSearchOpen(true)
                   }
                 }}
+                aria-label={isSearchOpen ? "Close search" : "Search"}
                 className="h-9 w-9 rounded-full shrink-0"
               >
                 {isSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
@@ -254,6 +255,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
                   const settingsUrl = `/groups/${groupId}/settings`
                   router.push(settingsUrl)
                 }}
+                aria-label="Group settings"
                 className="h-9 w-9 rounded-full shrink-0"
               >
                 <Settings className="h-4 w-4" />
@@ -397,6 +399,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
         <Button
           onClick={() => router.push(`/expenses/add?groupId=${groupId}`)}
+          aria-label="Add a bill"
           className="fixed bottom-32 right-6 h-14 w-14 rounded-full bg-black text-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] z-50 hover:bg-gray-800 transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
           size="icon"
         >

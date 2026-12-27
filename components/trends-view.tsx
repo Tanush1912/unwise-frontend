@@ -143,7 +143,7 @@ export const TrendsView = ({ groupId, expenses, currency, currentUserId }: Trend
           <Few items={ranked} noun="categories">
             {([key, amount]) => (
               <div key={key}>
-                <SpendBar name={categoryLabel(CATEGORIES[key])} amount={amount} most={ranked[0][1]} currency={currency} isOn={category === key} onClick={() => setCategory(category === key ? null : key)} />
+                <SpendBar name={categoryLabel(CATEGORIES[key])} amount={amount} most={ranked[0][1]} money={(a) => formatMoney(a, currency)} isOn={category === key} onClick={() => setCategory(category === key ? null : key)} />
                 {category === key && <div className="pb-2 pl-7">{byMine.length > 0 ? billList : <p className="px-5 py-3 font-medium text-[#666]">Nothing here</p>}</div>}
               </div>
             )}
@@ -162,7 +162,7 @@ export const TrendsView = ({ groupId, expenses, currency, currentUserId }: Trend
         <section className="pt-7">
           <h3 className="px-5 pb-1 text-xl font-black tracking-tight">What you had</h3>
           <Few items={dishes} noun="things">
-            {([name, amount]) => <SpendBar key={name} name={<span className="capitalize">{name}</span>} amount={amount} most={dishes[0][1]} currency={currency} />}
+            {([name, amount]) => <SpendBar key={name} name={<span className="capitalize">{name}</span>} amount={amount} most={dishes[0][1]} money={(a) => formatMoney(a, currency)} />}
           </Few>
         </section>
       )}
