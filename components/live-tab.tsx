@@ -14,6 +14,10 @@ import { emojiFor, tileTotal } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
 
 const EVERYONE = "everyone"
+const SECTIONS = [
+  { kind: "food", title: "Food", example: "Nachos" },
+  { kind: "drink", title: "Drinks", example: "Lime soda" },
+] as const
 /** After this many things, the owl has had enough too. */
 const DIZZY_AT = 25
 
@@ -40,17 +44,17 @@ const Tile = ({ tile, people, onChange }: TileProps) => {
           onChange(1)
         }}
         aria-label={`Add ${tile.name}, ${total} so far`}
-        className="w-full h-36 rounded-3xl border-4 border-black bg-white p-4 text-left shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col touch-manipulation select-none"
+        className="w-full h-[132px] rounded-2xl border-[3px] border-black bg-white p-2.5 text-left shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] flex flex-col touch-manipulation select-none"
       >
-        <span className="text-[2.75rem] leading-none">{tile.emoji}</span>
-        <span className="mt-auto font-black text-lg leading-tight line-clamp-2 break-words pr-10">{tile.name}</span>
+        <span className="text-[2.125rem] leading-none">{tile.emoji}</span>
+        <span className="mt-1.5 w-full font-black text-[15px] leading-tight line-clamp-2 break-words">{tile.name}</span>
       </motion.button>
       <motion.span
         key={total}
         initial={isStill ? false : { scale: 1.5 }}
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 500, damping: 16 }}
-        className={cn("absolute top-3 right-4 text-4xl font-black tabular-nums tracking-tighter pointer-events-none", total === 0 && "opacity-20")}
+        className={cn("absolute bottom-2 left-3 text-3xl leading-none font-black tabular-nums tracking-tighter pointer-events-none", total === 0 && "opacity-20")}
       >
         {total}
       </motion.span>
@@ -67,8 +71,8 @@ const Tile = ({ tile, people, onChange }: TileProps) => {
         </motion.span>
       ))}
       {canTakeBack && (
-        <button onClick={() => onChange(-1)} aria-label={`Take back one ${tile.name}`} className="absolute bottom-2 right-2 h-11 w-11 rounded-full border-2 border-black bg-white flex items-center justify-center active:bg-gray-100">
-          <Minus className="h-5 w-5" strokeWidth={3} />
+        <button onClick={() => onChange(-1)} aria-label={`Take back one ${tile.name}`} className="absolute bottom-0 right-0 h-12 w-12 flex items-center justify-center group">
+          <span className="h-8 w-8 rounded-full border-2 border-black bg-white flex items-center justify-center group-active:bg-gray-200"><Minus className="h-4 w-4" strokeWidth={3} /></span>
         </button>
       )}
     </div>
@@ -90,7 +94,7 @@ interface LiveTabProps {
 export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTabProps) => {
   const { tab, tiles, isPending, error, change, addTile, refetch } = useLiveTab(source)
   const [who, setWho] = useState(meId)
-  const [isAdding, setIsAdding] = useState(false)
+  const [adding, setAdding] = useState<(typeof SECTIONS)[number] | null>(null)
   const [newName, setNewName] = useState("")
 
   const latest = tab?.latest[0]
@@ -172,12 +176,22 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
         </div>
       </div>
 
-      <div className="mx-auto max-w-2xl p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
-        {tiles.map((tile) => <Tile key={tile.id} tile={tile} people={people} onChange={(by) => change(tile.id, by === 1 ? people : people.filter((id) => tile.counts[id] > 0), by)} />)}
-        <button onClick={() => setIsAdding(true)} className="h-36 rounded-3xl border-4 border-dashed border-black flex flex-col items-center justify-center gap-2 font-black active:bg-black/5">
-          <Plus className="h-8 w-8" strokeWidth={3} />
-          Something else
-        </button>
+      <div className="mx-auto max-w-2xl px-4 pt-3 pb-6 space-y-4">
+        {SECTIONS.map((section) => (
+          <section key={section.kind}>
+            <div className="flex items-center justify-between">
+              <h2 className="text-xl font-black">{section.title}</h2>
+              <button onClick={() => setAdding(section)} aria-label={`Add ${section.title.toLowerCase()}`} className="-mr-2 h-11 px-2 flex items-center gap-1 font-black active:opacity-60">
+                <Plus className="h-5 w-5" strokeWidth={3} /> Add
+              </button>
+            </div>
+            <div className="mt-1 grid grid-cols-3 sm:grid-cols-4 gap-2.5">
+              {tiles.filter((tile) => tile.kind === section.kind).map((tile) => (
+                <Tile key={tile.id} tile={tile} people={people} onChange={(by) => change(tile.id, by === 1 ? people : people.filter((id) => tile.counts[id] > 0), by)} />
+              ))}
+            </div>
+          </section>
+        ))}
       </div>
 
       {scores.length > 0 && (
@@ -201,26 +215,26 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
         </div>
       )}
 
-      <Drawer open={isAdding} onOpenChange={setIsAdding}>
+      <Drawer open={!!adding} onOpenChange={(open) => !open && setAdding(null)}>
         <DrawerContent aria-describedby={undefined}>
           <form
             className="mx-auto w-full max-w-md px-6 pt-5 pb-8 space-y-4"
             onSubmit={(event) => {
               event.preventDefault()
               const name = newName.trim()
-              if (!name || addTile.isPending) return
-              addTile.mutate({ name, emoji: emojiFor(name) }, {
+              if (!name || !adding || addTile.isPending) return
+              addTile.mutate({ name, emoji: emojiFor(name, adding.kind), kind: adding.kind }, {
                 onSuccess: () => {
                   setNewName("")
-                  setIsAdding(false)
+                  setAdding(null)
                 },
               })
             }}
           >
             <DrawerTitle className="text-2xl font-black tracking-tight">What did you order?</DrawerTitle>
             <div className="flex gap-3">
-              <span className="h-14 w-14 shrink-0 rounded-xl border-2 border-black flex items-center justify-center text-3xl">{emojiFor(newName)}</span>
-              <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} autoFocus placeholder="Nachos" aria-label="Name" className="h-14 rounded-xl border-2 border-black text-lg font-bold" />
+              <span className="h-14 w-14 shrink-0 rounded-xl border-2 border-black flex items-center justify-center text-3xl">{emojiFor(newName, adding?.kind)}</span>
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} autoFocus placeholder={adding?.example} aria-label="Name" className="h-14 rounded-xl border-2 border-black text-lg font-bold" />
             </div>
             <Button type="submit" disabled={!newName.trim() || addTile.isPending} className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
               {addTile.isPending && <Loader2 className="h-5 w-5 animate-spin" />} Add to the tab

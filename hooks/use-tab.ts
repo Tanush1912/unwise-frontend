@@ -10,6 +10,7 @@ export interface TabTile {
   id: string
   name: string
   emoji: string
+  kind: "food" | "drink"
   /** How many each person had, by user ID. */
   counts: Record<string, number>
 }
@@ -114,7 +115,7 @@ export const useLiveTab = (source: TabSource) => {
   }
 
   const addTile = useMutation({
-    mutationFn: (tile: { name: string; emoji: string }) => request(source, "/tiles", tile),
+    mutationFn: (tile: Pick<TabTile, "name" | "emoji" | "kind">) => request(source, "/tiles", tile),
     onSuccess: () => {
       nudge()
       return reload()

@@ -34,4 +34,4 @@ const EMOJI: [RegExp, string][] = [
   [/noodle|ramen|pad thai/i, "🍜"], [/rice|biryani|curry|thali/i, "🍛"], [/salad/i, "🥗"], [/bread|naan|roti|dosa/i, "🫓"], [/ice ?cream|gelato/i, "🍨"], [/cake|dessert|brownie/i, "🍰"],
   [/hookah|shisha|sheesha|smoke|cig/i, "💨"], [/cab|taxi|uber|ola|auto\b/i, "🚕"], [/ticket|entry/i, "🎟️"], [/game|bowling|pool|dart/i, "🎯"],
 ]
-export const emojiFor = (name: string) => EMOJI.find(([pattern]) => pattern.test(name))?.[1] ?? "🍽️"
+export const emojiFor = (name: string, kind?: TabTile["kind"]) => EMOJI.find(([pattern]) => pattern.test(name))?.[1] ?? (kind === "drink" ? "🥤" : "🍽️")
