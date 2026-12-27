@@ -9,11 +9,15 @@ import { Button } from "@/components/ui/button"
 import { Owl } from "@/components/owl"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useWaiting } from "@/hooks/use-groups"
+import { authFetch, serverReach } from "@/lib/auth-fetch"
 import { keepAppOnPhone } from "@/lib/offline-shell"
 import { loadOutbox, sendOutbox } from "@/lib/outbox"
 
-export const useIsOnline = () =>
-  useSyncExternalStore((onChange) => onlineManager.subscribe(onChange), () => onlineManager.isOnline(), () => true)
+const useIsOnline = () => {
+  const isOnline = useSyncExternalStore((onChange) => onlineManager.subscribe(onChange), () => onlineManager.isOnline(), () => true)
+  const isReachable = useSyncExternalStore(serverReach.subscribe, () => serverReach.isReachable, () => true)
+  return isOnline && isReachable
+}
 
 /** Instead of an empty list, when this phone has never loaded it. */
 export const NotOnPhone = ({ onRetry }: { onRetry: () => void }) => (
@@ -61,6 +65,13 @@ export const Connection = () => {
   const isOnline = useIsOnline()
   const pathname = usePathname()
   useSendWaiting()
+
+  useEffect(() => {
+    if (isOnline) return
+    // Otherwise the bar would stay until someone happens to load something.
+    const timer = setInterval(() => { authFetch("/api/currencies").catch(() => {}) }, 2 * TRY_EVERY)
+    return () => clearInterval(timer)
+  }, [isOnline])
 
   useEffect(() => {
     // After the first screen is there.

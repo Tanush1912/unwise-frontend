@@ -3,6 +3,21 @@ import { ApiError, parseApiError } from './api-error'
 import { isDemoMode, resolveDemoRequest } from './demo-mode'
 import { hasStoredSession } from './supabase'
 
+/** Whether the last request got through. The phone itself often believes that a dead Wi-Fi works. */
+export const serverReach = {
+  isReachable: true,
+  listeners: new Set<() => void>(),
+  set(isReachable: boolean) {
+    if (isReachable === serverReach.isReachable) return
+    serverReach.isReachable = isReachable
+    serverReach.listeners.forEach((listener) => listener())
+  },
+  subscribe(listener: () => void) {
+    serverReach.listeners.add(listener)
+    return () => { serverReach.listeners.delete(listener) }
+  },
+}
+
 /** Nothing reached the server, as far as this phone can tell. */
 export class OfflineError extends Error {
   constructor() {
@@ -30,7 +45,10 @@ export const authFetch = async (
 
   if (!token) {
     // An old session has to be renewed first, which takes a connection.
-    if (hasStoredSession()) throw new OfflineError()
+    if (hasStoredSession()) {
+      serverReach.set(false)
+      throw new OfflineError()
+    }
     if (throwOnError) {
       throw new ApiError({ error: 'Not authenticated', code: 'AUTH_001' }, 401)
     }
@@ -76,9 +94,11 @@ export const authFetch = async (
         : `${cleanBackendUrl}/${url}`
 
   const response = await fetch(absoluteUrl, { ...fetchOptions, headers }).catch((error) => {
-    if (error instanceof TypeError) throw new OfflineError()
-    throw error
+    if (!(error instanceof TypeError)) throw error
+    serverReach.set(false)
+    throw new OfflineError()
   })
+  serverReach.set(true)
 
 
   if (throwOnError && !response.ok) {
