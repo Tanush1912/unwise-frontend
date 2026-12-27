@@ -37,7 +37,7 @@ import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit } from "@/lib/c
 import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill, tooLargeDiscount } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts, personInCredit } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
-import { invalidateBalances, isComing, useGroups, useGroupDetails } from "@/hooks/use-groups"
+import { GroupDetails, invalidateBalances, isComing, useGroups, useGroupDetails } from "@/hooks/use-groups"
 import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
@@ -101,6 +101,9 @@ interface AddExpenseFlowProps {
   claimedBy?: string
 }
 
+/** What an untouched split of a new bill follows. */
+const ruleOf = (group: GroupDetails) => JSON.stringify([group.defaultSplit ?? null, group.members.map((m) => m.id).sort()])
+
 export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab, claimedBy }: AddExpenseFlowProps) => {
   const router = useRouter()
   const { user } = useAuth()
@@ -145,7 +148,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   /** How much of the total the receipt's lines do not explain. Set while asking about it. */
   const [gap, setGap] = useState<number | null>(null)
   const acceptedGapRef = useRef<number | null>(null)
-  const { data: detailsData } = useGroupDetails(internalGroupId)
+  // Someone may have joined, or changed how the group splits, a moment ago.
+  const { data: detailsData, isFetchedAfterMount, refetch: refetchGroup } = useGroupDetails(internalGroupId, expenseId ? undefined : { staleTime: 0 })
 
   // Always loaded fresh: saving sends the whole expense, so starting from an old copy would undo
   // someone else's changes.
@@ -237,11 +241,6 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     setIsLoaded(true)
   }, [savedExpense, isLoaded, hasClaims, hasNoClaims, setReceipt])
 
-  // Someone may have joined, or changed how the group splits, a moment ago.
-  useEffect(() => {
-    if (internalGroupId && !expenseId) queryClient.invalidateQueries({ queryKey: ["group", internalGroupId] })
-  }, [internalGroupId, expenseId, queryClient])
-
   useEffect(() => {
     if (internalGroupId && !expenseId) descriptionRef.current?.focus()
   }, [internalGroupId, expenseId])
@@ -285,6 +284,15 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   }
   const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentRef.current?.ids ?? null })
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
+  const followsGroup = !expenseId && !pickedSplit && !isItemized && suggestedIds.length === 0
+  const groupRule = detailsData && ruleOf(detailsData.group)
+  const seenRuleRef = useRef<{ groupId?: string; rule?: string }>({})
+  useEffect(() => {
+    if (!groupRule) return
+    const seen = seenRuleRef.current
+    seenRuleRef.current = { groupId: internalGroupId, rule: groupRule }
+    if (followsGroup && total > 0 && seen.groupId === internalGroupId && seen.rule !== groupRule) toast.info("The group has just changed. Look at the split before you save.")
+  }, [groupRule, internalGroupId])
   const isReady = isLoaded && members.length > 0
 
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "..."
@@ -336,6 +344,17 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     if (total > MAX_AMOUNT) {
       toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
       return
+    }
+
+    // On a slow connection the split can still be from an old copy of the group. Without one there is nothing to wait for.
+    if (followsGroup && !isFetchedAfterMount && canSend()) {
+      isSavingRef.current = true
+      setIsSaving(true)
+      const fresh = await Promise.race([refetchGroup({ cancelRefetch: false }), new Promise<undefined>((done) => setTimeout(done, 3000))])
+      isSavingRef.current = false
+      setIsSaving(false)
+      // The message about it comes with the new split.
+      if (fresh?.data && ruleOf(fresh.data.group) !== groupRule) return
     }
 
     const paid = typeof payer === "string" ? { [payer]: total } : payer
