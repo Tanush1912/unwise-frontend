@@ -12,7 +12,7 @@ import { invalidateBalances, useWaiting } from "@/hooks/use-groups"
 import { authFetch, serverReach } from "@/lib/auth-fetch"
 import { questionOf } from "@/components/waiting"
 import { keepAppOnPhone, reportStart } from "@/lib/offline-shell"
-import { loadOutbox, sendOutbox } from "@/lib/outbox"
+import { loadOutbox, sendOutbox, useOutbox } from "@/lib/outbox"
 
 const useIsOnline = () => {
   const isOnline = useSyncExternalStore((onChange) => onlineManager.subscribe(onChange), () => onlineManager.isOnline(), () => true)
@@ -50,6 +50,14 @@ const useSendWaiting = () => {
   const count = useWaiting().filter((item) => !item.problem).length
 
   useEffect(() => { loadOutbox() }, [])
+  // Also for what another window of the app has sent.
+  const arrived = useOutbox((outbox) => outbox.arrived)
+  useEffect(() => {
+    if (arrived.length === 0) return
+    // Several arrive one after the other.
+    const timer = setTimeout(() => { invalidateBalances(queryClient) }, 300)
+    return () => clearTimeout(timer)
+  }, [arrived, queryClient])
   useEffect(() => {
     if (!user || count === 0) return
     const send = async () => {
@@ -59,7 +67,6 @@ const useSendWaiting = () => {
       problems.forEach((item) => toast(questionOf(item), { duration: 10_000, action: { label: "Decide", onClick: () => router.push(`/groups/${item.groupId}`) } }))
       refused.forEach((message) => toast.error(message))
       if (sent === 0) return
-      await invalidateBalances(queryClient)
       toast.success(sent === 1 ? "Your bill is saved for everyone now" : `Your ${sent} bills are saved for everyone now`)
     }
     send()

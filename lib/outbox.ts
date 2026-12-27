@@ -37,13 +37,17 @@ export interface Waiting {
   error?: string
 }
 
+/** Something that the server has by now, although this window may not have loaded it yet. */
+export type Arrived = Waiting & { at: number }
+
 interface Outbox {
   items: Waiting[]
+  arrived: Arrived[]
   isLoaded: boolean
 }
 
 const KEY = "outbox"
-export const useOutbox = create<Outbox>(() => ({ items: [], isLoaded: false }))
+export const useOutbox = create<Outbox>(() => ({ items: [], arrived: [], isLoaded: false }))
 /** Two people can share a phone, and both can change the same bill. */
 const isFor = (item: Waiting, { expenseId, userId }: Pick<Waiting, "expenseId" | "userId">) => item.expenseId === expenseId && item.userId === userId
 export const waitingFor = (expenseId?: string, userId?: string) => useOutbox.getState().items.find((item) => item.expenseId === expenseId && item.userId === userId)
@@ -54,7 +58,15 @@ const read = async () => {
 }
 // Another window of the app can change the list too.
 const otherWindows = typeof window === "undefined" || !("BroadcastChannel" in window) ? undefined : new BroadcastChannel("unwise-outbox")
-if (otherWindows) otherWindows.onmessage = read
+const noteArrived = (item: Arrived) =>
+  useOutbox.setState(({ arrived }) => ({ arrived: [...arrived.filter((old) => !isFor(old, item)), item] }))
+if (otherWindows) {
+  otherWindows.onmessage = ({ data }: MessageEvent<{ arrived?: Arrived }>) => {
+    // First, so that the bill never disappears in between.
+    if (data.arrived) noteArrived(data.arrived)
+    read()
+  }
+}
 
 let loading: Promise<void> | undefined
 /** Reads what was still waiting when the app was closed. */
@@ -64,7 +76,7 @@ const change = async (update: (items: Waiting[]) => Waiting[]) => {
   // What is stored counts, because this window may not know the newest list.
   const items = await deviceStore.update<Waiting[]>(KEY, (saved) => update(saved ?? []))
   useOutbox.setState({ isLoaded: true, items })
-  otherWindows?.postMessage("changed")
+  otherWindows?.postMessage({})
 }
 /** Does nothing when the person has changed it again since. */
 const replace = (item: Waiting, next: Waiting | null) =>
@@ -265,6 +277,11 @@ export const sendOutbox = async (userId: string): Promise<Sent> => {
           if (current?.rev !== item.rev) continue
           // The answer about the next ones can come while the bill is on its way.
           if (!left && current.changesNext !== item.changesNext) result.refused.push(...await sendExtras({ ...current, place: undefined, every: undefined }))
+          if (!left) {
+            const arrived = { ...item, at: Date.now() }
+            noteArrived(arrived)
+            otherWindows?.postMessage({ arrived })
+          }
           await replace(item, left && { ...left, changesNext: current.changesNext, ...(left.problem === "refused" && { tried: current.tried }) })
           if (left) result.problems.push(left)
           else result.count++
