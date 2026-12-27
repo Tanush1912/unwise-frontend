@@ -22,6 +22,8 @@ export interface Waiting {
   every?: string
   /** Made from a suggestion, which has to go once the bill is there. */
   isSuggestion?: boolean
+  /** The person chose their own money once, which can have arrived without an answer. */
+  hasChosenMine?: boolean
   /** The repeating bill whose next ones have to look like this too. */
   changesNext?: string
   /**
@@ -89,6 +91,11 @@ export const wait = (item: Omit<Waiting, "rev">) => change((items) => {
   next.every = item.every ?? earlier.every
   next.changesNext = item.changesNext ?? earlier.changesNext
   next.isSuggestion = earlier.isSuggestion
+  // The question about the money stays until it is answered. Changing the name is no answer.
+  if (item.kind === "edit" && earlier.problem === "conflict") {
+    const { problem, theirs, by, hasChosenMine } = earlier
+    Object.assign(next, { problem, theirs, by, hasChosenMine })
+  }
   return [...others, next]
 })
 
@@ -161,12 +168,11 @@ const sendEdit = async (item: Waiting, theirs?: SavedExpense, refusedVersion?: S
 const settleAdd = async (item: Waiting, saved: SavedExpense): Promise<Waiting | null> => {
   if (isSameBill(item.body!, saved)) return null
   const tried = item.tried ?? []
-  // Someone else can have accepted the same suggestion, so there a different bill can be theirs.
-  const arrived = tried.find((body) => isSameBill(body, saved)) ??
-    (item.isSuggestion ? undefined : tried.length === 1 ? tried[0] : tried.find((body) => isSameMoney(body, toBody(saved))))
-  // Without knowing what arrived, nobody can tell who changed what.
-  if (!arrived) return { ...item, kind: "edit", tried: undefined, base: saved, theirs: saved, problem: "conflict", by: await whoChanged(item.expenseId) }
-  return sendEdit({ ...item, kind: "edit", tried: undefined, base: fromBody(arrived, item.expenseId) }, saved)
+  // One of these arrived, and `withArrived` finds out which part of the bill is from which. Only a
+  // suggestion can have been accepted by someone else, and then nobody can tell who changed what.
+  const first = item.isSuggestion ? tried.find((body) => isSameBill(body, saved)) : tried[0]
+  if (!first) return { ...item, kind: "edit", tried: undefined, base: saved, theirs: saved, problem: "conflict", by: await whoChanged(item.expenseId) }
+  return sendEdit({ ...item, kind: "edit", base: fromBody(first, item.expenseId) }, saved)
 }
 
 const isTemporary = (error: unknown) => !(error instanceof ApiError) || error.status >= 500 || [401, 408, 429].includes(error.status)
@@ -196,9 +202,7 @@ const sendExtras = async ({ expenseId, groupId, body, place, every, changesNext,
 /** Sends one change. Returns what is left to decide, or null when it is done. */
 const sendItem = async (item: Waiting, refused: string[]): Promise<Waiting | null> => {
   let left: Waiting | null
-  // Noted first: if the answer gets lost, the change can be there all the same.
   const before = item.tried ?? []
-  if (item.body && !before.some((body) => JSON.stringify(body) === JSON.stringify(item.body))) await replace(item, { ...item, tried: [...before, item.body] })
   if (item.kind === "add") {
     try {
       left = await settleAdd(item, await send("/api/expenses", "POST", { ...item.body, id: item.expenseId }))
@@ -240,20 +244,25 @@ export const sendOutbox = async (userId: string): Promise<Sent> => {
     // Another window of the app could be sending the same changes.
     const run = async () => {
       await read()
-      for (const item of useOutbox.getState().items) {
-        if (item.userId !== userId || item.problem) continue
+      for (const { expenseId } of useOutbox.getState().items.filter((item) => item.userId === userId)) {
+        // Read again each time, because the ones before it took a while.
+        const item = waitingFor(expenseId, userId)
+        if (!item || item.problem) continue
         try {
+          // Noted first: if the answer gets lost, the change can be there all the same.
+          const { body, tried = [] } = item
+          if (body && !tried.some((sent) => JSON.stringify(sent) === JSON.stringify(body))) await replace(item, { ...item, tried: [...tried, body] })
+          // Changed or deleted while that was written down, so this version must not go out.
+          if (waitingFor(expenseId, userId)?.rev !== item.rev) continue
           const left = await sendItem(item, result.refused).catch((error): Waiting => {
             if (isTemporary(error)) throw error
             return { ...item, problem: "refused", error: (error as ApiError).message }
           })
           await read()
           const current = waitingFor(item.expenseId, userId)
-          // Changed again while it was on its way: what is there now has to be sent too.
-          if (current?.rev !== item.rev) {
-            if (current && !left) await rebase(current)
-            continue
-          }
+          // Changed again while it was on its way: what is there now goes with the next try. It still
+          // knows what it started from and what was sent, which is all that is needed to merge.
+          if (current?.rev !== item.rev) continue
           // The answer about the next ones can come while the bill is on its way.
           if (!left && current.changesNext !== item.changesNext) result.refused.push(...await sendExtras({ ...current, place: undefined, every: undefined }))
           await replace(item, left && { ...left, changesNext: current.changesNext, ...(left.problem === "refused" && { tried: current.tried }) })
@@ -276,12 +285,6 @@ export const sendOutbox = async (userId: string): Promise<Sent> => {
   return result
 }
 
-/** After the first version of a change arrived, the second one is an edit of that. */
-const rebase = async (item: Waiting) => {
-  const base = await find(item.expenseId)
-  await replace(item, base ? { ...item, tried: undefined, kind: item.kind === "delete" ? "delete" : "edit", base } : { ...item, problem: "deleted" })
-}
-
 /** Carries out what the person decided about a problem. Returns what is left to decide, and what the server refused. */
 export const decide = async (item: Waiting, useMine: boolean): Promise<{ left: Waiting | null; refused: string[] }> => {
   const { expenseId } = item
@@ -291,11 +294,11 @@ export const decide = async (item: Waiting, useMine: boolean): Promise<{ left: W
   }
   const saveMine = async (theirs?: SavedExpense, refusedVersion?: SavedExpense) => {
     // Noted, because this can also arrive without an answer.
-    const sent = { ...item, tried: [...(item.tried ?? []), item.body!] }
+    const sent = { ...item, tried: [...(item.tried ?? []), item.body!], hasChosenMine: true }
     await replace(item, sent)
     try {
       const left = await sendEdit({ ...item, problem: undefined }, theirs, refusedVersion)
-      return done(left && { ...left, tried: sent.tried }, left ? [] : await sendExtras(item))
+      return done(left && { ...left, tried: sent.tried, hasChosenMine: true }, left ? [] : await sendExtras(item))
     } catch (error) {
       if (isTemporary(error)) throw error
       return done({ ...sent, problem: "refused", error: (error as ApiError).message })
@@ -306,10 +309,11 @@ export const decide = async (item: Waiting, useMine: boolean): Promise<{ left: W
     if (useMine) return saveMine(item.theirs, item.theirs)
     const theirs = toBody(item.theirs!)
     const current = await find(expenseId)
-    const isMineThere = !!current && !!item.tried?.some((sent) => isSameMoney(sent, toBody(current))) && !isSameMoney(theirs, toBody(current))
+    const isMineThere = !!current && !!item.hasChosenMine && [item.body!, ...(item.tried ?? [])].some((sent) => isSameMoney(sent, toBody(current))) && !isSameMoney(theirs, toBody(current))
     try {
       // "Use mine" arrived after all, and now they chose otherwise.
-      if (isMineThere) await send(`/api/expenses/${expenseId}`, "PUT", { ...theirs, version: current.updated_at })
+      // Only the money goes back: the name can be newer.
+      if (isMineThere) await send(`/api/expenses/${expenseId}`, "PUT", { ...theirs, description: current.description, date: undefined, receipt_image_url: current.receipt_image_url ?? null, version: current.updated_at })
       // Stays in the history, so that nothing anyone wrote is ever lost.
       else if (current) await send(`/api/expenses/${expenseId}/set-aside`, "POST", { ...item.body, version: item.theirs!.updated_at })
     } catch (error) {
@@ -328,6 +332,11 @@ export const decide = async (item: Waiting, useMine: boolean): Promise<{ left: W
     // Merged like any other change: someone can have renamed it before it was deleted.
     if (restored) return saveMine(restored)
   }
-  if (item.problem === "changed" && useMine) await send(`/api/expenses/${expenseId}`, "DELETE")
+  if (item.problem === "changed" && useMine) {
+    await send(`/api/expenses/${expenseId}`, "DELETE").catch((error) => {
+      // Somebody else has deleted it by now.
+      if (!(error instanceof ApiError) || error.status !== 404) throw error
+    })
+  }
   return done()
 }
