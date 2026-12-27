@@ -90,7 +90,7 @@ export const WrapItUp = ({ groupId, onStory }: { groupId: string; onStory: (fact
         Wrap it up
       </button>
       <Drawer open={isOpen} onOpenChange={setIsOpen}>
-        <DrawerContent aria-describedby={undefined}>
+        <DrawerContent aria-describedby={undefined} className="data-[vaul-drawer-direction=bottom]:max-h-[94svh]">
           <div className="mx-auto w-full max-w-md overflow-y-auto px-5 pt-5 pb-8">
             <DrawerTitle className="text-2xl font-black tracking-tight">Wrap up what?</DrawerTitle>
             <div className="mt-4 grid grid-cols-2 gap-2">
