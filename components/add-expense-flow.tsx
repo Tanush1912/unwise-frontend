@@ -106,7 +106,7 @@ interface AddExpenseFlowProps {
   /** A bill proposed from the group's link. Saving it under the same ID is what accepts it. */
   suggestion?: { id: string; description: string; amount: string; currency?: string }
   /** A live tab whose items are already in the receipt store. The expense gets the tab's ID, so two people closing it at once still make one expense. */
-  tab?: { id: string; taps: number; currency?: string }
+  tab?: { id: string; version: number; currency?: string }
 }
 
 export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab }: AddExpenseFlowProps) => {
@@ -331,7 +331,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         method: expenseId ? "PUT" : "POST",
         body: JSON.stringify({
           ...(savedExpense ? { version: savedExpense.updated_at } : { id: newId }),
-          ...(tab && !ignoresTabRef.current && { tab_taps: tab.taps }),
+          ...(tab && !ignoresTabRef.current && { tab_version: tab.version }),
           group_id: internalGroupId,
           total_amount: total,
           currency,
@@ -468,7 +468,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             <div className="flex items-center gap-2 px-4 py-1.5 border-2 border-black rounded-full bg-white text-sm font-medium">
               <span className="text-muted-foreground">With you and:</span>
               <button
-                disabled={!!expenseId}
+                // A tab or suggestion belongs to its group.
+                disabled={!!expenseId || !!tab || !!suggestion}
                 onClick={() => {
                   // Everyone and everything picked so far belongs to the other group.
                   setPickedPayer(null)

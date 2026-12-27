@@ -65,9 +65,12 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         assignedUsers: [],
       }))
       const taxes = { tax: data.tax || 0, cgst: data.cgst || 0, sgst: data.sgst || 0, serviceCharge: data.service_charge || 0 }
-      const scannedAdjustments = data.adjustments?.length ? loadAdjustments(data.adjustments, scannedItems) : adjustmentsFromTaxes(taxes)
       // Nobody has to pay for a free item, so nobody has to be picked for it.
       const receiptItems = scannedItems.filter((item) => item.price !== 0)
+      const scannedAdjustments = (data.adjustments?.length ? loadAdjustments(data.adjustments, scannedItems) : adjustmentsFromTaxes(taxes)).map((a) => {
+        const itemIds = a.itemIds?.filter((id) => receiptItems.some((item) => item.id === id))
+        return { ...a, itemIds: itemIds?.length ? itemIds : null }
+      })
       if (receiptItems.length === 0) throw new Error("No items found")
       const adjustments = data.total ? withoutIncluded(receiptItems, scannedAdjustments, data.total) : scannedAdjustments
       setReceipt({
