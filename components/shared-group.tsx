@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { format, parseISO } from "date-fns"
-import { Loader2 } from "lucide-react"
+import { Check, ChevronDown, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -15,8 +15,8 @@ import { Owl } from "@/components/owl"
 import { TabBar } from "@/components/tab-bar"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroups } from "@/hooks/use-groups"
-import { SharedGroup, useSharedGroup, useSuggest } from "@/hooks/use-links"
-import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT } from "@/lib/currency"
+import { SharedGroup, useSharedGroup, useSuggest, useClaimItems } from "@/hooks/use-links"
+import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, formatSigned } from "@/lib/currency"
 import { forViewer, partnerOf, standIn } from "@/lib/couples"
 import { agreedInvite } from "@/lib/links"
 import { cn } from "@/lib/utils"
@@ -131,6 +131,91 @@ const SuggestDrawer = ({ code, group, meId, isOpen, onClose }: { code: string; g
   )
 }
 
+interface SharedBillProps {
+  code: string
+  bill: SharedGroup["bills"][number]
+  me?: SharedGroup["members"][number]
+  nameOf: (id: string) => string
+}
+
+const SharedBill = ({ code, bill, me, nameOf }: SharedBillProps) => {
+  const claim = useClaimItems(code, bill.id)
+  const [isOpen, setIsOpen] = useState(false)
+  const items = bill.items ?? []
+  const waiting = me && bill.claims?.[me.id]
+  /** What they have on the bill, or have said they had. */
+  const had = waiting ?? items.flatMap((item, i) => (me && item.price > 0 && item.people.includes(me.id) ? [i] : []))
+  const [picked, setPicked] = useState<number[] | null>(null)
+  const mine = picked ?? had
+  const isChanged = !!picked && [...picked].sort().join() !== [...had].sort().join()
+  const share = me && bill.shares[me.id]
+
+  const summary = (
+    <>
+      <span className="flex-1 min-w-0">
+        <span className="block truncate font-bold">{bill.description}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {format(parseISO(bill.date), "d MMM")}, {bill.paid_by.map(nameOf).join(" and ") || "someone"} paid
+        </span>
+      </span>
+      <span className="text-right">
+        <span className="block font-bold">{formatMoney(bill.amount, bill.currency)}</span>
+        {!!share && !bill.is_payment && <span className="block text-sm text-muted-foreground">Your share {formatMoney(share, bill.currency)}</span>}
+      </span>
+    </>
+  )
+  if (items.length === 0) return <li className="px-5 py-3 flex items-center gap-3">{summary}</li>
+
+  return (
+    <li>
+      <button onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-5 py-3 text-left active:bg-black/5 transition-colors">
+        {summary}
+        <ChevronDown className={cn("h-5 w-5 shrink-0 transition-transform", isOpen && "rotate-180")} strokeWidth={2.5} />
+      </button>
+      {isOpen && (
+        <div className="px-5 pb-4">
+          {me && <p className="pb-1 font-black">What did you have?</p>}
+          {items.map((item, i) => {
+            const people = item.price <= 0 ? item.people : [...item.people.filter((id) => id !== me?.id), ...(me && mine.includes(i) ? [me.id] : [])]
+            const line = (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{item.name}</span>
+                  <span className="block truncate text-sm text-muted-foreground">{people.map(nameOf).join(", ")}</span>
+                </span>
+                <span className="shrink-0 font-medium tabular-nums">{formatSigned(item.price, bill.currency)}</span>
+              </>
+            )
+            // A line that takes something off belongs to the bill, not to a person.
+            if (!me || item.price <= 0) return <div key={i} className="flex min-h-12 items-center gap-3 py-1.5">{line}</div>
+            return (
+              <button key={i} role="checkbox" aria-checked={mine.includes(i)} onClick={() => setPicked(mine.includes(i) ? mine.filter((x) => x !== i) : [...mine, i])} className="flex min-h-12 w-full items-center gap-3 py-1.5 text-left active:opacity-60">
+                <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 border-black", mine.includes(i) && "bg-black text-white")}>{mine.includes(i) && <Check className="h-4 w-4" strokeWidth={4} />}</span>
+                {line}
+              </button>
+            )
+          })}
+          {isChanged ? (
+            <Button
+              disabled={claim.isPending}
+              onClick={() => claim.mutate({ user_id: me!.id, items: mine, version: bill.version }, {
+                onSuccess: () => {
+                  toast.success("Sent. Someone in the group has to accept it.")
+                  setPicked(null)
+                },
+                onError: (error) => toast.error(error.message),
+              })}
+              className="mt-3 h-12 w-full rounded-xl bg-black text-base font-bold text-white hover:bg-gray-800"
+            >
+              {claim.isPending && <Loader2 className="h-5 w-5 animate-spin" />} Send
+            </Button>
+          ) : waiting && <p className="mt-2 font-bold">Waiting for the group</p>}
+        </div>
+      )}
+    </li>
+  )
+}
+
 /** A group as seen by someone who only has its link. They can look and suggest, nothing else. */
 export const SharedGroupView = ({ code }: { code: string }) => {
   const router = useRouter()
@@ -238,23 +323,10 @@ export const SharedGroupView = ({ code }: { code: string }) => {
               <span className="font-bold">{formatMoney(s.amount, s.currency)}</span>
             </li>
           ))}
-          {group.bills.map((bill) => {
-            const share = me && bill.shares[me.id]
-            return (
-              <li key={bill.id} className="px-5 py-3 flex items-center gap-3">
-                <div className="flex-1 min-w-0">
-                  <p className="truncate font-bold">{bill.description}</p>
-                  <p className="truncate text-sm text-muted-foreground">
-                    {format(parseISO(bill.date), "d MMM")}, {bill.paid_by.map(nameOf).join(" and ") || "someone"} paid
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="font-bold">{formatMoney(bill.amount, bill.currency)}</p>
-                  {!!share && !bill.is_payment && <p className="text-sm text-muted-foreground">Your share {formatMoney(share, bill.currency)}</p>}
-                </div>
-              </li>
-            )
-          })}
+          {group.bills.map((bill) => (
+            // Starts again when the bill changes, because its lines can have moved.
+            <SharedBill key={`${bill.id}-${bill.version}`} code={code} bill={bill} me={me} nameOf={nameOf} />
+          ))}
         </ul>
       </div>
 

@@ -7,7 +7,7 @@ import { BottomNav } from "@/components/bottom-nav"
 
 const EditExpense = () => {
   const params = useSearchParams()
-  return <AddExpenseFlow groupId={params.get("groupId") ?? undefined} expenseId={params.get("expenseId") ?? undefined} />
+  return <AddExpenseFlow groupId={params.get("groupId") ?? undefined} expenseId={params.get("expenseId") ?? undefined} claimedBy={params.get("claim") ?? undefined} />
 }
 
 export default function EditExpensePage() {

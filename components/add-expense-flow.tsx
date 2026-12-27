@@ -42,6 +42,7 @@ import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
+import { useItemClaims } from "@/hooks/use-links"
 import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
 
 const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE", shares: "SHARES" } as const
@@ -96,9 +97,11 @@ interface AddExpenseFlowProps {
   suggestion?: { id: string; description: string; amount: string; currency?: string }
   /** A live tab whose items are already in the receipt store. The expense gets the tab's ID, so two people closing it at once still make one expense. */
   tab?: { id: string; version: number; currency?: string }
+  /** A guest who said what they had on this bill. Saving it is what accepts that. */
+  claimedBy?: string
 }
 
-export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab }: AddExpenseFlowProps) => {
+export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab, claimedBy }: AddExpenseFlowProps) => {
   const router = useRouter()
   const { user } = useAuth()
   const queryClient = useQueryClient()
@@ -169,6 +172,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     staleTime: Infinity,
     gcTime: 0,
   })
+  const { claims, isLoading: isLoadingClaims } = useItemClaims(claimedBy && internalGroupId)
   const [isLoaded, setIsLoaded] = useState(!expenseId)
   // Kept when saving is tried again, so a lost connection cannot add the expense twice.
   const [newId] = useState(() => suggestion?.id ?? tab?.id ?? crypto.randomUUID())
@@ -184,7 +188,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   }, [])
 
   useEffect(() => {
-    if (!savedExpense || isLoaded) return
+    if (!savedExpense || isLoaded || (claimedBy && isLoadingClaims)) return
     setDescription(savedExpense.description)
     setAmount(String(savedExpense.total_amount))
     setPickedCurrency(savedExpense.currency)
@@ -215,11 +219,20 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       loadedItemsRef.current = JSON.stringify([items, useExpenseStore.getState().adjustments])
       setIsItemized(true)
       setReceiptStep("verify")
+      const claim = claims.find((c) => c.expense_id === expenseId && c.user_id === claimedBy)
+      if (claim && Date.parse(claim.version) === Date.parse(savedExpense.updated_at)) {
+        // Everyone else stays on what they had.
+        setReceipt({ receiptItems: items.map((item, i) => {
+          const others = item.assignedUsers.filter((id) => id !== claimedBy)
+          return item.price <= 0 ? item : { ...item, assignedUsers: claim.items.includes(i) ? [...others, claimedBy!] : others }
+        }) })
+        setIsReceiptOpen(true)
+      } else if (claimedBy) toast.info("This bill has changed since. They have to pick again.")
     }
     loadedSplitRef.current = loadSplit(savedExpense)
     setSplit(loadedSplitRef.current)
     setIsLoaded(true)
-  }, [savedExpense, isLoaded, setReceipt])
+  }, [savedExpense, isLoaded, isLoadingClaims, setReceipt])
 
   useEffect(() => {
     if (internalGroupId && !expenseId) descriptionRef.current?.focus()

@@ -32,6 +32,10 @@ export interface SharedGroup {
     is_payment: boolean
     paid_by: string[]
     shares: Record<string, number>
+    items?: { name: string; price: number; people: string[] }[]
+    /** Positions of the items that a guest says they had. */
+    claims?: Record<string, number[]>
+    version: string
   }[]
   suggestions: Suggestion[]
   has_open_tab: boolean
@@ -68,6 +72,38 @@ export const useSuggest = (code: string) => {
     mutationFn: (suggestion: Omit<Suggestion, "id">) => sendPublic(`/groups/${code}/suggestions`, suggestion),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["shared-group", code] }),
   })
+}
+
+export const useClaimItems = (code: string, expenseId: string) => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (claim: { user_id: string; items: number[]; version: string }) => sendPublic(`/groups/${code}/bills/${expenseId}/claim`, claim),
+    // Also when it failed: the bill can have changed.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["shared-group", code] }),
+  })
+}
+
+export interface ItemClaim {
+  expense_id: string
+  user_id: string
+  description: string
+  items: number[]
+  version: string
+}
+
+/** What guests say they had, for a member to look at. */
+export const useItemClaims = (groupId?: string) => {
+  const queryClient = useQueryClient()
+  const queryKey = ["group", groupId, "claims"]
+  const query = useQuery({ queryKey, queryFn: () => send<ItemClaim[]>(`/api/groups/${groupId}/claims`), enabled: !!groupId, retry: false })
+  const dismiss = useMutation({
+    mutationFn: (claim: ItemClaim) => send(`/api/groups/${groupId}/claims/${claim.expense_id}/${claim.user_id}`, "DELETE"),
+    onMutate: (claim) => {
+      queryClient.setQueryData(queryKey, (old?: ItemClaim[]) => old?.filter((c) => c.expense_id !== claim.expense_id || c.user_id !== claim.user_id))
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey }),
+  })
+  return { claims: query.data ?? [], isLoading: query.isLoading, dismiss }
 }
 
 /** The code of a group, or of the signed in person when there is no group. */
