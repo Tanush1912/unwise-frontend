@@ -38,7 +38,7 @@ import { BudgetBar, BudgetDrawer } from "@/components/budget"
 import { useBudget } from "@/hooks/use-budget"
 import { TicketsBar } from "@/components/tickets"
 import { WaitingBar } from "@/components/waiting"
-import { OldData } from "@/components/connection"
+import { NotOnPhone, OldData } from "@/components/connection"
 import { RecurringDrawer, RecurringProblemBar } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
 import { useMemories } from "@/hooks/use-memories"
@@ -50,7 +50,7 @@ import { WrappedBar } from "@/components/wrapped-entry"
 import { WrappedStory } from "@/components/wrapped-story"
 import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
 import { useAuth } from "@/contexts/auth-context"
-import { useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
+import { isComing, useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
 import { PageTransition } from "@/components/page-transition"
 import { CurrencyTabs } from "@/components/currency-tabs"
 import { hasStory, useAnswerTrip, useShowStory, useWrapped, WrappedFacts } from "@/hooks/use-wrapped"
@@ -65,7 +65,8 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const { user } = useAuth()
   const queryClient = useQueryClient()
 
-  const { data, isLoading, isFetching, isError, refetch } = useGroupDetails(groupId)
+  const { data, isPending, isPaused, isFetching, isError, refetch } = useGroupDetails(groupId)
+  const isLoading = isComing({ isPending, isPaused })
   const group = data?.group
   const expenses = data?.expenses || []
 
@@ -161,13 +162,16 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   }
 
   if (!group) {
+    if (isPaused) return <NotOnPhone onRetry={refetch} />
     return (
       <div className="min-h-screen bg-white">
         <div className="sticky top-0 z-40 bg-white border-b-2 border-black px-4 py-3">
-          <h1 className="font-bold text-lg">Not Found</h1>
+          <h1 className="font-bold text-lg">Group</h1>
         </div>
-        <div className="p-4">
-          <p className="text-center text-muted-foreground">Group not found or error loading data</p>
+        <div className="px-4 py-16 text-center space-y-4">
+          <p className="text-xl font-black">Could not open this group</p>
+          <Button onClick={() => refetch()} className="h-12 px-8 rounded-xl border-2 border-black bg-black text-white font-bold">Try again</Button>
+          <button onClick={() => router.push("/")} className="block mx-auto h-11 font-bold underline decoration-2 underline-offset-4">Your groups</button>
         </div>
       </div>
     )

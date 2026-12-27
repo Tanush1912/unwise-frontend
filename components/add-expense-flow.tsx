@@ -37,7 +37,7 @@ import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit } from "@/lib/c
 import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill, tooLargeDiscount } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts, personInCredit } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
-import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
+import { invalidateBalances, isComing, useGroups, useGroupDetails } from "@/hooks/use-groups"
 import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
@@ -107,7 +107,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const queryClient = useQueryClient()
   const descriptionRef = useRef<HTMLInputElement>(null)
 
-  const { data: groups, isLoading: isLoadingGroups, refetch: refetchGroups } = useGroups()
+  const { data: groups, isPending, isPaused, refetch: refetchGroups } = useGroups()
   /** Null while someone is choosing another group than the suggested one. */
   const [pickedGroupId, setPickedGroupId] = useState<string | null | undefined>(initialGroupId)
   // Decided once, for the same reason as the split below.
@@ -493,7 +493,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     )
   }
 
-  if (!internalGroupId && !groups && !isLoadingGroups) return <NotOnPhone onRetry={refetchGroups} />
+  if (!internalGroupId && !groups && !isComing({ isPending, isPaused })) return <NotOnPhone onRetry={refetchGroups} />
 
   if (!internalGroupId) {
     return (

@@ -4,6 +4,7 @@ import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { NotOnPhone } from "@/components/connection"
 import { useFriends, useRemoveFriend, Friend } from "@/hooks/use-friends"
+import { isComing } from "@/hooks/use-groups"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { QrCode, Trash2, Smile, Users, Plus, Loader2 } from "lucide-react"
@@ -39,7 +40,7 @@ const getAccentColor = (name: string) => {
 
 export const FriendsView = () => {
     const router = useRouter()
-    const { data: friends, isLoading, refetch } = useFriends()
+    const { data: friends, isPending, isPaused, refetch } = useFriends()
     const { mutate: removeFriend } = useRemoveFriend()
 
     const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
@@ -106,7 +107,7 @@ export const FriendsView = () => {
         }
     }
 
-    if (isLoading) return <DashboardLoading />
+    if (isComing({ isPending, isPaused })) return <DashboardLoading />
     if (!friends) return <NotOnPhone onRetry={refetch} />
 
     return (
