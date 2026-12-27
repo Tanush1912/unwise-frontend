@@ -50,7 +50,11 @@ export const ExpenseTimelineView = ({
   const [sortOrder, setSortOrder] = useState(place?.sortOrder ?? "newest")
   const [viewMode, setViewMode] = useState(place?.viewMode ?? "personal")
   const daysRef = useRef<WindowVirtualizerHandle>(null)
-  useLayoutEffect(() => { if (place) window.scrollTo(0, place.top) }, [place])
+  useLayoutEffect(() => {
+    if (!place) return
+    window.scrollTo(0, place.top)
+    savePlace("timeline", undefined)
+  }, [place])
   const open = (path: string) => {
     savePlace("timeline", { sortOrder, viewMode, top: window.scrollY, cache: daysRef.current?.cache })
     router.push(path)

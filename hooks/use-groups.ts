@@ -14,6 +14,7 @@ import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
 import { DefaultSplit } from "@/lib/split"
 import { Couples } from "@/lib/couples"
 import { fetchFriends } from "@/hooks/use-friends"
+import { keepTicketsOf } from "@/lib/ticket-files"
 import { ticketsQuery } from "@/hooks/use-tickets"
 import { memoriesQuery } from "@/hooks/use-memories"
 
@@ -393,6 +394,7 @@ export interface DashboardResponse {
 
 export const useDashboard = () => {
     const { user } = useAuth()
+    const queryClient = useQueryClient()
 
     return useQuery({
         queryKey: ["dashboard", user?.id],
@@ -401,7 +403,12 @@ export const useDashboard = () => {
             if (!response.ok) {
                 throw await parseApiError(response)
             }
-            return (await response.json()) as DashboardResponse
+            const dashboard = (await response.json()) as DashboardResponse
+            // Someone who was removed from a group must not keep it on their phone.
+            const ids = dashboard.groups.map((group) => group.id)
+            queryClient.removeQueries({ type: "inactive", predicate: ({ queryKey: [key, id] }) => key === "group" && !!id && !ids.includes(id as string) })
+            keepTicketsOf(user!.id, ids).catch((error) => console.warn("Could not remove old tickets from this phone:", error))
+            return dashboard
         },
         enabled: !!user?.id,
     })

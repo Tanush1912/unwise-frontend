@@ -41,7 +41,8 @@ export const sharedMe = {
     }
   },
 }
-const initials = (name: string) => name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
+/** Without the "(guest 2)" of someone with the same name as another. */
+const initials = (name: string) => name.replace(/ \(.*\)$/, "").split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 
 export const BrokenLink = ({ message }: { message: string }) => {
   const router = useRouter()
@@ -249,6 +250,8 @@ export const SharedGroupView = ({ code }: { code: string }) => {
   if (!me && meId !== JUST_LOOKING && guests.length > 0) return <WhoAreYou group={group} onPick={pick} />
 
   const nameOf = (id: string) => (id === me?.id ? "You" : group.members.find((m) => m.id === id)?.name ?? "Someone who left")
+  /** The server names a couple after both. */
+  const debtorName = (person: { id: string; name: string }) => (partnerOf(group.couples, person.id) ? undefined : group.members.find((m) => m.id === person.id)?.name) ?? person.name
   const debts = forViewer(group.debts, group.couples, me?.id)
   const myDebts = me ? debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
   const join = () => {
@@ -275,7 +278,7 @@ export const SharedGroupView = ({ code }: { code: string }) => {
                 const isOwing = debt.from_user.id === me.id
                 return (
                   <p key={`${debt.from_user.id}-${debt.to_user.id}-${debt.currency}`} className="mt-2">
-                    <span className="block font-bold text-white/70">{isOwing ? `You owe ${debt.to_user.name}` : `${debt.from_user.name} owes you`}</span>
+                    <span className="block font-bold text-white/70">{isOwing ? `You owe ${debtorName(debt.to_user)}` : `${debtorName(debt.from_user)} owes you`}</span>
                     <span className={cn("block text-4xl font-black tracking-tighter", isOwing ? "text-[#FFD60A]" : "text-green-400")}>{formatMoney(debt.amount, debt.currency)}</span>
                   </p>
                 )

@@ -8,6 +8,12 @@ const groupPrefix = (userId: string, groupId: string) => `${ticketsPrefix(userId
 export const ticketOnPhone = (userId: string, groupId: string, id: string) =>
   deviceStore.get<Blob[]>(groupPrefix(userId, groupId) + id).catch(() => undefined)
 
+/** For groups that this person is not in any more. */
+export const keepTicketsOf = async (userId: string, groupIds: string[]) => {
+  const keys = await deviceStore.keys(ticketsPrefix(userId))
+  await Promise.all(keys.filter((key) => !groupIds.some((id) => key.startsWith(groupPrefix(userId, id)))).map((key) => deviceStore.remove(key)))
+}
+
 /** Puts the pictures of all tickets on this phone, and removes those that are gone. */
 export const keepTickets = async (userId: string, groupId: string, tickets: { id: string; pages: number; urls: string[] | null }[]) => {
   const prefix = groupPrefix(userId, groupId)

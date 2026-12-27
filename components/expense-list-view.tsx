@@ -22,7 +22,12 @@ export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProp
   const [place] = useState(() => savedPlace<{ sortOrder: "newest" | "oldest"; offset: number; cache: CacheSnapshot }>("list"))
   const [sortOrder, setSortOrder] = useState(place?.sortOrder ?? "newest")
   const listRef = useRef<VListHandle>(null)
-  useLayoutEffect(() => { if (place) listRef.current?.scrollTo(place.offset) }, [place])
+  useLayoutEffect(() => {
+    if (!place) return
+    listRef.current?.scrollTo(place.offset)
+    // Only for coming back, not for opening another tab and this one again.
+    savePlace("list", undefined)
+  }, [place])
   const open = (id: string) => {
     if (listRef.current) savePlace("list", { sortOrder, offset: listRef.current.scrollOffset, cache: listRef.current.cache })
     router.push(`/expenses/${id}`)
