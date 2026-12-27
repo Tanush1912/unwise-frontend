@@ -15,10 +15,14 @@ export const walkSeconds = (stops: number) => START + (stops - 1) * WALK + stops
 const easeInOut = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2)
 
 /** The owl walks from stop to stop, and what happened there pops up as it arrives. */
-export const Walk = ({ stops }: { stops: Stop[] }) => {
+export const Walk = ({ stops, isHeld }: { stops: Stop[]; isHeld: boolean }) => {
   const isStill = useReducedMotion()
   const boxRef = useRef<HTMLDivElement>(null)
   const owlRef = useRef<HTMLDivElement>(null)
+  /** Seconds into the walk. Turning the phone draws it anew, but must not start it again. */
+  const clockRef = useRef(0)
+  const isHeldRef = useRef(isHeld)
+  isHeldRef.current = isHeld
   const pathRefs = useRef<(SVGPathElement | null)[]>([])
   const [size, setSize] = useState({ width: 0, height: 0 })
   const [arrived, setArrived] = useState(isStill ? stops.length - 1 : -1)
@@ -45,11 +49,12 @@ export const Walk = ({ stops }: { stops: Stop[] }) => {
       owlRef.current!.style.transform = `translate(${x}px, ${y}px) translate(-50%, -94%) rotate(${tilt}deg)`
     }
     if (isStill) return place(points.at(-1)!.x, points.at(-1)!.y)
-    place(points[0].x, points[0].y)
-    const start = performance.now()
+    let last = performance.now()
     let shown = -1
     let frame = requestAnimationFrame(function step(now) {
-      const time = (now - start) / 1000 - START
+      if (!isHeldRef.current) clockRef.current += (now - last) / 1000
+      last = now
+      const time = clockRef.current - START
       const index = Math.min(stops.length - 1, Math.max(0, Math.floor(time / (WALK + PAUSE))))
       const into = time - index * (WALK + PAUSE) - PAUSE
       if (time >= 0 && index > shown) {

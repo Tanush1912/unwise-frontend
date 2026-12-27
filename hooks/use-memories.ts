@@ -37,13 +37,13 @@ export const memoriesQuery = (groupId?: string) => ({
 
 export const useMemories = (groupId?: string) => useQuery({ ...memoriesQuery(groupId), enabled: !!groupId, retry: false })
 
-export const saveMemory = (expenseId: string, memory: { place: string; note: string }) =>
+export const saveMemory = (expenseId: string, memory: { place?: string; note?: string }) =>
   send(`/api/expenses/${expenseId}/memory`, { method: "PUT", body: JSON.stringify(memory) })
 
 export const useSaveMemory = (groupId: string, expenseId: string) => {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (memory: { place: string; note: string }) => saveMemory(expenseId, memory),
+    mutationFn: (memory: { place?: string; note?: string }) => saveMemory(expenseId, memory),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: memoriesKey(groupId) }),
   })
 }

@@ -38,7 +38,7 @@ import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShar
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
 import { EveryPicker } from "@/components/recurring"
-import { changeNextBills, Every, EVERY, repeatBill, useRecurring } from "@/hooks/use-recurring"
+import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
 
@@ -378,7 +378,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
       else toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // The expense is saved either way, and the place can still be added later.
-      if (place && !expenseId) await saveMemory(saved.id, { place, note: "" }).catch(() => {})
+      if (place && !expenseId) await saveMemory(saved.id, { place }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
       if (repeat) await repeatBill(saved.id, repeat).catch(() => toast.error("The bill is saved, but it does not repeat. Try again from its menu."))
@@ -386,7 +386,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       // A different date only says when this one was paid.
       const looksDifferent = !isUntouched || name !== savedExpense?.description || currency !== savedExpense.currency ||
         JSON.stringify(Object.entries(paid).sort()) !== JSON.stringify((savedExpense.payers ?? []).map((p) => [p.user_id, p.amount_paid]).sort())
-      if (expenseId && looksDifferent && recurring?.some((r) => r.id === savedExpense?.recurring_id)) return setIsAskingNext(true)
+      if (savedExpense?.recurring_id && looksDifferent) {
+        const repeating = recurring ?? await queryClient.fetchQuery(recurringQuery(internalGroupId)).catch(() => [])
+        if (repeating.some((r) => r.id === savedExpense.recurring_id)) return setIsAskingNext(true)
+      }
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()
     } catch (error) {

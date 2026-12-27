@@ -22,17 +22,16 @@ const send = async (url: string, method: string, body?: unknown) => {
   if (!response.ok) throw await parseApiError(response)
 }
 
-export const useRecurring = (groupId?: string) =>
-  useQuery({
-    queryKey: ["group", groupId, "recurring"],
-    queryFn: async () => {
-      const response = await authFetch(`/api/groups/${groupId}/recurring`)
-      if (!response.ok) throw await parseApiError(response)
-      return await response.json() as RecurringBill[]
-    },
-    enabled: !!groupId,
-    retry: false,
-  })
+export const recurringQuery = (groupId?: string) => ({
+  queryKey: ["group", groupId, "recurring"],
+  queryFn: async () => {
+    const response = await authFetch(`/api/groups/${groupId}/recurring`)
+    if (!response.ok) throw await parseApiError(response)
+    return await response.json() as RecurringBill[]
+  },
+})
+
+export const useRecurring = (groupId?: string) => useQuery({ ...recurringQuery(groupId), enabled: !!groupId, retry: false })
 
 export const repeatBill = (expenseId: string, every: Every) =>
   send(`/api/expenses/${expenseId}/repeat`, "POST", { every, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone })

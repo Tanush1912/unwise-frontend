@@ -45,7 +45,9 @@ const MemoryEditor = ({ groupId, expenseId, field, onClose }: EditorProps) => {
           className="mx-auto w-full max-w-md min-h-0 overflow-y-auto px-5 pt-4 pb-8 space-y-4"
           onSubmit={(event) => {
             event.preventDefault()
-            save.mutate({ place, note }, { onSuccess: onClose, onError: (error) => toast.error(error.message) })
+            // Only what changed, because someone else can have written the other one just now.
+            const old = memories[expenseId]
+            save.mutate({ ...(place !== (old?.place ?? "") && { place }), ...(note !== (old?.note ?? "") && { note }) }, { onSuccess: onClose, onError: (error) => toast.error(error.message) })
           }}
         >
           <DrawerTitle className="text-2xl font-black tracking-tight">Remember this</DrawerTitle>
@@ -83,15 +85,16 @@ const PhotoViewer = ({ photo, onDelete, onClose }: { photo: MemoryPhoto; onDelet
 
 /** Where a bill was, what happened and photos of it. */
 export const BillMemory = ({ groupId, expenseId }: { groupId: string; expenseId: string }) => {
-  const { data: memories, isPending } = useMemories(groupId)
+  const { data: memories } = useMemories(groupId)
   const addPhotos = useAddPhotos(groupId, expenseId)
   const deletePhoto = useDeletePhoto(groupId, expenseId)
   const inputRef = useRef<HTMLInputElement>(null)
   const [field, setField] = useState<"place" | "note" | null>(null)
   const [opened, setOpened] = useState<MemoryPhoto | null>(null)
-  if (isPending) return null
+  // Also when loading failed: it would look as if there was nothing yet.
+  if (!memories) return null
 
-  const { place = "", note = "", photos = [] } = memories?.[expenseId] ?? {}
+  const { place = "", note = "", photos = [] } = memories[expenseId] ?? {}
   const pick = () => inputRef.current?.click()
   const busy = addPhotos.isPending && <Loader2 className="h-5 w-5 animate-spin" />
   return (
