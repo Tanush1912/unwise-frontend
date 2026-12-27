@@ -107,9 +107,14 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
         }
     }, [expenseId, queryClient, currentUserId])
 
+    // Only for new messages: opening a bill should start at the bill.
+    const seenCountRef = useRef<number>(undefined)
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
-    }, [comments])
+        if (isLoading) return
+        if (seenCountRef.current !== undefined && comments.length > seenCountRef.current) messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
+        seenCountRef.current = comments.length
+    }, [comments, isLoading])
+
     const refreshEverywhere = () => {
         queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
         channelRef.current?.send({ type: "broadcast", event: "changed", payload: {} })

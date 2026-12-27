@@ -11,7 +11,9 @@ import { Member } from "@/hooks/use-groups"
 import { WrappedFacts } from "@/hooks/use-wrapped"
 import { formatMoney, formatSigned } from "@/lib/currency"
 import { drawWrapped } from "@/lib/wrapped-image"
+import { Stop } from "@/lib/stops"
 import { cn } from "@/lib/utils"
+import { Walk, walkSeconds } from "@/components/wrapped-walk"
 
 const EASE_OUT = [0.23, 1, 0.32, 1] as const
 const CARD = "absolute inset-0 flex flex-col px-6 pt-[calc(env(safe-area-inset-top)+4.25rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)]"
@@ -21,6 +23,8 @@ const SMALL_OWL = "h-[min(25svh,12rem)] aspect-[452/500] mx-auto"
 interface CardProps {
   title: string
   facts: WrappedFacts
+  stops: Stop[]
+  isHeld: boolean
   nameOf: (id?: string) => string
 }
 
@@ -107,6 +111,13 @@ const Total = ({ facts }: CardProps) => {
     </div>
   )
 }
+
+const Route = ({ stops, isHeld }: CardProps) => (
+  <div className={cn(CARD, "bg-black text-white")}>
+    <Title>Where you went</Title>
+    <Walk stops={stops} isHeld={isHeld} />
+  </div>
+)
 
 const Days = ({ facts }: CardProps) => {
   const [hasLanded, setHasLanded] = useState(false)
@@ -262,13 +273,15 @@ const Wallet = ({ facts, nameOf }: CardProps) => {
   )
 }
 
-const DECK = [
+const STORY_SECONDS = 6
+const DECK: { Card: (props: CardProps) => ReactNode; isDark: boolean; isIn: (facts: WrappedFacts, stops: Stop[]) => boolean; seconds?: (stops: Stop[]) => number }[] = [
   { Card: Intro, isDark: true, isIn: () => true },
   { Card: Total, isDark: false, isIn: () => true },
-  { Card: Days, isDark: false, isIn: (facts: WrappedFacts) => !!facts.worst_day },
-  { Card: Bank, isDark: true, isIn: (facts: WrappedFacts) => !!facts.top_payer },
+  { Card: Route, isDark: true, isIn: (_facts, stops) => stops.length > 0, seconds: (stops) => walkSeconds(stops.length) },
+  { Card: Days, isDark: false, isIn: (facts) => !!facts.worst_day },
+  { Card: Bank, isDark: true, isIn: (facts) => !!facts.top_payer },
   { Card: Biggest, isDark: false, isIn: () => true },
-  { Card: Wallet, isDark: true, isIn: (facts: WrappedFacts) => !!facts.never_paid },
+  { Card: Wallet, isDark: true, isIn: (facts) => !!facts.never_paid },
 ]
 
 interface Row {
@@ -325,10 +338,13 @@ const Summary = ({ title, rows, isMoneyHidden, onToggleMoney, onLeaveOut }: Summ
   </div>
 )
 
+const NO_STOPS: Stop[] = []
+
 interface WrappedStoryProps {
   title: string
   facts: WrappedFacts
   members: Member[]
+  stops?: Stop[]
   onClose: () => void
   /** Given when the others have not been offered this story. */
   onShowGroup?: () => void
@@ -336,9 +352,11 @@ interface WrappedStoryProps {
   onSettleUp?: () => void
 }
 
-export const WrappedStory = ({ title, facts, members, onClose, onShowGroup, onSettleUp }: WrappedStoryProps) => {
+export const WrappedStory = ({ title, facts, members, stops: givenStops = NO_STOPS, onClose, onShowGroup, onSettleUp }: WrappedStoryProps) => {
   const isStill = useReducedMotion()
   const [index, setIndex] = useState(0)
+  // Fixed from the start: a card that appears later would move the one that is showing.
+  const [stops] = useState(givenStops)
   const [isHeld, setIsHeld] = useState(false)
   const [leftOut, setLeftOut] = useState<string[]>([])
   const [isMoneyHidden, setIsMoneyHidden] = useState(false)
@@ -346,7 +364,7 @@ export const WrappedStory = ({ title, facts, members, onClose, onShowGroup, onSe
   const heldSince = useRef(0)
   const screenRef = useRef<HTMLDivElement>(null)
 
-  const deck = useMemo(() => DECK.filter(({ isIn }) => isIn(facts)), [facts])
+  const deck = useMemo(() => DECK.filter(({ isIn }) => isIn(facts, stops)), [facts, stops])
   const last = deck.length
   const current = deck[index]
   const go = (to: number) => setIndex(Math.max(0, Math.min(last, to)))
@@ -433,7 +451,7 @@ export const WrappedStory = ({ title, facts, members, onClose, onShowGroup, onSe
             transition={{ duration: isStill ? 0 : 0.42, ease: EASE_OUT }}
           >
             {current
-              ? <current.Card title={title} facts={facts} nameOf={nameOf} />
+              ? <current.Card title={title} facts={facts} stops={stops} isHeld={isHeld} nameOf={nameOf} />
               : <Summary title={title} rows={rows} isMoneyHidden={isMoneyHidden} onToggleMoney={() => setIsMoneyHidden(!isMoneyHidden)} onLeaveOut={(label) => setLeftOut([...leftOut, label])} />}
           </motion.div>
         </AnimatePresence>
@@ -463,7 +481,7 @@ export const WrappedStory = ({ title, facts, members, onClose, onShowGroup, onSe
                 <span
                   key={i === index ? `now-${index}` : "done"}
                   className={cn("absolute inset-0 bg-current rounded-full origin-left", i === index && i < last && !isStill && "animate-[wrapped-progress_6s_linear]")}
-                  style={{ animationPlayState: isHeld ? "paused" : "running" }}
+                  style={{ animationPlayState: isHeld ? "paused" : "running", animationDuration: `${current?.seconds?.(stops) ?? STORY_SECONDS}s` }}
                   onAnimationEnd={() => go(index + 1)}
                 />
               )}

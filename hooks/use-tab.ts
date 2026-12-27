@@ -10,6 +10,7 @@ export interface TabTile {
   id: string
   name: string
   emoji: string
+  kind: "food" | "drink"
   /** How many each person had, by user ID. */
   counts: Record<string, number>
 }
@@ -17,8 +18,12 @@ export interface TabTile {
 export interface Tab {
   id: string
   opened_at: string
+  /** Goes up with every tap and removal. */
+  version: number
   tiles: TabTile[]
   latest: { id: string; tile_id: string; user_id: string }[]
+  /** The latest taps and removals that the counts already include, by the ID the app gave them. */
+  recent: string[]
   people: SharedGroup["members"]
 }
 
@@ -47,6 +52,30 @@ interface PendingTap {
   userIds: string[]
   change: 1 | -1
 }
+
+const UNSENT = "unwise-unsent-taps"
+/** Keeps taps that have not reached the server, so closing the app without signal loses nothing. */
+const unsentTaps = {
+  get: (tabId: string): PendingTap[] => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(UNSENT) ?? "null") as { tabId: string; taps: PendingTap[] } | null
+      return saved?.tabId === tabId ? saved.taps : []
+    } catch {
+      return []
+    }
+  },
+  set: (tabId: string, taps: PendingTap[]) => {
+    try {
+      if (taps.length > 0) localStorage.setItem(UNSENT, JSON.stringify({ tabId, taps }))
+      else localStorage.removeItem(UNSENT)
+    } catch {
+      // Private windows can refuse storage. The taps are still sent while the page is open.
+    }
+  },
+}
+
+/** Longer than this without an answer means that there is no signal. */
+const SLOW = 4000
 
 /** Reloads at most this often, however fast the table is tapping. */
 const RELOAD_GAP = 1200
@@ -95,15 +124,19 @@ export const useLiveTab = (source: TabSource) => {
   const nudge = () => channelRef.current?.send({ type: "broadcast", event: "changed", payload: {} })
 
   const { mutate: send } = useMutation({
+    // One at a time: on a bad connection, taking something back must not overtake having it.
+    scope: { id: "tab-taps" },
     // The same ID on every try, so a bad connection cannot count a drink twice.
     mutationFn: ({ id, tileId, userIds, change }: PendingTap) =>
       request(source, change === 1 ? "/taps" : "/untap", { id, tile_id: tileId, user_ids: userIds }),
-    retry: (count, error) => count < 3 && !(error as { status?: number }).status,
+    // Keeps trying until there is signal. An answer from the server is final.
+    retry: (_count, error) => !(error as { status?: number }).status,
+    retryDelay: (count) => Math.min(1000 * 2 ** count, 8000),
     onSuccess: () => { nudge() },
     onError: (error) => toast.error(error.message),
-    onSettled: async (_data, _error, { id }) => {
-      await reload()
-      setPending((list) => list.filter((tap) => tap.id !== id))
+    // Not awaited, or the next tap would have to wait for it.
+    onSettled: (_data, _error, { id }) => {
+      reload().then(() => setPending((list) => list.filter((tap) => tap.id !== id)))
     },
   })
 
@@ -113,8 +146,33 @@ export const useLiveTab = (source: TabSource) => {
     send(tap)
   }
 
+  const tabId = tab?.id
+  const resumedRef = useRef<string>(undefined)
+  useEffect(() => {
+    if (!tabId) return
+    if (resumedRef.current !== tabId) {
+      resumedRef.current = tabId
+      const unsent = unsentTaps.get(tabId)
+      if (unsent.length > 0) {
+        setPending(unsent)
+        unsent.forEach((tap) => send(tap))
+        return
+      }
+    }
+    unsentTaps.set(tabId, pending)
+  }, [tabId, pending, send])
+
+  const [isWaiting, setIsWaiting] = useState(false)
+  const oldest = pending[0]?.id
+  useEffect(() => {
+    setIsWaiting(false)
+    if (!oldest) return
+    const timer = setTimeout(() => setIsWaiting(true), SLOW)
+    return () => clearTimeout(timer)
+  }, [oldest])
+
   const addTile = useMutation({
-    mutationFn: (tile: { name: string; emoji: string }) => request(source, "/tiles", tile),
+    mutationFn: (tile: Pick<TabTile, "name" | "emoji" | "kind">) => request(source, "/tiles", tile),
     onSuccess: () => {
       nudge()
       return reload()
@@ -126,13 +184,13 @@ export const useLiveTab = (source: TabSource) => {
   const tiles = useMemo(() => tab?.tiles.map((tile) => {
     const counts = { ...tile.counts }
     pending.forEach((tap) => {
-      if (tap.tileId !== tile.id || tab.latest.some((l) => l.id.startsWith(tap.id))) return
+      if (tap.tileId !== tile.id || tab.recent.includes(tap.id)) return
       tap.userIds.forEach((id) => { counts[id] = Math.max(0, (counts[id] ?? 0) + tap.change) })
     })
     return { ...tile, counts }
   }) ?? [], [tab, pending])
 
-  return { ...query, tab, tiles, change, addTile }
+  return { ...query, tab, tiles, isWaiting, isSending: pending.length > 0, change, addTile }
 }
 
 export const useOpenNewTab = (groupId: string) => {

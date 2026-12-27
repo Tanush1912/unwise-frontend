@@ -12,9 +12,11 @@ interface BreakdownViewProps {
     members: GroupDetails["members"]
     totalSpend: number
     currency: string
+    /** Missing when there is a budget already. */
+    onSetBudget?: () => void
 }
 
-export const BreakdownView = ({ expenses, members, totalSpend, currency }: BreakdownViewProps) => {
+export const BreakdownView = ({ expenses, members, totalSpend, currency, onSetBudget }: BreakdownViewProps) => {
     const [viewMode, setViewMode] = useState<"spending" | "lending">("spending")
 
     const spendingByMember = expenses
@@ -73,6 +75,9 @@ export const BreakdownView = ({ expenses, members, totalSpend, currency }: Break
                     Total Group Spending
                 </p>
                 <p className="text-6xl font-black tracking-tighter text-black italic uppercase">{formatMoney(totalSpend, currency)}</p>
+                {onSetBudget && (
+                    <button onClick={onSetBudget} className="mt-4 h-11 rounded-xl border-2 border-black px-4 font-bold active:scale-[0.97] transition-transform">Set a budget</button>
+                )}
             </div>
 
             {/* View Mode Control Bar */}

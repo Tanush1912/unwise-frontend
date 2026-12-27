@@ -6,12 +6,16 @@ import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { useQueryClient } from "@tanstack/react-query"
 import { useExpenseDetails, useDeleteExpense } from "@/hooks/use-groups"
+import { useRestoreBill } from "@/hooks/use-history"
 import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
+import { BillMemory } from "@/components/bill-memory"
+import { RepeatDrawer } from "@/components/recurring"
+import { EVERY, useRecurring, useStopRepeating } from "@/hooks/use-recurring"
 import { ExpenseChat } from "@/components/expense-chat"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
-import { ChevronLeft, MoreVertical, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
+import { ChevronLeft, History, MoreVertical, Repeat, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -44,8 +48,13 @@ export default function ExpensePage() {
     const { user } = useAuth()
     const queryClient = useQueryClient()
     const deleteMutation = useDeleteExpense()
+    const restore = useRestoreBill()
     const expenseId = params.expenseId as string
     const { data: expense, isLoading, isError, refetch } = useExpenseDetails(expenseId)
+    const { data: recurring } = useRecurring(expense?.group_id)
+    const repeating = recurring?.find((r) => r.id === expense?.recurring_id)
+    const stopRepeating = useStopRepeating()
+    const [isRepeatOpen, setIsRepeatOpen] = useState(false)
     const [showReceiptLightbox, setShowReceiptLightbox] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
@@ -113,7 +122,15 @@ export default function ExpensePage() {
                 id: expenseId,
                 groupId: expense?.group_id
             })
-            toast.success("Expense deleted")
+            toast.success("Expense deleted", {
+                action: {
+                    label: "Undo",
+                    // This page is closed by then, and would not hear about the result otherwise.
+                    onClick: () => {
+                        restore.mutateAsync(expenseId).then(() => toast.success("It's back"), (error) => toast.error(error.message))
+                    },
+                },
+            })
             router.back()
         } catch (error) {
             toast.error("Failed to delete expense")
@@ -175,9 +192,21 @@ export default function ExpensePage() {
                                 <MoreVertical className="h-5 w-5" />
                             </Button>
                         </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-40 border-2 border-black font-bold">
+                        <DropdownMenuContent align="end" className="w-48 border-2 border-black font-bold">
                             <DropdownMenuItem onClick={handleEdit}>
                                 <Edit className="mr-2 h-4 w-4" /> Edit
+                            </DropdownMenuItem>
+                            {expense.type === "expense" && (repeating ? (
+                                <DropdownMenuItem onClick={() => stopRepeating.mutate(repeating.id, { onSuccess: () => toast.success("It no longer repeats"), onError: (error) => toast.error(error.message) })}>
+                                    <Repeat className="mr-2 h-4 w-4" /> Stop repeating
+                                </DropdownMenuItem>
+                            ) : (
+                                <DropdownMenuItem onClick={() => setIsRepeatOpen(true)}>
+                                    <Repeat className="mr-2 h-4 w-4" /> Repeat
+                                </DropdownMenuItem>
+                            ))}
+                            <DropdownMenuItem onClick={() => router.push(`/expenses/${expenseId}/history`)}>
+                                <History className="mr-2 h-4 w-4" /> History
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={handleDelete} className="text-red-600 focus:text-red-600">
                                 <Trash2 className="mr-2 h-4 w-4" /> Delete
@@ -251,9 +280,14 @@ export default function ExpensePage() {
                             </div>
                         )}
 
+                        {expense.group_id && expense.type === "expense" && <BillMemory groupId={expense.group_id} expenseId={expense.id} />}
+
                         <div className="text-center text-xs font-bold text-gray-400 uppercase tracking-widest">
-                            {format(parseISO(expense.date), "MMMM d, yyyy • h:mm a")}
+                            {format(parseISO(expense.full_date), "MMMM d, yyyy • h:mm a")}
                         </div>
+                        {repeating && (
+                            <p className="-mt-3 flex items-center justify-center gap-1.5 text-sm font-bold"><Repeat className="h-4 w-4" strokeWidth={2.5} /> {EVERY[repeating.every]}</p>
+                        )}
                     </div>
 
                     {/* Chat Section */}
@@ -264,6 +298,8 @@ export default function ExpensePage() {
                         {user && <ExpenseChat expenseId={expense.id} currentUserId={user.id} />}
                     </div>
                 </div>
+
+                <RepeatDrawer expenseId={expense.id} isOpen={isRepeatOpen} onClose={() => setIsRepeatOpen(false)} />
 
                 {/* Simple Lightbox */}
                 {showReceiptLightbox && (
@@ -299,7 +335,7 @@ export default function ExpensePage() {
                         <AlertDialogHeader>
                             <AlertDialogTitle className="text-xl font-black uppercase italic">Delete Expense?</AlertDialogTitle>
                             <AlertDialogDescription className="text-muted-foreground font-medium">
-                                Are you sure you want to delete <span className="font-bold text-black">"{expense.description}"</span>? This action cannot be undone and will update everyone's balances.
+                                <span className="font-bold text-black">{expense.description}</span> no longer counts for anyone. You can put it back from the group&apos;s timeline.
                             </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter className="mt-4">

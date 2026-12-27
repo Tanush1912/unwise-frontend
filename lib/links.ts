@@ -21,6 +21,20 @@ export const parseLink = (text: string): SharedLink | null => {
   }
 }
 
+let agreed: string | null = null
+/**
+ * Remembers a tap on "Join" until the next page. Anyone can send a link straight to that page, so
+ * without this tap it has to ask first.
+ */
+export const agreedInvite = {
+  set: (code: string) => { agreed = code },
+  take: (code: string) => {
+    const isAgreed = agreed === code
+    agreed = null
+    return isAgreed
+  },
+}
+
 const PENDING = "unwise-pending-invite"
 const USED = "unwise-used-invites"
 
@@ -44,18 +58,24 @@ export const pendingInvite = {
   },
 }
 
-/** An app installed from an invite opens on that invite every time, but it only counts once. */
+/**
+ * An app installed from an invite opens on that invite every time, but it only counts once for
+ * each account. Two people can share a phone.
+ */
 export const usedInvites = {
-  has: (code: string) => {
+  has: (code: string, userId: string) => {
     try {
-      return (localStorage.getItem(USED) ?? "").split(",").includes(code)
+      const used = (localStorage.getItem(USED) ?? "").split(",")
+      // workaround: older versions stored only the code; remove when nobody has those entries (2027-06).
+      return used.includes(`${code}:${userId}`) || used.includes(code)
     } catch {
       return false
     }
   },
-  add: (code: string) => {
+  add: (code: string, userId: string) => {
+    const entry = `${code}:${userId}`
     try {
-      localStorage.setItem(USED, [code, ...(localStorage.getItem(USED) ?? "").split(",").filter((c) => c && c !== code)].slice(0, 20).join())
+      localStorage.setItem(USED, [entry, ...(localStorage.getItem(USED) ?? "").split(",").filter((e) => e && e !== entry)].slice(0, 20).join())
     } catch {
       // The invite is followed again next time, which changes nothing.
     }

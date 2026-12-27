@@ -7,6 +7,8 @@
 // session so in-app navigation keeps working).
 
 import type { Wrapped } from "@/hooks/use-wrapped"
+import type { Memories } from "@/hooks/use-memories"
+import type { BudgetPlan } from "./budget"
 import { balancesFromDebts, Debt, formatMoney, sumByCurrency } from "./currency"
 
 const DEMO_FLAG = "unwise-demo"
@@ -276,6 +278,10 @@ const DEMO_TEA: Record<string, { roast: string; awards: Array<{ key: string; tit
   },
 }
 
+const demoMemories: Memories = {}
+
+const demoBudgets: Record<string, BudgetPlan> = {}
+
 const DEMO_WRAPPED: Record<string, Wrapped> = {
   "g-trip": {
     offer: "ready",
@@ -407,6 +413,23 @@ export async function resolveDemoRequest(
     if (sub === "suggestions") return json([])
     if (sub?.startsWith("tab")) return method === "GET" ? json(null) : json({ error: "Live tabs need an account." }, 400)
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
+    if (sub === "recurring") return json([])
+    if (sub === "memories") return json(demoMemories)
+    if (sub === "history") return json({ group_id: group.id, exists: true, events: [], names: {} })
+    if (sub === "budget") {
+      if (method === "PUT") demoBudgets[group.id] = JSON.parse(String(options.body))
+      if (method === "DELETE") delete demoBudgets[group.id]
+      const plan = demoBudgets[group.id]
+      if (method !== "GET") return json({ success: true })
+      if (!plan) return json(null)
+      const days: Record<string, number> = {}
+      group.transactions.forEach((t) => {
+        const date = t.date.slice(0, 10)
+        if (t.type === "PAYMENT" || date > plan.to || (!plan.counts_earlier && date < plan.from)) return
+        days[date] = (days[date] ?? 0) + t.total_amount / DEMO_RATES[t.currency] * (DEMO_RATES[plan.currency] ?? 1)
+      })
+      return json({ ...plan, days, spent: Object.values(days).reduce((a, b) => a + b, 0), is_estimate: group.transactions.some((t) => t.currency !== plan.currency) })
+    }
     if (sub === "awards") return json(DEMO_TEA[group.id].awards)
     if (sub === "roast") return json({ roast: DEMO_TEA[group.id].roast })
     if (sub === "transactions") {
@@ -425,6 +448,21 @@ export async function resolveDemoRequest(
       before: [],
       after: [],
     })
+  }
+
+  if (/^\/expenses\/[^/]+\/repeat$/.test(path)) return json({ error: "Repeating bills need an account." }, 400)
+
+  const memoryMatch = path.match(/^\/expenses\/([^/]+)\/(memory|photos)/)
+  if (memoryMatch) {
+    if (memoryMatch[2] === "photos") return json({ error: "Photos need an account." }, 400)
+    demoMemories[memoryMatch[1]] = { ...JSON.parse(String(options.body)), photos: [] }
+    return json({ success: true })
+  }
+
+  const historyMatch = path.match(/^\/expenses\/([^/]+)\/history$/)
+  if (historyMatch) {
+    const tx = allTxs().find((t) => t.id === historyMatch[1])
+    return tx ? json({ group_id: tx.group_id, exists: true, created_at: tx.created_at, events: [], names: {} }) : json({ error: "Not found" }, 404)
   }
 
   const expenseMatch = path.match(/^\/expenses\/([^/]+)$/)
@@ -501,7 +539,6 @@ export async function resolveDemoRequest(
       cgst: 0,
       sgst: 0,
       service_charge: 0,
-      prices_include_tax: true,
     })
   }
 

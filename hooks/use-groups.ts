@@ -80,6 +80,7 @@ interface BackendTransaction {
     group_id?: string
     category?: string
     user_id?: string
+    recurring_id?: string
 }
 
 export interface Member {
@@ -151,6 +152,7 @@ export interface Expense {
     created_at: string
     full_date: string
     group_id?: string
+    recurring_id?: string
 }
 
 export const fetchGroups = async (userId?: string) => {
@@ -639,7 +641,7 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         amount: data.total_amount,
         currency: data.currency || DEFAULT_CURRENCY,
         date: data.date,
-        full_date: data.date,
+        full_date: data.date_iso || data.date,
         paidBy: {
             id: data.payers?.[0]?.user_id || "unknown",
             name: getName(data.payers?.[0]?.user_id || "unknown", data.payers?.[0]),
@@ -670,7 +672,8 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         service_charge: data.service_charge,
         tax: data.tax,
         category: data.category,
-        group_id: data.group_id
+        group_id: data.group_id,
+        recurring_id: data.recurring_id,
     }
 
     return mappedExpense
@@ -701,6 +704,10 @@ export const useDeleteExpense = () => {
             }
             return response.json()
         },
-        onSuccess: () => invalidateBalances(queryClient),
+        onSuccess: (_data, { id }) => {
+            // The page of the deleted bill is still open. Asking for it again would only fail, slowly.
+            queryClient.invalidateQueries({ queryKey: ["expense", id], refetchType: "none" })
+            ;["group", "groups", "dashboard", "friends"].forEach((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+        },
     })
 }

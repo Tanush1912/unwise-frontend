@@ -17,6 +17,7 @@ import { useAuth } from "@/contexts/auth-context"
 import { useGroups } from "@/hooks/use-groups"
 import { SharedGroup, useSharedGroup, useSuggest } from "@/hooks/use-links"
 import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT } from "@/lib/currency"
+import { agreedInvite } from "@/lib/links"
 import { cn } from "@/lib/utils"
 
 const JUST_LOOKING = "nobody"
@@ -163,7 +164,10 @@ export const SharedGroupView = ({ code }: { code: string }) => {
 
   const nameOf = (id: string) => (id === me?.id ? "You" : group.members.find((m) => m.id === id)?.name ?? "Someone who left")
   const myDebts = me ? group.debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
-  const join = () => router.push(`/j/${code}/join${me ? `?me=${me.id}` : ""}`)
+  const join = () => {
+    agreedInvite.set(code)
+    router.push(`/j/${code}/join${me ? `?me=${me.id}` : ""}`)
+  }
 
   return (
     <main className="min-h-[100svh] bg-white pb-40">

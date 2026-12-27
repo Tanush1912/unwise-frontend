@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { DashboardLoading } from "@/components/dashboard-loading"
 import { BrokenLink } from "@/components/shared-group"
 import { useSharedProfile } from "@/hooks/use-links"
+import { agreedInvite } from "@/lib/links"
 
 export const FriendInvite = ({ code }: { code: string }) => {
   const router = useRouter()
@@ -21,7 +22,10 @@ export const FriendInvite = ({ code }: { code: string }) => {
       <h1 className="max-w-sm text-4xl font-black italic uppercase tracking-tighter leading-[0.95] text-balance break-words">
         Split bills with {profile.name}
       </h1>
-      <Button onClick={() => router.push(`/f/${code}/join`)} className="h-14 w-full max-w-xs rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
+      <Button onClick={() => {
+        agreedInvite.set(code)
+        router.push(`/f/${code}/join`)
+      }} className="h-14 w-full max-w-xs rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
         Add {profile.name.split(" ")[0]}
       </Button>
     </main>

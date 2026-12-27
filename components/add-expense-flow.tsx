@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Tag, Users, X, Calendar as CalendarIcon, Camera, LayoutList } from "lucide-react"
+import { Tag, Users, X, Calendar as CalendarIcon, Camera, LayoutList, Repeat } from "lucide-react"
 import { format, parseISO } from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -29,15 +29,20 @@ import { useExpenseStore } from "@/store/expense-store"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
-import { parseApiError } from "@/lib/api-error"
+import { ApiError, parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
+import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
-import { useCloseTab } from "@/hooks/use-tab"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
+import { EveryPicker } from "@/components/recurring"
+import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
+import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
 
 interface SavedExpense {
+  id: string
+  recurring_id?: string
   updated_at: string
   description: string
   total_amount: number
@@ -48,6 +53,7 @@ interface SavedExpense {
   cgst: number
   sgst: number
   service_charge: number
+  adjustments?: SavedAdjustment[]
   receipt_image_url?: string
   payers?: Array<{ user_id: string; amount_paid: number }>
   splits?: Array<{ user_id: string; amount: number; percentage?: number; shares?: number }>
@@ -105,7 +111,7 @@ interface AddExpenseFlowProps {
   /** A bill proposed from the group's link. Saving it under the same ID is what accepts it. */
   suggestion?: { id: string; description: string; amount: string; currency?: string }
   /** A live tab whose items are already in the receipt store. The expense gets the tab's ID, so two people closing it at once still make one expense. */
-  tab?: { id: string; currency?: string }
+  tab?: { id: string; version: number; currency?: string }
 }
 
 export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab }: AddExpenseFlowProps) => {
@@ -134,9 +140,16 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const isSavingRef = useRef(false)
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
 
-  const { receiptItems, setReceipt, resetReceipt } = useExpenseStore()
+  const { receiptItems, adjustments, totalAmount, setReceipt, resetReceipt } = useExpenseStore()
   const { data: groups = [] } = useGroups()
-  const closeTab = useCloseTab(initialGroupId ?? "")
+  const [repeat, setRepeat] = useState<Every | null>(null)
+  const [isRepeatOpen, setIsRepeatOpen] = useState(false)
+  const { data: recurring } = useRecurring(expenseId ? internalGroupId : undefined)
+  /** Asks about the next ones after a repeating bill was changed. */
+  const [isAskingNext, setIsAskingNext] = useState(false)
+  const [hasTabChanged, setHasTabChanged] = useState(false)
+  /** Set once someone has said to save the bill without what was added to the tab later. */
+  const ignoresTabRef = useRef(false)
   const { data: detailsData } = useGroupDetails(internalGroupId)
 
   // Always loaded fresh: saving sends the whole expense, so starting from an old copy would undo
@@ -191,10 +204,12 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       cgst: savedExpense.cgst,
       sgst: savedExpense.sgst,
       serviceCharge: savedExpense.service_charge,
-      pricesIncludeTax: items.reduce((sum, item) => sum + item.price, 0) >= savedExpense.total_amount - 0.005,
+      adjustments: savedExpense.adjustments ? loadAdjustments(savedExpense.adjustments, items) : withoutIncluded(items, adjustmentsFromTaxes({
+        tax: savedExpense.tax, cgst: savedExpense.cgst, sgst: savedExpense.sgst, serviceCharge: savedExpense.service_charge,
+      }), savedExpense.total_amount),
     })
     if (savedExpense.split_method === "ITEMIZED" && hasAssignments) {
-      loadedItemsRef.current = JSON.stringify(items)
+      loadedItemsRef.current = JSON.stringify([items, useExpenseStore.getState().adjustments])
       setIsItemized(true)
       setReceiptStep("verify")
     }
@@ -253,6 +268,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     if (isItemized) setReceipt({ totalAmount: parseFloat(value) || 0 })
   }
 
+  // Correcting a line of the bill can change its total.
+  useEffect(() => {
+    if (isItemized && isLoaded && totalAmount !== (parseFloat(amount) || 0)) setAmount(String(totalAmount))
+  }, [totalAmount])
+
   const openSplit = () => (isItemized ? setIsReceiptOpen(true) : setIsSplitMethodOpen(true))
 
   const handleReceiptUploaded = (receiptCurrency?: string) => {
@@ -299,9 +319,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     // Working the shares out again could change them: claiming a placeholder adds two people's
     // shares together, which the items alone do not show.
     const isUntouched = !!savedExpense && total === savedExpense.total_amount &&
-      (isItemized ? JSON.stringify(receiptItems) === loadedItemsRef.current : split === loadedSplitRef.current)
+      (isItemized ? JSON.stringify([receiptItems, adjustments]) === loadedItemsRef.current : split === loadedSplitRef.current)
     const shares = isUntouched ? loadSplit({ ...savedExpense, split_method: "EXACT_AMOUNT" }).amounts :
-      isItemized ? receiptShares(receiptItems, total) : splitShares(split, total, members.map((m) => m.id))
+      isItemized ? receiptShares(receiptItems, total, adjustments) : splitShares(split, total, members.map((m) => m.id))
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
       openSplit()
@@ -321,6 +341,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         method: expenseId ? "PUT" : "POST",
         body: JSON.stringify({
           ...(savedExpense ? { version: savedExpense.updated_at } : { id: newId }),
+          ...(tab && !ignoresTabRef.current && { tab_version: tab.version }),
           group_id: internalGroupId,
           total_amount: total,
           currency,
@@ -339,21 +360,37 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           })),
           ...(isItemized && {
             receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
+            // Opening and saving an older bill should not count as a change.
+            ...(!(isUntouched && !savedExpense.adjustments) && { adjustments: saveAdjustments(adjustments, receiptItems, workOutBill(receiptItems, adjustments).amounts) }),
           }),
         }),
       })
       if (!response.ok) throw await parseApiError(response)
 
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
-      toast.success(expenseId ? "Expense updated!" : "Expense added!")
+      // Two people can save the same tab or suggestion. The first one counts.
+      const saved = await response.json() as SavedExpense
+      if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
+      else toast.success(expenseId ? "Expense updated!" : "Expense added!")
+      const { place } = useExpenseStore.getState()
+      // The expense is saved either way, and the place can still be added later.
+      if (place && !expenseId) await saveMemory(saved.id, { place }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
-      if (tab) await closeTab.mutateAsync(tab.id).catch(() => {})
+      if (repeat) await repeatBill(saved.id, repeat).catch(() => toast.error("The bill is saved, but it does not repeat. Try again from its menu."))
       await invalidateBalances(queryClient)
+      // A different date only says when this one was paid.
+      const looksDifferent = !isUntouched || name !== savedExpense?.description || currency !== savedExpense.currency ||
+        JSON.stringify(Object.entries(paid).sort()) !== JSON.stringify((savedExpense.payers ?? []).map((p) => [p.user_id, p.amount_paid]).sort())
+      if (savedExpense?.recurring_id && looksDifferent) {
+        const repeating = recurring ?? await queryClient.fetchQuery(recurringQuery(internalGroupId)).catch(() => [])
+        if (repeating.some((r) => r.id === savedExpense.recurring_id)) return setIsAskingNext(true)
+      }
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save this expense")
+      if (error instanceof ApiError && error.code === "CONFLICT_006") setHasTabChanged(true)
+      else toast.error(error instanceof Error ? error.message : "Could not save this expense")
       isSavingRef.current = false
       setIsSaving(false)
     }
@@ -453,7 +490,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             <div className="flex items-center gap-2 px-4 py-1.5 border-2 border-black rounded-full bg-white text-sm font-medium">
               <span className="text-muted-foreground">With you and:</span>
               <button
-                disabled={!!expenseId}
+                // A tab or suggestion belongs to its group.
+                disabled={!!expenseId || !!tab || !!suggestion}
                 onClick={() => {
                   // Everyone and everything picked so far belongs to the other group.
                   setPickedPayer(null)
@@ -563,14 +601,36 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           </PopoverContent>
         </Popover>
 
+        {!expenseId && !tab && (
+          <Popover open={isRepeatOpen} onOpenChange={setIsRepeatOpen}>
+            <PopoverTrigger asChild>
+              <button aria-label="Repeat" className="mr-auto flex h-11 items-center gap-2 px-3 text-sm font-bold active:scale-95 transition-transform">
+                <Repeat className="h-5 w-5" /> {repeat && EVERY[repeat]}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-48 p-0 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]" align="start">
+              <EveryPicker
+                canStop
+                value={repeat}
+                onPick={(every) => {
+                  setRepeat(every)
+                  setIsRepeatOpen(false)
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+        )}
+
         <div className="flex items-center gap-1">
           <button
             onClick={() => setIsReceiptOpen(true)}
+            aria-label="Scan a receipt"
             className="p-2.5 rounded-full text-black hover:bg-gray-100 transition-all active:scale-90"
           >
             <Camera className="h-6 w-6" />
           </button>
           <button
+            aria-label="Change the split"
             className="p-2.5 rounded-full text-black hover:bg-gray-100 transition-all active:scale-90"
             onClick={openSplit}
           >
@@ -661,6 +721,50 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           </div>
         </DrawerContent>
       </Drawer>
+
+      <AlertDialog open={isAskingNext}>
+        <AlertDialogContent className="border-2 border-black">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-black">Change the next ones too?</AlertDialogTitle>
+            <AlertDialogDescription className="sr-only">This bill repeats.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => router.back()} className="border-2 border-black h-12">Only this one</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                changeNextBills(savedExpense!.recurring_id!, savedExpense!.id)
+                  .then(() => invalidateBalances(queryClient))
+                  .catch(() => toast.error("The next ones stay as they were. Please try again."))
+                router.back()
+              }}
+              className="h-12 bg-black hover:bg-gray-800"
+            >
+              The next ones too
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={hasTabChanged} onOpenChange={setHasTabChanged}>
+        <AlertDialogContent className="border-2 border-black">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-black">The tab changed</AlertDialogTitle>
+            <AlertDialogDescription className="text-base font-medium">Someone added or removed something after you got the bill.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                ignoresTabRef.current = true
+                save()
+              }}
+              className="border-2 border-black h-12"
+            >
+              Save without it
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => router.replace(`/groups/${internalGroupId}/tab`)} className="h-12 bg-black hover:bg-gray-800">Back to the tab</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Close confirmation dialog */}
       <AlertDialog open={showCloseConfirm} onOpenChange={setShowCloseConfirm}>
