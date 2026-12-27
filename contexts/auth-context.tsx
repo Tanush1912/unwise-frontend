@@ -3,7 +3,8 @@
 import { createContext, useContext, useEffect, useState } from "react"
 import { User, Session } from "@supabase/supabase-js"
 import { toast } from "sonner"
-import { hasStoredSession, oauthReturn, supabase } from "@/lib/supabase"
+import { hasStoredSession, oauthReturn, storedUser, supabase } from "@/lib/supabase"
+import { forgetData, keepData, restoreData } from "@/lib/saved-data"
 import { useRouter, usePathname } from "next/navigation"
 import { getQueryClient } from "@/components/providers/query-provider"
 // Here because every page loads this, and the event it waits for comes early.
@@ -53,8 +54,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
 
     let isActive = true
-    const apply = (session: Session | null) => {
+    let stopKeeping = () => {}
+    let keptUserId: string | undefined
+    const keep = (userId?: string) => {
+      if (userId === keptUserId) return
+      stopKeeping()
+      keptUserId = userId
+      stopKeeping = userId ? keepData(getQueryClient(), userId) : () => {}
+    }
+    const apply = async (session: Session | null) => {
+      if (session && session.user.id !== keptUserId) await restoreData(getQueryClient(), session.user.id)
       if (!isActive) return
+      keep(session?.user.id)
       setSession(session)
       setUser(session?.user ?? null)
       setLoading(false)
@@ -81,14 +92,26 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           apply(session)
           return
         }
-        if (attempt === 3) toast.loading("Waiting for a connection", { id: "reconnecting" })
+        if (attempt === 3 && !keptUserId) toast.loading("Waiting for a connection", { id: "reconnecting" })
         await new Promise((resolve) => {
           window.addEventListener("online", resolve, { once: true })
           setTimeout(resolve, Math.min(attempt * 1000, 5000))
         })
       }
     }
-    restoreSession()
+    const start = async () => {
+      // Shows what this phone knows at once. Whether the session is still good turns out later.
+      const known = storedUser()
+      if (known) {
+        await restoreData(getQueryClient(), known.id)
+        if (!isActive) return
+        keep(known.id)
+        setUser((current) => current ?? known)
+        setLoading(false)
+      }
+      await restoreSession()
+    }
+    start()
 
     // Asks the browser not to clear the session when the device runs low on space.
     navigator.storage?.persist?.()
@@ -101,6 +124,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     return () => {
       isActive = false
+      stopKeeping()
       subscription.unsubscribe()
     }
   }, [])
@@ -117,6 +141,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const signOut = async () => {
     const queryClient = getQueryClient()
     queryClient.clear()
+    if (user) await forgetData(user.id)
 
     await supabase.auth.signOut()
     router.replace("/login")

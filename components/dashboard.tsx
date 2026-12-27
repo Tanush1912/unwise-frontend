@@ -20,13 +20,11 @@ import { QrCode, Search,
 } from "lucide-react"
 import { formatDistanceToNow, format, parseISO } from "date-fns"
 import { cn } from "@/lib/utils"
-import { useDashboard, DashboardResponse, fetchGroups, fetchGroupDetails, fetchExpenseDetails } from "@/hooks/use-groups"
-import { fetchFriends } from "@/hooks/use-friends"
+import { useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
 import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
-import { useEffect, useState } from "react"
-import { useQueryClient } from "@tanstack/react-query"
+import { useState } from "react"
 import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
 
@@ -70,64 +68,8 @@ export const Dashboard = () => {
   const { user, loading: authLoading } = useAuth()
   const { data, isLoading, isError } = useDashboard()
   const [isCodeOpen, setIsCodeOpen] = useState(false)
-  const queryClient = useQueryClient()
 
-  useEffect(() => {
-    if (!user?.id) return
-
-    const startAggressivePrefetch = async () => {
-      try {
-        const allGroups = await queryClient.fetchQuery({
-          queryKey: ["groups", user.id],
-          queryFn: () => fetchGroups(user.id),
-          staleTime: 1000 * 60 * 5,
-        })
-        queryClient.prefetchQuery({
-          queryKey: ["friends"],
-          queryFn: fetchFriends,
-          staleTime: 1000 * 60 * 5,
-        })
-
-        allGroups.forEach(async (group: any) => {
-          try {
-            const details = await queryClient.fetchQuery({
-              queryKey: ["group", group.id, user.id],
-              queryFn: () => fetchGroupDetails(group.id, user.id),
-              staleTime: 1000 * 60 * 5
-            })
-
-            details.expenses.forEach((expense: any) => {
-              if (expense.type === "expense" || expense.type === "EXPENSE") {
-                queryClient.prefetchQuery({
-                  queryKey: ["expense", expense.id],
-                  queryFn: () => fetchExpenseDetails(expense.id),
-                  staleTime: 1000 * 60 * 10
-                })
-              }
-            })
-          } catch (err) {
-            console.warn(`Failed to prefetch details for group ${group.id}`, err)
-          }
-        })
-      } catch (err) {
-        console.warn("Aggressive prefetch failed at group list level", err)
-      }
-    }
-
-    startAggressivePrefetch()
-
-    if (data?.recent_activity) {
-      data.recent_activity.forEach((activity) => {
-        if (activity.type === "EXPENSE") {
-          queryClient.prefetchQuery({
-            queryKey: ["expense", activity.id],
-            queryFn: () => fetchExpenseDetails(activity.id),
-            staleTime: 1000 * 60 * 10
-          })
-        }
-      })
-    }
-  }, [user?.id, queryClient, data?.recent_activity])
+  useAllGroupsOnPhone(data?.groups)
 
   const net = sumByCurrency(data?.metrics.total_balances ?? [])
   const owe = sumByCurrency(data?.metrics.balances_owe ?? [])
@@ -137,7 +79,7 @@ export const Dashboard = () => {
     return <DashboardLoading />
   }
 
-  if (isError) {
+  if (isError && !data) {
     return (
       <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 text-center">
         <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mb-4">

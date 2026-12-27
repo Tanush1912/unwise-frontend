@@ -4,7 +4,7 @@ import { Expense } from "@/components/group-details-page"
 import { format, parseISO } from "date-fns"
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
-import { Pizza, Beer, Coffee, UtensilsCrossed, Car, ShoppingBag, Banknote, Home, ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react"
+import { Pizza, Beer, Coffee, UtensilsCrossed, Car, ShoppingBag, Banknote, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, CloudOff } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
 
@@ -235,7 +235,8 @@ function ExpenseListItem({
         <p className="font-bold text-base truncate mb-1">
           {expense.description}
         </p>
-        <p className="text-xs text-muted-foreground">
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          {expense.isWaiting && <CloudOff className="h-3.5 w-3.5 shrink-0 text-black" strokeWidth={2.5} aria-label="Not sent yet" />}
           paid by {expense.paidBy.name}
         </p>
       </div>

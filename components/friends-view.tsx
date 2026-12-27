@@ -2,6 +2,7 @@
 
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
+import { NotOnPhone } from "@/components/connection"
 import { useFriends, useRemoveFriend, Friend } from "@/hooks/use-friends"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -38,7 +39,7 @@ const getAccentColor = (name: string) => {
 
 export const FriendsView = () => {
     const router = useRouter()
-    const { data: friends, isLoading } = useFriends()
+    const { data: friends, isLoading, refetch } = useFriends()
     const { mutate: removeFriend } = useRemoveFriend()
 
     const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
@@ -106,6 +107,7 @@ export const FriendsView = () => {
     }
 
     if (isLoading) return <DashboardLoading />
+    if (!friends) return <NotOnPhone onRetry={refetch} />
 
     return (
         <div className="min-h-screen bg-white pb-20">

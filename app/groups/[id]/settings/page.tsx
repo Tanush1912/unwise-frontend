@@ -57,6 +57,7 @@ import { ReceiptsDrawer, withReceipt } from "@/components/receipts-drawer"
 import { BudgetDrawer } from "@/components/budget"
 import { RecurringDrawer } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
+import { useRouteId } from "@/hooks/use-route-id"
 import { useBudget } from "@/hooks/use-budget"
 import { CodeDrawer } from "@/components/code-drawer"
 import { AssignPlaceholdersDialog } from "@/components/assign-placeholders-dialog"
@@ -65,7 +66,7 @@ export default function GroupSettingsPage() {
     const params = useParams()
     const router = useRouter()
     const queryClient = useQueryClient()
-    const groupId = params.id as string
+    const groupId = useRouteId(params.id as string)
 
     const { data, isLoading } = useGroupDetails(groupId)
     const group = data?.group

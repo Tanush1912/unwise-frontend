@@ -1,14 +1,19 @@
+import { useEffect, useMemo } from "react"
 import {
     QueryClient,
     useQuery,
     useMutation,
     useQueryClient,
 } from "@tanstack/react-query"
-import { authFetch } from "@/lib/auth-fetch"
+import { authFetch, OfflineError } from "@/lib/auth-fetch"
+import { useOutbox, wait, Waiting } from "@/lib/outbox"
+import { fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { parseApiError } from "@/lib/api-error"
 import { useAuth } from "@/contexts/auth-context"
 import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
 import { DefaultSplit } from "@/lib/split"
+import { fetchFriends } from "@/hooks/use-friends"
+import { memoriesQuery } from "@/hooks/use-memories"
 
 interface BackendMember {
     id: string
@@ -153,6 +158,10 @@ export interface Expense {
     full_date: string
     group_id?: string
     recurring_id?: string
+    /** The bill as the server stores it, to edit it without a connection. */
+    saved?: SavedExpense
+    /** The server does not have this version yet. */
+    isWaiting?: boolean
 }
 
 export const fetchGroups = async (userId?: string) => {
@@ -255,6 +264,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             created_at: tx.created_at,
             full_date: tx.date_iso || tx.date,
             group_id: groupId,
+            saved: tx as unknown as SavedExpense,
         }
     })
 
@@ -273,10 +283,61 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
     }
 }
 
+/** A bill that only this phone knows, looking like one from the server. */
+const waitingExpense = (saved: SavedExpense, members: Member[], userId?: string): Expense => {
+    const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "Someone who left"
+    const paid = saved.payers?.find((p) => p.user_id === userId)?.amount_paid ?? 0
+    const share = saved.splits?.find((s) => s.user_id === userId)?.amount ?? 0
+    const net = Math.round((paid - share) * 100) / 100
+    const payerId = saved.payers?.[0]?.user_id ?? "unknown"
+    return {
+        id: saved.id,
+        description: saved.description,
+        amount: saved.total_amount,
+        currency: saved.currency,
+        paidBy: { id: payerId, name: nameOf(payerId) },
+        date: saved.date,
+        full_date: saved.date_iso,
+        time: saved.date_iso.slice(11, 16),
+        type: "expense",
+        expense_type: saved.split_method,
+        user_share: share,
+        user_net_amount: net,
+        user_is_owed: net > 0,
+        user_is_lent: net > 0,
+        user_is_payer: paid > 0,
+        user_is_recipient: false,
+        splits: (saved.splits ?? []).map((s) => ({ userId: s.user_id, userName: nameOf(s.user_id), amount: s.amount })),
+        payers: (saved.payers ?? []).map((p) => ({ userId: p.user_id, userName: nameOf(p.user_id), amount: p.amount_paid })),
+        receiptImage: saved.receipt_image_url,
+        receipt_items: saved.receipt_items?.map((item) => ({ id: item.id, name: item.name, price: item.price, assignedUsers: (item.assignments ?? []).map((a) => a.user_id) })),
+        created_at: saved.date_iso,
+        group_id: saved.group_id,
+        recurring_id: saved.recurring_id,
+        saved,
+        isWaiting: true,
+    }
+}
+
+const withWaiting = (expenses: Expense[], waiting: Waiting[], members: Member[], userId?: string) => {
+    if (waiting.length === 0) return expenses
+    const gone = new Set(waiting.map((item) => item.expenseId))
+    const changed = waiting.filter((item) => item.body).map((item) => waitingExpense(fromBody(item.body!, item.expenseId, item.base), members, userId))
+    return [...changed, ...expenses.filter((e) => !gone.has(e.id))].sort((a, b) => new Date(b.full_date).getTime() - new Date(a.full_date).getTime())
+}
+
+/** What this person changed in a group and could not send yet. */
+export const useWaiting = (groupId?: string) => {
+    const { user } = useAuth()
+    const items = useOutbox((outbox) => outbox.items)
+    return useMemo(() => items.filter((item) => item.userId === user?.id && (!groupId || item.groupId === groupId)), [items, user?.id, groupId])
+}
+
 export const useGroupDetails = (groupId?: string) => {
     const { user } = useAuth()
+    const waiting = useWaiting(groupId)
 
-    return useQuery({
+    const query = useQuery({
         queryKey: ["group", groupId, user?.id],
         queryFn: async () => {
             if (!groupId) return null
@@ -284,6 +345,8 @@ export const useGroupDetails = (groupId?: string) => {
         },
         enabled: !!groupId && !!user?.id,
     })
+    const data = useMemo(() => query.data && { ...query.data, expenses: withWaiting(query.data.expenses, waiting, query.data.group.members, user?.id) }, [query.data, waiting, user?.id])
+    return { ...query, data }
 }
 
 export interface DashboardResponse {
@@ -679,30 +742,87 @@ export const fetchExpenseDetails = async (expenseId: string) => {
     return mappedExpense
 }
 
+/** The bill as its group's list has it, which is nearly everything there is to show. */
+const knownExpense = (queryClient: QueryClient, expenseId?: string) => {
+    for (const [, data] of queryClient.getQueriesData<{ expenses?: Expense[] }>({ queryKey: ["group"] })) {
+        const expense = Array.isArray(data?.expenses) && data.expenses.find((e) => e.id === expenseId)
+        if (expense) return expense
+    }
+}
+
 export const useExpenseDetails = (expenseId?: string) => {
-    return useQuery({
+    const { user } = useAuth()
+    const queryClient = useQueryClient()
+    const item = useWaiting().find((item) => item.expenseId === expenseId)
+    const query = useQuery({
         queryKey: ["expense", expenseId],
         queryFn: async () => {
             if (!expenseId) return null
             return fetchExpenseDetails(expenseId as string)
         },
-        enabled: !!expenseId,
+        // The server does not know a bill that is still waiting.
+        enabled: !!expenseId && item?.kind !== "add",
         staleTime: 1000 * 60 * 5,
     })
+    // Not as the query's initial data: a page opened directly asks before the phone's data is there.
+    const known = query.data ?? knownExpense(queryClient, expenseId)
+    const members = item && queryClient.getQueryData<{ group: GroupDetails }>(["group", item.groupId, user?.id])?.group.members
+    const data = item?.body ? waitingExpense(fromBody(item.body, item.expenseId, item.base), members ?? [], user?.id) : known
+    return { ...query, data, isLoading: query.isLoading && !data }
+}
+
+const FRESH_FOR = 60 * 60 * 1000
+
+/** Loads the groups that changed, so that every group opens at once and without a connection. */
+export const useAllGroupsOnPhone = (groups?: DashboardResponse["groups"]) => {
+    const { user } = useAuth()
+    const queryClient = useQueryClient()
+    useEffect(() => {
+        if (!user || !groups) return
+        let isActive = true
+        const load = async () => {
+            queryClient.prefetchQuery({ queryKey: ["groups", user.id], queryFn: () => fetchGroups(user.id) })
+            queryClient.prefetchQuery({ queryKey: ["friends"], queryFn: fetchFriends })
+            // One after the other, because the screen that someone is looking at comes first.
+            for (const group of groups) {
+                if (!isActive || !navigator.onLine) return
+                const queryKey = ["group", group.id, user.id]
+                const loadedAt = queryClient.getQueryState(queryKey)?.dataUpdatedAt ?? 0
+                const isFresh = loadedAt > new Date(group.last_activity_at).getTime() && Date.now() - loadedAt < FRESH_FOR
+                if (isFresh) continue
+                await Promise.all([
+                    queryClient.prefetchQuery({ queryKey, queryFn: () => fetchGroupDetails(group.id, user.id) }),
+                    queryClient.prefetchQuery(memoriesQuery(group.id)),
+                ])
+            }
+        }
+        load()
+        return () => { isActive = false }
+    }, [groups, user, queryClient])
 }
 
 export const useDeleteExpense = () => {
+    const { user } = useAuth()
+    const waiting = useWaiting()
     const queryClient = useQueryClient()
 
     return useMutation({
         mutationFn: async ({ id }: { id: string; groupId?: string }) => {
-            const response = await authFetch(`/api/expenses/${id}`, {
-                method: "DELETE",
-            })
-            if (!response.ok) {
-                throw await parseApiError(response)
+            const base = waiting.find((item) => item.expenseId === id)?.base ?? knownExpense(queryClient, id)?.saved
+            const later = () => wait({ expenseId: id, userId: user!.id, groupId: base!.group_id, kind: "delete", base })
+            if (waiting.some((item) => item.expenseId === id)) {
+                await later()
+                return { isWaiting: true }
             }
-            return response.json()
+            try {
+                const response = await authFetch(`/api/expenses/${id}`, { method: "DELETE" })
+                if (!response.ok) throw await parseApiError(response)
+                return { isWaiting: false }
+            } catch (error) {
+                if (!(error instanceof OfflineError) || !base) throw error
+                await later()
+                return { isWaiting: true }
+            }
         },
         onSuccess: (_data, { id }) => {
             // The page of the deleted bill is still open. Asking for it again would only fail, slowly.

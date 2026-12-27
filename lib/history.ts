@@ -28,7 +28,7 @@ export interface BillEvent {
   id: string
   expense_id: string
   user_id: string
-  action: "added" | "edited" | "deleted" | "restored"
+  action: "added" | "edited" | "deleted" | "restored" | "set_aside"
   before?: BillVersion
   after?: BillVersion
   created_at: string
@@ -120,7 +120,7 @@ export const changesBetween = (before: BillVersion, after: BillVersion, nameOf: 
   return changes
 }
 
-const ACTIONS = { added: "added", edited: "changed", deleted: "deleted", restored: "put" }
+const ACTIONS = { added: "added", edited: "changed", deleted: "deleted", restored: "put", set_aside: "did not use a change to" }
 
 export const describeEvent = (event: BillEvent, who: string, what: string) =>
   `${who} ${ACTIONS[event.action]} ${what}${event.action === "restored" ? " back" : ""}`

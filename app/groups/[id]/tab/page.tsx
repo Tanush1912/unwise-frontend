@@ -1,5 +1,9 @@
-import { MemberTab } from "@/components/tab-pages"
+"use client"
 
-export default async function TabPage({ params }: { params: Promise<{ id: string }> }) {
-  return <MemberTab groupId={(await params).id} />
+import { useParams } from "next/navigation"
+import { MemberTab } from "@/components/tab-pages"
+import { useRouteId } from "@/hooks/use-route-id"
+
+export default function TabPage() {
+  return <MemberTab groupId={useRouteId(useParams<{ id: string }>().id)} />
 }

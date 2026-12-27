@@ -1,0 +1,55 @@
+import { dehydrate, DehydratedState, hydrate, QueryClient } from "@tanstack/react-query"
+import { deviceStore } from "@/lib/device-store"
+
+/** Goes up when the shape of the data changes, so that an update never reads old data wrongly. */
+const FORMAT = 1
+const KEEP_FOR = 30 * 24 * 60 * 60 * 1000
+const WRITE_EVERY = 1500
+/** What is worth having without a connection. */
+const KEPT = ["dashboard", "groups", "group", "friends", "expense", "comments"]
+
+interface Saved {
+  format: number
+  savedAt: number
+  state: DehydratedState
+}
+
+// Two people can share a phone.
+const keyOf = (userId: string) => `data:${userId}`
+
+/** Fills the app with what this phone knew the last time. */
+export const restoreData = async (client: QueryClient, userId: string) => {
+  try {
+    const saved = await deviceStore.get<Saved>(keyOf(userId))
+    if (saved?.format === FORMAT && Date.now() - saved.savedAt < KEEP_FOR) hydrate(client, saved.state)
+  } catch {
+    // Private windows can refuse storage. Everything is loaded instead.
+  }
+}
+
+/** Keeps the phone up to date with what the app shows. Returns how to stop. */
+export const keepData = (client: QueryClient, userId: string) => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const write = () => {
+    clearTimeout(timer)
+    timer = undefined
+    const state = dehydrate(client, {
+      shouldDehydrateMutation: () => false,
+      shouldDehydrateQuery: ({ queryKey, state }) => state.status === "success" && KEPT.includes(String(queryKey[0])) && queryKey[2] !== "tab",
+    })
+    deviceStore.set(keyOf(userId), { format: FORMAT, savedAt: Date.now(), state } satisfies Saved).catch(() => {})
+  }
+  const unsubscribe = client.getQueryCache().subscribe((event) => {
+    if (event.type === "updated" && event.action.type === "success") timer ??= setTimeout(write, WRITE_EVERY)
+  })
+  // The phone can end the app at any time once it is in the background.
+  const flush = () => { if (document.visibilityState === "hidden" && timer) write() }
+  document.addEventListener("visibilitychange", flush)
+  return () => {
+    clearTimeout(timer)
+    unsubscribe()
+    document.removeEventListener("visibilitychange", flush)
+  }
+}
+
+export const forgetData = (userId: string) => deviceStore.remove(keyOf(userId)).catch(() => {})

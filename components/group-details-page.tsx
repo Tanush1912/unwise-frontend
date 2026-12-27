@@ -36,6 +36,7 @@ import { SuggestionsBar } from "@/components/suggestions-bar"
 import { TabBar } from "@/components/tab-bar"
 import { BudgetBar, BudgetDrawer } from "@/components/budget"
 import { useBudget } from "@/hooks/use-budget"
+import { WaitingBar } from "@/components/waiting"
 import { RecurringDrawer, RecurringProblemBar } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
 import { useMemories } from "@/hooks/use-memories"
@@ -280,6 +281,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
         {openTab && <TabBar openedAt={openTab.opened_at} count={openTab.tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)} onOpen={() => router.push(`/groups/${groupId}/tab`)} />}
         {budget && <BudgetBar budget={budget} onOpen={() => setIsBudgetOpen(true)} />}
+        <WaitingBar groupId={groupId} members={group.members} />
         <RecurringProblemBar bills={recurring} onOpen={() => setIsRecurringOpen(true)} />
         <SuggestionsBar groupId={groupId} members={group.members} />
 
