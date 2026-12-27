@@ -107,7 +107,7 @@ const TicketForm = ({ groupId, members, ticket, pages, name, onDone }: TicketFor
   const save = useSaveTicket(groupId)
   const [title, setTitle] = useState(ticket?.title ?? name ?? "")
   const [day, setDay] = useState(ticket?.day ?? null)
-  const [people, setPeople] = useState(ticket?.people ?? null)
+  const [people, setPeople] = useState(ticket?.people?.filter((id) => members.some((m) => m.id === id)) ?? null)
   const [isPicking, setIsPicking] = useState(false)
   // Whoever added it always sees it.
   const others = members.filter((m) => m.id !== (ticket?.user_id ?? user?.id))

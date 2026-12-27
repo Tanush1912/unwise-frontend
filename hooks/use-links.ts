@@ -91,19 +91,19 @@ export interface ItemClaim {
   version: string
 }
 
-/** What guests say they had, for a member to look at. */
+/** What guests say they had, for a member to look at. The phone can have an old copy: `isFresh` is after asking again. */
 export const useItemClaims = (groupId?: string) => {
   const queryClient = useQueryClient()
   const queryKey = ["group", groupId, "claims"]
-  const query = useQuery({ queryKey, queryFn: () => send<ItemClaim[]>(`/api/groups/${groupId}/claims`), enabled: !!groupId, retry: false })
+  const query = useQuery({ queryKey, queryFn: () => send<ItemClaim[]>(`/api/groups/${groupId}/claims`), enabled: !!groupId, retry: false, refetchOnMount: "always" })
   const dismiss = useMutation({
-    mutationFn: (claim: ItemClaim) => send(`/api/groups/${groupId}/claims/${claim.expense_id}/${claim.user_id}`, "DELETE"),
+    mutationFn: (claim: ItemClaim) => send(`/api/groups/${groupId}/claims/${claim.expense_id}/${claim.user_id}?items=${claim.items}`, "DELETE"),
     onMutate: (claim) => {
       queryClient.setQueryData(queryKey, (old?: ItemClaim[]) => old?.filter((c) => c.expense_id !== claim.expense_id || c.user_id !== claim.user_id))
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
-  return { claims: query.data ?? [], isLoading: query.isLoading, dismiss }
+  return { claims: query.data ?? [], isFresh: query.isFetchedAfterMount && !query.isFetching, isError: (query.isError && !query.isFetching) || query.isPaused, dismiss }
 }
 
 /** The code of a group, or of the signed in person when there is no group. */

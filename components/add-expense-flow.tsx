@@ -42,7 +42,7 @@ import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
-import { useItemClaims } from "@/hooks/use-links"
+import { ItemClaim, useItemClaims } from "@/hooks/use-links"
 import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
 
 const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE", shares: "SHARES" } as const
@@ -172,7 +172,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     staleTime: Infinity,
     gcTime: 0,
   })
-  const { claims, isLoading: isLoadingClaims } = useItemClaims(claimedBy && internalGroupId)
+  const { claims, isFresh: hasClaims, isError: hasNoClaims, dismiss: dismissClaim } = useItemClaims(claimedBy && internalGroupId)
+  const claimRef = useRef<ItemClaim | null>(null)
   const [isLoaded, setIsLoaded] = useState(!expenseId)
   // Kept when saving is tried again, so a lost connection cannot add the expense twice.
   const [newId] = useState(() => suggestion?.id ?? tab?.id ?? crypto.randomUUID())
@@ -188,7 +189,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   }, [])
 
   useEffect(() => {
-    if (!savedExpense || isLoaded || (claimedBy && isLoadingClaims)) return
+    if (!savedExpense || isLoaded || (claimedBy && !hasClaims && !hasNoClaims)) return
     setDescription(savedExpense.description)
     setAmount(String(savedExpense.total_amount))
     setPickedCurrency(savedExpense.currency)
@@ -220,20 +221,21 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       loadedItemsRef.current = JSON.stringify([items, useExpenseStore.getState().adjustments])
       setIsItemized(true)
       setReceiptStep("verify")
-      const claim = claims.find((c) => c.expense_id === expenseId && c.user_id === claimedBy)
+      const claim = hasNoClaims ? undefined : claims.find((c) => c.expense_id === expenseId && c.user_id === claimedBy)
       if (claim && Date.parse(claim.version) === Date.parse(savedExpense.updated_at)) {
+        claimRef.current = claim
         // Everyone else stays on what they had.
         setReceipt({ receiptItems: items.map((item, i) => {
           const others = item.assignedUsers.filter((id) => id !== claimedBy)
           return item.price <= 0 ? item : { ...item, assignedUsers: claim.items.includes(i) ? [...others, claimedBy!] : others }
         }) })
         setIsReceiptOpen(true)
-      } else if (claimedBy) toast.info("This bill has changed since. They have to pick again.")
+      } else if (claimedBy) toast.info(hasNoClaims ? "Could not load what they picked. Open it again in a moment." : "This bill has changed since. They have to pick again.")
     }
     loadedSplitRef.current = loadSplit(savedExpense)
     setSplit(loadedSplitRef.current)
     setIsLoaded(true)
-  }, [savedExpense, isLoaded, isLoadingClaims, setReceipt])
+  }, [savedExpense, isLoaded, hasClaims, hasNoClaims, setReceipt])
 
   // Someone may have joined, or changed how the group splits, a moment ago.
   useEffect(() => {
@@ -465,6 +467,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (place && !expenseId) await saveMemory(saved.id, { place }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
+      // Also when it was saved a bit differently from what they picked.
+      if (claimRef.current) dismissClaim.mutate(claimRef.current)
       if (repeat) await repeatBill(saved.id, repeat).catch(() => toast.error("The bill is saved, but it does not repeat. Try again from its menu."))
       await invalidateBalances(queryClient)
       if (savedExpense?.recurring_id && looksDifferent) {

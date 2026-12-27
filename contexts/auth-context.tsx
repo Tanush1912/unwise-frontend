@@ -148,6 +148,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     getQueryClient().clear()
     if (user) await forgetData(user.id)
     await endSession()
+    // Something can have been stored while that took its time.
+    if (user) await forgetData(user.id)
     // Loaded fresh, because the client would still have the session in memory.
     window.location.replace("/login")
   }
