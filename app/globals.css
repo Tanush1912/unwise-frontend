@@ -140,3 +140,7 @@
     }
   }
 }
+
+@keyframes owl-breathe {
+  50% { transform: scale(0.988, 1.026); }
+}

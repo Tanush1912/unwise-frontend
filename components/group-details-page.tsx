@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
@@ -28,12 +28,15 @@ import { SettleUpDialog } from "@/components/settle-up-dialog"
 import { GroupChartsView } from "@/components/group-charts-view"
 import { ExpenseInsightsView } from "@/components/expense-insights-view"
 import { TeaView } from "@/components/tea-view"
+import { OwlBar, OwlButton, WhoseTurn } from "@/components/whose-turn"
 import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
 import { PageTransition } from "@/components/page-transition"
 import { CurrencyTabs } from "@/components/currency-tabs"
 import { Debt, DEFAULT_CURRENCY } from "@/lib/currency"
+
+const OWL_BAR_HIDDEN = "unwise-owl-bar-hidden"
 
 export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const router = useRouter()
@@ -70,6 +73,26 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   )
   const currentUserId = user?.id || ""
   const [activeTab, setActiveTab] = useState("list")
+  const [isOwlOpen, setIsOwlOpen] = useState(false)
+  const [isOwlBarHidden, setIsOwlBarHidden] = useState(false)
+  const hasOwl = (group?.members.length ?? 0) > 1
+
+  useEffect(() => {
+    try {
+      setIsOwlBarHidden(localStorage.getItem(OWL_BAR_HIDDEN) === "1")
+    } catch {
+      // Private windows can refuse storage. The bar is shown.
+    }
+  }, [])
+
+  const hideOwlBar = () => {
+    setIsOwlBarHidden(true)
+    try {
+      localStorage.setItem(OWL_BAR_HIDDEN, "1")
+    } catch {
+      // It stays hidden until the page is opened again.
+    }
+  }
 
   if (!groupId || (isLoading && !group)) {
     return <GroupSkeleton />
@@ -136,6 +159,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
             )}
 
             <div className="flex items-center gap-2 shrink-0 ml-2">
+              {hasOwl && isOwlBarHidden && !isSearchOpen && <OwlButton onOpen={() => setIsOwlOpen(true)} />}
               <Button
                 variant="ghost"
                 size="icon"
@@ -166,6 +190,17 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
             </div>
           </div>
         </header>
+
+        {hasOwl && (
+          <OwlBar
+            members={group.members}
+            expenses={expenses}
+            currentUserId={currentUserId}
+            isHidden={isOwlBarHidden}
+            onOpen={() => setIsOwlOpen(true)}
+            onHide={hideOwlBar}
+          />
+        )}
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <div className="sticky top-[56px] z-30 bg-white border-b-2 border-black h-[48px] flex-shrink-0">
@@ -267,6 +302,14 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
         >
           <Plus className="h-6 w-6" />
         </Button>
+
+        <WhoseTurn
+          group={group}
+          expenses={expenses}
+          currentUserId={currentUserId}
+          isOpen={isOwlOpen}
+          onOpenChange={setIsOwlOpen}
+        />
 
         <SettleUpDialog
           groupId={groupId}

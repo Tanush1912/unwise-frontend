@@ -91,7 +91,15 @@ const lastCurrency = {
   },
 }
 
-export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId?: string; expenseId?: string }) => {
+interface AddExpenseFlowProps {
+  groupId?: string
+  expenseId?: string
+  /** Who the owl picked to pay, and who was there. */
+  payerId?: string
+  withIds?: string[]
+}
+
+export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds }: AddExpenseFlowProps) => {
   const router = useRouter()
   const { user } = useAuth()
   const queryClient = useQueryClient()
@@ -102,7 +110,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
   const [amount, setAmount] = useState("")
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
   const [pickedPayer, setPickedPayer] = useState<string | Amounts | null>(null)
-  const [split, setSplit] = useState<Split>(EQUAL_SPLIT)
+  const [pickedSplit, setSplit] = useState<Split | null>(null)
   /** Null until picked, so that editing something else keeps the original time of day. */
   const [pickedDate, setPickedDate] = useState<Date | null>(null)
   /** The split comes from who had which receipt item, instead of from `split`. */
@@ -204,7 +212,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
     Array.from(new Set([defaultCurrency, ...(detailsData?.expenses ?? []).map((e) => e.currency)])),
     [detailsData, defaultCurrency])
 
-  const payer = pickedPayer ?? user?.id ?? ""
+  const isMember = (id: string) => members.some((m) => m.id === id)
+  const payer = pickedPayer ?? (payerId && isMember(payerId) ? payerId : user?.id) ?? ""
+  const suggestedIds = withIds?.filter(isMember) ?? []
+  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : EQUAL_SPLIT)
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
   const isReady = isLoaded && members.length > 0
 
@@ -214,8 +225,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
     const ids = Object.keys(payer)
     return ids.length === 1 ? nameOf(ids[0]) : `${ids.length} people`
   }
-  const getSplitMethodLabel = () =>
-    isItemized ? "By receipt" : { equally: "Equally", exact: "Exact Amount", percentage: "Percentage" }[split.method]
+  const getSplitMethodLabel = () => {
+    if (isItemized) return "By receipt"
+    if (split.method !== "equally") return split.method === "exact" ? "Exact Amount" : "Percentage"
+    return split.ids && split.ids.length < members.length ? `Equally, ${split.ids.length} of ${members.length}` : "Equally"
+  }
 
   const handleAmountChange = (value: string) => {
     setAmount(value)
