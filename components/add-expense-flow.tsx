@@ -29,11 +29,10 @@ import { useExpenseStore } from "@/store/expense-store"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
-import { parseApiError } from "@/lib/api-error"
+import { ApiError, parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
-import { useCloseTab } from "@/hooks/use-tab"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
 import { Owl } from "@/components/owl"
 
@@ -105,7 +104,7 @@ interface AddExpenseFlowProps {
   /** A bill proposed from the group's link. Saving it under the same ID is what accepts it. */
   suggestion?: { id: string; description: string; amount: string; currency?: string }
   /** A live tab whose items are already in the receipt store. The expense gets the tab's ID, so two people closing it at once still make one expense. */
-  tab?: { id: string; currency?: string }
+  tab?: { id: string; taps: number; currency?: string }
 }
 
 export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab }: AddExpenseFlowProps) => {
@@ -136,7 +135,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
   const { receiptItems, setReceipt, resetReceipt } = useExpenseStore()
   const { data: groups = [] } = useGroups()
-  const closeTab = useCloseTab(initialGroupId ?? "")
+  const [hasTabChanged, setHasTabChanged] = useState(false)
+  /** Set once someone has said to save the bill without what was added to the tab later. */
+  const ignoresTabRef = useRef(false)
   const { data: detailsData } = useGroupDetails(internalGroupId)
 
   // Always loaded fresh: saving sends the whole expense, so starting from an old copy would undo
@@ -321,6 +322,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         method: expenseId ? "PUT" : "POST",
         body: JSON.stringify({
           ...(savedExpense ? { version: savedExpense.updated_at } : { id: newId }),
+          ...(tab && !ignoresTabRef.current && { tab_taps: tab.taps }),
           group_id: internalGroupId,
           total_amount: total,
           currency,
@@ -348,12 +350,12 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
-      if (tab) await closeTab.mutateAsync(tab.id).catch(() => {})
       await invalidateBalances(queryClient)
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not save this expense")
+      if (error instanceof ApiError && error.code === "CONFLICT_006") setHasTabChanged(true)
+      else toast.error(error instanceof Error ? error.message : "Could not save this expense")
       isSavingRef.current = false
       setIsSaving(false)
     }
@@ -661,6 +663,27 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           </div>
         </DrawerContent>
       </Drawer>
+
+      <AlertDialog open={hasTabChanged} onOpenChange={setHasTabChanged}>
+        <AlertDialogContent className="border-2 border-black">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-black">The tab changed</AlertDialogTitle>
+            <AlertDialogDescription className="text-base font-medium">Someone added or removed something after you got the bill.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                ignoresTabRef.current = true
+                save()
+              }}
+              className="border-2 border-black h-12"
+            >
+              Save without it
+            </AlertDialogCancel>
+            <AlertDialogAction onClick={() => router.replace(`/groups/${internalGroupId}/tab`)} className="h-12 bg-black hover:bg-gray-800">Back to the tab</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Close confirmation dialog */}
       <AlertDialog open={showCloseConfirm} onOpenChange={setShowCloseConfirm}>

@@ -32,16 +32,16 @@ export const InviteJoin = ({ kind, code, guestId }: SharedLink & { guestId?: str
     if (user) {
       hasStarted.current = true
       pendingInvite.set(null)
-      if (usedInvites.has(code)) return router.replace("/")
+      if (usedInvites.has(code, user.id)) return router.replace("/")
       follow({ kind, code, guestId }, {
         onSuccess: ({ path, message }) => {
-          usedInvites.add(code)
+          usedInvites.add(code, user.id)
           toast.success(message)
           router.replace(path)
         },
         onError: (error) => {
           // Trying again will not help when the invite itself is the problem.
-          if (error instanceof ApiError && error.status < 500) usedInvites.add(code)
+          if (error instanceof ApiError && [400, 404, 409].includes(error.status)) usedInvites.add(code, user.id)
           setProblem(error.message)
         },
       })

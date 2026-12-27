@@ -20,6 +20,8 @@ export interface Tab {
   opened_at: string
   tiles: TabTile[]
   latest: { id: string; tile_id: string; user_id: string }[]
+  /** The latest taps and removals that the counts already include, by the ID the app gave them. */
+  recent: string[]
   people: SharedGroup["members"]
 }
 
@@ -127,7 +129,7 @@ export const useLiveTab = (source: TabSource) => {
   const tiles = useMemo(() => tab?.tiles.map((tile) => {
     const counts = { ...tile.counts }
     pending.forEach((tap) => {
-      if (tap.tileId !== tile.id || tab.latest.some((l) => l.id.startsWith(tap.id))) return
+      if (tap.tileId !== tile.id || tab.recent.includes(tap.id)) return
       tap.userIds.forEach((id) => { counts[id] = Math.max(0, (counts[id] ?? 0) + tap.change) })
     })
     return { ...tile, counts }

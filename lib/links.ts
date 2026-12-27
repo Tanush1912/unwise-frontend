@@ -44,18 +44,22 @@ export const pendingInvite = {
   },
 }
 
-/** An app installed from an invite opens on that invite every time, but it only counts once. */
+/**
+ * An app installed from an invite opens on that invite every time, but it only counts once for
+ * each account. Two people can share a phone.
+ */
 export const usedInvites = {
-  has: (code: string) => {
+  has: (code: string, userId: string) => {
     try {
-      return (localStorage.getItem(USED) ?? "").split(",").includes(code)
+      return (localStorage.getItem(USED) ?? "").split(",").includes(`${code}:${userId}`)
     } catch {
       return false
     }
   },
-  add: (code: string) => {
+  add: (code: string, userId: string) => {
+    const entry = `${code}:${userId}`
     try {
-      localStorage.setItem(USED, [code, ...(localStorage.getItem(USED) ?? "").split(",").filter((c) => c && c !== code)].slice(0, 20).join())
+      localStorage.setItem(USED, [entry, ...(localStorage.getItem(USED) ?? "").split(",").filter((e) => e && e !== entry)].slice(0, 20).join())
     } catch {
       // The invite is followed again next time, which changes nothing.
     }

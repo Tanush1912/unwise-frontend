@@ -52,7 +52,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, group, onBack }: CloseTabProp
 
   const finish = (billLines: (BillLine & { tile?: TabTile })[], paidIn: string) => {
     setReceipt({ receiptItems: tabItems(billLines, nameOf, everyone) })
-    router.push(`/expenses/add?${new URLSearchParams({ groupId: group.id, tab: tabId, currency: paidIn })}`)
+    router.push(`/expenses/add?${new URLSearchParams({ groupId: group.id, tab: tabId, taps: String(tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)), currency: paidIn })}`)
   }
 
   const handleScanned = async (billCurrency?: string) => {
