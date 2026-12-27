@@ -15,29 +15,20 @@ const redraw = async (file: File, longestSide: number): Promise<Blob> => {
   return blob
 }
 
-/**
- * Makes a photo smaller before it is sent, which saves storage and is much faster on a weak
- * connection. Receipts stay sharp enough to read. Anything that goes wrong sends the original.
- */
-export const shrinkImage = async (file: File, longestSide: number): Promise<File> => {
-  try {
-    const blob = await redraw(file, longestSide)
-    if (blob.size >= file.size) return file
-    return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" })
-  } catch {
-    return file
-  }
-}
+const CANNOT_OPEN = "This photo could not be opened. Try a screenshot of it."
 
 /**
- * A copy to look at and one for lists. Never the original: it can contain where it was taken, and
- * this app does not collect that.
+ * Makes a photo smaller before it is sent, which saves storage and is much faster on a weak
+ * connection. Receipts stay sharp enough to read. Never the original, even when that is smaller:
+ * it can contain where it was taken, and this app does not collect that.
  */
+export const shrinkImage = async (file: File, longestSide: number): Promise<File> => {
+  const blob = await redraw(file, longestSide).catch(() => { throw new Error(CANNOT_OPEN) })
+  return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" })
+}
+
+/** A copy to look at and one for lists. */
 export const photoCopies = async (file: File) => {
-  try {
-    const [photo, small] = await Promise.all([redraw(file, 1600), redraw(file, 400)])
-    return { photo, small }
-  } catch {
-    throw new Error("This photo could not be opened. Try another one.")
-  }
+  const [photo, small] = await Promise.all([shrinkImage(file, 1600), shrinkImage(file, 400)])
+  return { photo, small }
 }

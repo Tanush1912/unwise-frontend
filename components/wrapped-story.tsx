@@ -24,6 +24,7 @@ interface CardProps {
   title: string
   facts: WrappedFacts
   stops: Stop[]
+  isHeld: boolean
   nameOf: (id?: string) => string
 }
 
@@ -111,10 +112,10 @@ const Total = ({ facts }: CardProps) => {
   )
 }
 
-const Route = ({ stops }: CardProps) => (
+const Route = ({ stops, isHeld }: CardProps) => (
   <div className={cn(CARD, "bg-black text-white")}>
     <Title>Where you went</Title>
-    <Walk stops={stops} />
+    <Walk stops={stops} isHeld={isHeld} />
   </div>
 )
 
@@ -351,9 +352,11 @@ interface WrappedStoryProps {
   onSettleUp?: () => void
 }
 
-export const WrappedStory = ({ title, facts, members, stops = NO_STOPS, onClose, onShowGroup, onSettleUp }: WrappedStoryProps) => {
+export const WrappedStory = ({ title, facts, members, stops: givenStops = NO_STOPS, onClose, onShowGroup, onSettleUp }: WrappedStoryProps) => {
   const isStill = useReducedMotion()
   const [index, setIndex] = useState(0)
+  // Fixed from the start: a card that appears later would move the one that is showing.
+  const [stops] = useState(givenStops)
   const [isHeld, setIsHeld] = useState(false)
   const [leftOut, setLeftOut] = useState<string[]>([])
   const [isMoneyHidden, setIsMoneyHidden] = useState(false)
@@ -448,7 +451,7 @@ export const WrappedStory = ({ title, facts, members, stops = NO_STOPS, onClose,
             transition={{ duration: isStill ? 0 : 0.42, ease: EASE_OUT }}
           >
             {current
-              ? <current.Card title={title} facts={facts} stops={stops} nameOf={nameOf} />
+              ? <current.Card title={title} facts={facts} stops={stops} isHeld={isHeld} nameOf={nameOf} />
               : <Summary title={title} rows={rows} isMoneyHidden={isMoneyHidden} onToggleMoney={() => setIsMoneyHidden(!isMoneyHidden)} onLeaveOut={(label) => setLeftOut([...leftOut, label])} />}
           </motion.div>
         </AnimatePresence>

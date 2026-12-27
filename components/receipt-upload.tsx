@@ -52,9 +52,19 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
 
     setIsUploading(true)
 
+    const image = await shrinkImage(file, 2400).catch((error) => {
+      toast.error(error.message)
+      return null
+    })
+    if (!image) {
+      handleRemove()
+      setIsUploading(false)
+      return
+    }
+
     try {
       const formData = new FormData()
-      formData.append("image", await shrinkImage(file, 2400))
+      formData.append("image", image)
 
       const data = await apiRequestFormData("/scan-receipt", formData) as ScanReceiptResponse
       // Closed or moved on to another expense: this receipt no longer belongs anywhere.
