@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { supabase } from "@/lib/supabase"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/auth-context"
+import { Owl } from "@/components/owl"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -95,12 +96,7 @@ export default function LoginPage() {
     <div className="min-h-screen bg-white flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="text-center mb-10 flex flex-col items-center">
-          {/* Animated Logo */}
-          <div className="w-20 h-20 bg-black border-4 border-black rounded-3xl flex items-center justify-center shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] mb-6 animate-logo-pop">
-            <svg className="w-10 h-10 text-white fill-white animate-bolt-flash" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-            </svg>
-          </div>
+          <Owl isBlack isFull className="h-36 w-[130px] mb-4" />
           {/* Animated Title */}
           <h1 className="text-5xl font-black text-black tracking-tighter uppercase italic mb-2 animate-title-slide">Unwise</h1>
           {/* Animated Subtitle */}
@@ -109,32 +105,6 @@ export default function LoginPage() {
           </p>
 
           <style jsx>{`
-            @keyframes logo-pop {
-              0% {
-                transform: scale(0) rotate(-12deg);
-                opacity: 0;
-              }
-              50% {
-                transform: scale(1.15) rotate(3deg);
-              }
-              70% {
-                transform: scale(0.95) rotate(-1deg);
-              }
-              100% {
-                transform: scale(1) rotate(0deg);
-                opacity: 1;
-              }
-            }
-
-            @keyframes bolt-flash {
-              0%, 100% {
-                opacity: 1;
-              }
-              50% {
-                opacity: 0.6;
-              }
-            }
-
             @keyframes title-slide {
               0% {
                 transform: translateY(20px);
@@ -153,15 +123,6 @@ export default function LoginPage() {
               100% {
                 opacity: 1;
               }
-            }
-
-            .animate-logo-pop {
-              animation: logo-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-            }
-
-            .animate-bolt-flash {
-              animation: bolt-flash 2s ease-in-out infinite;
-              animation-delay: 0.6s;
             }
 
             .animate-title-slide {

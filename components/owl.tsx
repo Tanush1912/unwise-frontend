@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react"
 import { motion, Transition, useReducedMotion } from "framer-motion"
 import { cn } from "@/lib/utils"
 
-export type OwlMood = "idle" | "dizzy" | "watching" | "sure"
+export type OwlMood = "idle" | "dizzy" | "watching" | "sure" | "dancing"
 
 interface Direction {
   x: number
@@ -27,6 +27,9 @@ const FOLLOW: Transition = { type: "spring", stiffness: 380, damping: 24 }
 const JUMP = 0.85
 const JUMP_TIMES = [0, 0.18, 0.45, 0.68, 0.8, 1]
 const jumpTransition: Transition = { duration: JUMP, times: JUMP_TIMES, ease: "easeInOut" }
+/** One beat of the dance, in seconds. It sways one way and back over two. */
+const BEAT = 0.46
+const sway = (duration = BEAT * 2): Transition => ({ duration, repeat: Infinity, ease: "easeInOut" })
 /** Seconds from deciding until the owl lands, for whatever should happen on impact. */
 export const LANDING = JUMP * 0.68
 
@@ -78,6 +81,7 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
   const clipId = useId()
   const isStill = !!useReducedMotion()
   const isSure = mood === "sure"
+  const isDancing = mood === "dancing" && !isStill
   const { glance, isBlinking, twitch } = useIdle((mood === "idle" || isSure) && isAwake && !isStill)
   const moves = isFull && !isStill
 
@@ -91,12 +95,14 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
   const stance = !moves ? {} : {
     idle: { rotate: tilt, x: 0, scaleX: 1, scaleY: 1 },
     dizzy: { rotate: [0, -7, 7, -7, 0], x: 0, scaleX: 1, scaleY: 1 },
+    dancing: { rotate: [-11, 11, -11], x: [-9, 9, -9], scaleX: [1.06, 0.97, 1.06], scaleY: [0.92, 1.05, 0.92] },
     watching: { rotate: lean * -10, x: lean * 9, scaleX: 1.02, scaleY: 0.97 },
     sure: { rotate: 0, x: 0, scaleX: [1, 1.13, 0.92, 1.12, 0.98, 1], scaleY: [1, 0.8, 1.1, 0.84, 1.04, 1] },
   }[mood]
   const stanceTransition: Transition = {
     idle: { type: "spring", stiffness: 170, damping: 14 } as Transition,
     dizzy: { duration: 0.5, repeat: Infinity, ease: "easeInOut" } as Transition,
+    dancing: { ...sway(), scaleX: sway(BEAT), scaleY: sway(BEAT) } as Transition,
     watching: FOLLOW,
     sure: { ...jumpTransition, rotate: FOLLOW, x: FOLLOW } as Transition,
   }[mood]
@@ -125,8 +131,10 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
           style={{ originX: side === 1 ? 0.72 : 0.28, originY: 0.04 }}
           animate={!moves ? {} : isSure
             ? { rotate: [0, -6, 96, 38, 88, 0].map((angle) => angle * side) }
+            // One wing goes up as the other comes down.
+            : isDancing ? { rotate: (side === 1 ? [92, 14, 92] : [14, 92, 14]).map((angle) => angle * side) }
             : { rotate: mood === "dizzy" ? 26 * side : mood === "watching" ? 5 * side : glance && !isSure && twitch % 3 === 1 ? 22 * side : 0 }}
-          transition={isSure ? { duration: JUMP, times: [0, 0.16, 0.34, 0.48, 0.62, 1], ease: "easeInOut" } : FOLLOW}
+          transition={isSure ? { duration: JUMP, times: [0, 0.16, 0.34, 0.48, 0.62, 1], ease: "easeInOut" } : isDancing ? sway() : FOLLOW}
         />
       ))}
 
@@ -141,10 +149,11 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
           animate={isStill || !isAwake ? {} : {
             // The ears trail behind the head, and one of them twitches when it glances around.
             rotate: isSure ? [0, -10, 12, -14, 4, 0].map((angle) => angle * side) :
+              isDancing ? [9, -9, 9] :
               mood === "watching" ? lean * 9 - 5 * side :
               glance && twitch % 2 === (side === 1 ? 0 : 1) ? -9 * side : 0,
           }}
-          transition={isSure ? jumpTransition : { type: "spring", stiffness: 240, damping: 11 }}
+          transition={isSure ? jumpTransition : isDancing ? sway() : { type: "spring", stiffness: 240, damping: 11 }}
         />
       ))}
 
@@ -170,9 +179,11 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
                 initial={false}
                 animate={mood === "dizzy" && !isStill
                   ? { x: CIRCLE.map((a) => Math.sin(a) * REACH * turn), y: CIRCLE.map((a) => Math.cos(a) * REACH), scale: 0.85 }
+                  : isDancing ? { x: [-REACH * 0.8, REACH * 0.8, -REACH * 0.8], y: [6, -4, 6], scale: 1.08 }
                   : { x: x * REACH * (isSure ? 0.7 : 1), y: y * REACH * (isSure ? 0.7 : 1), scale: isSure ? 1.2 : 1 }}
                 transition={mood === "dizzy"
                   ? { duration: 0.42, repeat: Infinity, ease: "linear", scale: { duration: 0.2 } }
+                  : isDancing ? { ...sway(), scale: { duration: 0.2 } }
                   : { type: "spring", stiffness: 520, damping: 26 }}
               >
                 <circle cx={cx} cy="222" r="25" fill="#000" />
@@ -213,8 +224,8 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
       <svg viewBox={viewBox} className="absolute inset-0 h-full w-full overflow-visible">
         <motion.ellipse
           cx="256" cy="500" rx="138" ry="13" className="fill-black/10"
-          animate={!moves ? {} : isSure ? { scale: [1, 1.1, 0.6, 1.12, 1, 1] } : { scale: 1 }}
-          transition={isSure ? jumpTransition : FOLLOW}
+          animate={!moves ? {} : isSure ? { scale: [1, 1.1, 0.6, 1.12, 1, 1] } : isDancing ? { scale: [1.05, 0.78, 1.05] } : { scale: 1 }}
+          transition={isSure ? jumpTransition : isDancing ? sway(BEAT) : FOLLOW}
         />
         {isSure && !isStill && SPARKS.map((angle) => (
           <g key={angle} transform={`translate(256 250) rotate(${angle})`}>
@@ -233,9 +244,10 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
       <motion.div
         className="absolute inset-0"
         initial={isStill ? false : { y: -60, opacity: 0 }}
-        animate={{ opacity: 1, y: isSure && moves ? [0, 0, -44, 0, 0, 0] : 0 }}
+        animate={{ opacity: 1, y: isSure && moves ? [0, 0, -44, 0, 0, 0] : isDancing ? [0, -20, 0] : 0 }}
         // Slows into the top of the jump and falls faster, as gravity would.
-        transition={isSure ? { duration: JUMP, times: JUMP_TIMES, ease: ["linear", "easeOut", "easeIn", "linear", "linear"] } : { type: "spring", stiffness: 260, damping: 15, delay: 0.12 }}
+        transition={isSure ? { duration: JUMP, times: JUMP_TIMES, ease: ["linear", "easeOut", "easeIn", "linear", "linear"] } :
+          isDancing ? { duration: BEAT, repeat: Infinity, ease: ["easeOut", "easeIn"], opacity: { duration: 0.2 } } : { type: "spring", stiffness: 260, damping: 15, delay: 0.12 }}
       >
         <svg viewBox={viewBox} className="absolute inset-0 h-full w-full overflow-visible">
           {[196, 316].map((cx) => (

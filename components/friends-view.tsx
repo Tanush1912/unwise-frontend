@@ -24,6 +24,7 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog"
 import { motion, AnimatePresence } from "framer-motion"
+import { Owl } from "@/components/owl"
 
 const getAccentColor = (name: string) => {
     let hash = 0
@@ -110,13 +111,7 @@ export const FriendsView = () => {
                 <div className="max-w-2xl mx-auto px-4 py-4">
                     <div className="flex items-center justify-between mb-4 gap-4">
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                            <div className="w-10 h-10 bg-black border-2 border-black rounded-xl flex items-center justify-center shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] shrink-0">
-                                <div className="w-5 h-5 text-white fill-white">
-                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                                        <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                                    </svg>
-                                </div>
-                            </div>
+                            <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
                             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Friends</h1>
                         </div>
                         {isRemoveMode ? (

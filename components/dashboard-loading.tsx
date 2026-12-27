@@ -1,21 +1,14 @@
 "use client"
 
-import { Loader2, Zap } from "lucide-react"
+import { Loader2 } from "lucide-react"
+import { Owl } from "@/components/owl"
 
 export const DashboardLoading = () => {
     return (
         <div className="min-h-screen bg-white flex flex-col items-center justify-center p-6 pb-20">
-            <div className="relative">
-                {/* Neobrutalist Logo Box */}
-                <div className="w-24 h-24 bg-black border-4 border-black rounded-3xl flex items-center justify-center shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] animate-bounce">
-                    <Zap className="w-12 h-12 text-white fill-white" />
-                </div>
+            <Owl isBlack isFull mood="dancing" className="h-44 w-[159px]" />
 
-                {/* Secondary Decorative Box */}
-                <div className="absolute -top-4 -right-4 w-12 h-12 bg-orange-400 border-4 border-black rounded-2xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] -z-10 animate-pulse" />
-            </div>
-
-            <div className="mt-12 text-center space-y-4">
+            <div className="mt-8 text-center space-y-4">
                 <h1 className="text-4xl font-black text-black tracking-tighter uppercase italic">
                     Unwise
                 </h1>

@@ -34,6 +34,7 @@ import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
 import { Amounts, EQUAL_SPLIT, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
+import { Owl } from "@/components/owl"
 
 interface SavedExpense {
   updated_at: string
@@ -372,13 +373,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               <span className="text-2xl">×</span>
             </Button>
             <div className="flex items-center gap-3 ml-2">
-              <div className="w-8 h-8 bg-black border-2 border-black rounded-lg flex items-center justify-center shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
-                <div className="w-4 h-4 text-white fill-white">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                  </svg>
-                </div>
-              </div>
+              <Owl isBlack isAwake={false} className="h-8 w-7" />
               <h1 className="text-xl font-black text-black tracking-tighter uppercase italic">Add Expense</h1>
             </div>
           </div>
@@ -428,13 +423,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               <span className="text-2xl">×</span>
             </Button>
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 bg-black border-2 border-black rounded-lg flex items-center justify-center shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
-                <div className="w-4 h-4 text-white fill-white">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                  </svg>
-                </div>
-              </div>
+              <Owl isBlack isAwake={false} className="h-8 w-7" />
               <h1 className="text-xl font-black text-black tracking-tighter uppercase italic">{expenseId ? "Edit Expense" : "Add Expense"}</h1>
             </div>
             <div className="w-10" />

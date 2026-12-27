@@ -27,6 +27,7 @@ import { MoneyStack } from "./money-stack"
 import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
 import { useEffect } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { Owl } from "@/components/owl"
 
 const getTimeAgo = (dateString: string): string => {
   try {
@@ -173,13 +174,7 @@ export const Dashboard = () => {
         <div className="px-4 pt-6 pb-8">
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-black border-2 border-black rounded-xl flex items-center justify-center shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-                <div className="w-5 h-5 text-white fill-white">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                  </svg>
-                </div>
-              </div>
+              <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
             </div>
             <Avatar className="h-10 w-10 border-2 border-black cursor-pointer" onClick={() => router.push('/profile')}>
@@ -217,13 +212,7 @@ export const Dashboard = () => {
       <div className="px-4 pt-6 pb-8">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-black border-2 border-black rounded-xl flex items-center justify-center shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-              <div className="w-5 h-5 text-white fill-white">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                </svg>
-              </div>
-            </div>
+            <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
           </div>
           <div className="flex items-center gap-2">
