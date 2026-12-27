@@ -405,6 +405,7 @@ export async function resolveDemoRequest(
     }
     if (sub === "link") return json({ error: "The demo has no links to share." }, 400)
     if (sub === "suggestions") return json([])
+    if (sub?.startsWith("tab")) return method === "GET" ? json(null) : json({ error: "Live tabs need an account." }, 400)
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
     if (sub === "awards") return json(DEMO_TEA[group.id].awards)
     if (sub === "roast") return json({ roast: DEMO_TEA[group.id].roast })

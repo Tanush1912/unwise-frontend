@@ -1,0 +1,37 @@
+import type { TabTile } from "@/hooks/use-tab"
+import { splitAmount } from "@/lib/split"
+import type { ReceiptItem } from "@/store/expense-store"
+
+export interface BillLine {
+  name: string
+  price: number
+}
+
+export const tileTotal = (tile: TabTile) => Object.values(tile.counts).reduce((sum, count) => sum + count, 0)
+
+/**
+ * Turns lines of the bill into items with people on them. A line is shared by how often each
+ * person tapped its tile, which fits both "three beers for Asha, one for Ben" and "one plate of
+ * nachos for four people".
+ */
+export const tabItems = (lines: (BillLine & { tile?: TabTile })[], nameOf: (id: string) => string, everyone: string[]): ReceiptItem[] => {
+  const items: Omit<ReceiptItem, "id">[] = lines.flatMap(({ name, price, tile }) => {
+    const people = Object.entries(tile?.counts ?? {}).filter(([, count]) => count > 0).sort(([a], [b]) => a.localeCompare(b))
+    // A discount belongs to everybody. Anything else unknown is for the group to decide.
+    if (people.length === 0) return [{ name, price, assignedUsers: price < 0 ? everyone : [] }]
+    if (people.every(([, count]) => count === people[0][1])) return [{ name, price, assignedUsers: people.map(([id]) => id) }]
+    // The app shares an item equally, so an uneven one becomes one item for each person.
+    const prices = splitAmount(price, people.map(([, count]) => count))
+    return people.map(([id, count], i) => ({ name: `${name} (${nameOf(id)} ×${count})`, price: prices[i], assignedUsers: [id] })).filter((item) => item.price !== 0)
+  })
+  return items.map((item, i) => ({ ...item, id: `item-${i}` }))
+}
+
+const EMOJI: [RegExp, string][] = [
+  [/beer|pint|lager|ale\b|kingfisher/i, "🍺"], [/wine|sangria/i, "🍷"], [/shot|tequila|vodka|whisk|rum|gin|feni|soju|sake/i, "🥃"], [/cocktail|mojito|margarita|liit/i, "🍹"],
+  [/coffee|latte|espresso|cappuccino/i, "☕"], [/tea|chai/i, "🍵"], [/coconut/i, "🥥"], [/water/i, "💧"], [/coke|cola|soda|juice|drink|sprite/i, "🥤"],
+  [/pizza/i, "🍕"], [/burger/i, "🍔"], [/fries|chips/i, "🍟"], [/nacho|taco/i, "🌮"], [/wing|chicken|tikka|kebab/i, "🍗"], [/prawn|shrimp|crab|lobster/i, "🦐"], [/fish/i, "🐟"], [/momo|dumpling|dim ?sum/i, "🥟"],
+  [/noodle|ramen|pad thai/i, "🍜"], [/rice|biryani|curry|thali/i, "🍛"], [/salad/i, "🥗"], [/bread|naan|roti|dosa/i, "🫓"], [/ice ?cream|gelato/i, "🍨"], [/cake|dessert|brownie/i, "🍰"],
+  [/hookah|shisha|sheesha|smoke|cig/i, "💨"], [/cab|taxi|uber|ola|auto\b/i, "🚕"], [/ticket|entry/i, "🎟️"], [/game|bowling|pool|dart/i, "🎯"],
+]
+export const emojiFor = (name: string) => EMOJI.find(([pattern]) => pattern.test(name))?.[1] ?? "🍽️"

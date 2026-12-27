@@ -1,0 +1,96 @@
+"use client"
+
+import { useDeferredValue, useState } from "react"
+import { useRouter } from "next/navigation"
+import { useQuery } from "@tanstack/react-query"
+import { format, parseISO } from "date-fns"
+import { ArrowLeft, Search } from "lucide-react"
+import { Owl } from "@/components/owl"
+import { authFetch } from "@/lib/auth-fetch"
+import { parseApiError } from "@/lib/api-error"
+import { formatMoney } from "@/lib/currency"
+import { cn } from "@/lib/utils"
+
+interface SearchResult {
+  id: string
+  group_id: string
+  group_name: string
+  description: string
+  amount: number
+  currency: string
+  date: string
+  paid_by: string
+  /** The receipt line that matched, when the bill's own name did not. */
+  item?: string
+}
+
+const DELAY = 200
+
+export const SearchView = () => {
+  const router = useRouter()
+  const [text, setText] = useState("")
+  const query = useDeferredValue(text.trim())
+  const { data: results, isFetching, error } = useQuery({
+    queryKey: ["search", query],
+    queryFn: async ({ signal }) => {
+      // Waits for a pause in typing. Another letter cancels this one.
+      await new Promise((resolve) => setTimeout(resolve, DELAY))
+      if (signal.aborted) return []
+      const response = await authFetch(`/api/search?${new URLSearchParams({ q: query })}`, { signal })
+      if (!response.ok) throw await parseApiError(response)
+      return await response.json() as SearchResult[]
+    },
+    enabled: query.length >= 2,
+    placeholderData: (previous) => (query.length >= 2 ? previous : undefined),
+    staleTime: 0,
+  })
+
+  return (
+    <main className="min-h-screen bg-white pb-16">
+      <header className="sticky top-0 z-20 bg-white border-b-4 border-black px-3 py-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
+        <div className="mx-auto max-w-2xl flex items-center gap-2">
+          <button onClick={() => router.back()} aria-label="Back" className="h-11 w-11 shrink-0 flex items-center justify-center"><ArrowLeft className="h-5 w-5" /></button>
+          <label className="flex-1 h-12 flex items-center gap-3 rounded-xl border-2 border-black px-4 focus-within:ring-2 focus-within:ring-black/20">
+            <Search className="h-5 w-5 shrink-0" />
+            <input
+              autoFocus
+              type="search"
+              enterKeyHint="search"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Pizza, Goa taxi, 450, Asha"
+              aria-label="Search all groups"
+              className="w-full min-w-0 bg-transparent text-base font-bold outline-none placeholder:font-medium [&::-webkit-search-cancel-button]:hidden"
+            />
+          </label>
+        </div>
+      </header>
+
+      <div className={cn("mx-auto max-w-2xl transition-opacity", isFetching && "opacity-60")}>
+        {error ? <p className="p-12 text-center font-bold">{error.message}</p> : results?.length === 0 && !isFetching ? (
+          <div className="pt-16 flex flex-col items-center gap-5 text-center">
+            <Owl isBlack isFull className="h-36 w-[130px]" />
+            <p className="px-6 text-xl font-black break-words">Nothing called &ldquo;{query}&rdquo;</p>
+          </div>
+        ) : (
+          <ul className="divide-y-2 divide-black border-b-2 border-black empty:border-0">
+            {results?.map((result) => (
+              <li key={result.id}>
+                <button onClick={() => router.push(`/expenses/${result.id}`)} className="w-full px-5 py-3.5 flex items-center gap-4 text-left active:bg-gray-100">
+                  <span className="flex-1 min-w-0">
+                    <span className="block truncate font-bold">{result.description}</span>
+                    {result.item && <span className="block truncate text-sm font-semibold">{result.item}</span>}
+                    <span className="block truncate text-sm text-muted-foreground">
+                      {result.group_name}, {format(parseISO(result.date), "d MMM yyyy")}{result.paid_by && `, ${result.paid_by} paid`}
+                    </span>
+                  </span>
+                  <span className="shrink-0 font-bold">{formatMoney(result.amount, result.currency)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </main>
+  )
+}

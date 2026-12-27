@@ -20,7 +20,7 @@ export const splitAmount = (total: number, weights: number[]): number[] => {
 /** Amounts are keyed by member ID, because two members can have the same name. */
 export type Amounts = Record<string, number>
 
-export type SplitMethod = "equally" | "exact" | "percentage"
+export type SplitMethod = "equally" | "exact" | "percentage" | "shares"
 
 export interface Split {
   method: SplitMethod
@@ -28,9 +28,19 @@ export interface Split {
   ids: string[] | null
   amounts: Amounts
   percentages: Amounts
+  /** How many parts each person takes, like 2 for a couple. */
+  shares: Amounts
 }
 
-export const EQUAL_SPLIT: Split = { method: "equally", ids: null, amounts: {}, percentages: {} }
+/** How new bills in a group are split unless someone changes it. */
+export interface DefaultSplit {
+  method: Exclude<SplitMethod, "exact">
+  weights: Amounts
+  /** The group when this was saved. It stops applying when people join or leave. */
+  member_ids?: string[]
+}
+
+export const EQUAL_SPLIT: Split = { method: "equally", ids: null, amounts: {}, percentages: {}, shares: {} }
 
 export const sumAmounts = (amounts: Amounts) =>
   Math.round(Object.values(amounts).reduce((sum, amount) => sum + amount, 0) * 100) / 100
@@ -42,10 +52,30 @@ const byWeight = (total: number, weights: Amounts): Amounts => {
   return Object.fromEntries(ids.map((id, i) => [id, amounts[i]]))
 }
 
+/** Null when it cannot be repeated, because it names exact amounts. */
+export const toDefaultSplit = (split: Split, memberIds: string[]): DefaultSplit | null => {
+  if (split.method === "exact") return null
+  const weights = split.method === "percentage" ? split.percentages : split.method === "shares" ? split.shares :
+    Object.fromEntries((split.ids ?? memberIds).map((id) => [id, 1]))
+  return { method: split.method, weights: Object.fromEntries(Object.entries(weights).filter(([, weight]) => weight > 0)) }
+}
+
+export const fromDefaultSplit = (saved: DefaultSplit | undefined, memberIds: string[]): Split | null => {
+  if (!saved?.member_ids || [...saved.member_ids].sort().join() !== [...memberIds].sort().join()) return null
+  const ids = Object.keys(saved.weights)
+  if (saved.method === "equally") return { ...EQUAL_SPLIT, ids: ids.length === memberIds.length ? null : ids }
+  return { ...EQUAL_SPLIT, method: saved.method, [saved.method === "shares" ? "shares" : "percentages"]: saved.weights }
+}
+
+const sortedEntries = (weights: Amounts) => JSON.stringify(Object.entries(weights).sort(([a], [b]) => a.localeCompare(b)))
+export const isSameDefault = (a: DefaultSplit | null, b: DefaultSplit | null) =>
+  a === b || (!!a && !!b && a.method === b.method && sortedEntries(a.weights) === sortedEntries(b.weights))
+
 /** What each person owes. */
 export const splitShares = (split: Split, total: number, memberIds: string[]): Amounts => {
   if (split.method === "exact") return split.amounts
   if (split.method === "percentage") return byWeight(total, split.percentages)
+  if (split.method === "shares") return byWeight(total, split.shares)
   return byWeight(total, Object.fromEntries((split.ids ?? memberIds).map((id) => [id, 1])))
 }
 
