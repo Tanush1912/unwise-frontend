@@ -92,7 +92,7 @@ interface LiveTabProps {
 }
 
 export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTabProps) => {
-  const { tab, tiles, isPending, error, change, addTile, refetch } = useLiveTab(source)
+  const { tab, tiles, isWaiting, isPending, error, change, addTile, refetch } = useLiveTab(source)
   const [who, setWho] = useState(meId)
   const [adding, setAdding] = useState<(typeof SECTIONS)[number] | null>(null)
   const [newName, setNewName] = useState("")
@@ -147,7 +147,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
             <div className="min-w-0 pb-2">
               <p className="text-6xl font-black tracking-tighter leading-none tabular-nums">{total}</p>
               <p className="mt-1 h-6 truncate font-bold text-white/70" aria-live="polite">
-                {latest && latestTile ? `${nameOf(latest.user_id)}: ${latestTile.name} ${latestTile.emoji}` : "Tap what you order"}
+                {isWaiting ? "No signal, but saved" : latest && latestTile ? `${nameOf(latest.user_id)}: ${latestTile.name} ${latestTile.emoji}` : "Tap what you order"}
               </p>
             </div>
           </div>

@@ -53,11 +53,11 @@ export const sendPublic = async <T,>(path: string, body?: unknown) => {
   return await response.json() as T
 }
 
-export const useSharedGroup = (code: string) =>
-  useQuery({ queryKey: ["shared-group", code], queryFn: () => sendPublic<SharedGroup>(`/groups/${code}`), retry: 1 })
+export const useSharedGroup = (code: string, enabled = true) =>
+  useQuery({ enabled, queryKey: ["shared-group", code], queryFn: () => sendPublic<SharedGroup>(`/groups/${code}`), retry: 1 })
 
-export const useSharedProfile = (code: string) =>
-  useQuery({ queryKey: ["shared-profile", code], queryFn: () => sendPublic<{ name: string; avatar_url?: string }>(`/friends/${code}`), retry: 1 })
+export const useSharedProfile = (code: string, enabled = true) =>
+  useQuery({ enabled, queryKey: ["shared-profile", code], queryFn: () => sendPublic<{ name: string; avatar_url?: string }>(`/friends/${code}`), retry: 1 })
 
 export const useSuggest = (code: string) => {
   const queryClient = useQueryClient()
@@ -74,7 +74,7 @@ export const useLinkCode = (groupId: string | undefined, enabled: boolean) => {
   const url = groupId ? `/api/groups/${groupId}/link` : "/api/user/link"
   const queryKey = ["link-code", groupId ?? user?.id]
   const load = async (reset: boolean) => (await send<{ code: string }>(url, "POST", { reset })).code
-  const query = useQuery({ queryKey, queryFn: () => load(false), enabled: enabled && !!user, staleTime: Infinity })
+  const query = useQuery({ queryKey, queryFn: () => load(false), enabled: enabled && !!user, staleTime: 0 })
   const reset = useMutation({ mutationFn: () => load(true), onSuccess: (code) => queryClient.setQueryData(queryKey, code) })
   return { ...query, reset }
 }

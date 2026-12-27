@@ -347,7 +347,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (!response.ok) throw await parseApiError(response)
 
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
-      toast.success(expenseId ? "Expense updated!" : "Expense added!")
+      // Two people can save the same tab or suggestion. The first one counts.
+      const saved = await response.json() as SavedExpense
+      if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
+      else toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
       await invalidateBalances(queryClient)

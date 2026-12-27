@@ -21,6 +21,20 @@ export const parseLink = (text: string): SharedLink | null => {
   }
 }
 
+let agreed: string | null = null
+/**
+ * Remembers a tap on "Join" until the next page. Anyone can send a link straight to that page, so
+ * without this tap it has to ask first.
+ */
+export const agreedInvite = {
+  set: (code: string) => { agreed = code },
+  take: (code: string) => {
+    const isAgreed = agreed === code
+    agreed = null
+    return isAgreed
+  },
+}
+
 const PENDING = "unwise-pending-invite"
 const USED = "unwise-used-invites"
 
