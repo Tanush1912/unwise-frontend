@@ -12,12 +12,20 @@ interface Direction {
 }
 
 const VIEW_BOX = "30 20 452 500"
+/** Shared with the picture people send to each other. Pairs are left, then right. */
+export const OWL_SHAPES = {
+  wings: ["M108 226 C52 252 40 338 78 398 C112 384 134 312 128 236 Z", "M404 226 C460 252 472 338 434 398 C400 384 378 312 384 236 Z"],
+  ears: ["M106 184 L110 62 L214 124 Z", "M406 184 L402 62 L298 124 Z"],
+  body: "M92 158 Q92 112 138 112 H374 Q420 112 420 158 V300 A164 150 0 0 1 92 300 Z",
+  beak: "M268 284 L222 346 H254 L246 396 L294 328 H262 Z",
+  chest: [[172, 366], [340, 366], [202, 392], [310, 392], [231, 418], [281, 418]].map(([x, y]) => `M${x - 13} ${y} Q${x} ${y + 15} ${x + 13} ${y}`),
+  feet: [196, 316].map((x) => `M${x} 440 V478 M${x} 474 L${x - 24} 494 M${x} 474 V498 M${x} 474 L${x + 24} 494`),
+}
 /** The head alone, as in the app icon, for small sizes. */
 const HEAD_VIEW_BOX = "66 36 380 440"
 /** How far a pupil can move from the middle of its eye. */
 const REACH = 25
 const CROSS_EYED: Direction[] = [{ x: 0.6, y: 0.8 }, { x: 0.6, y: -0.8 }]
-const CHEST = [[172, 366], [340, 366], [202, 392], [310, 392], [231, 418], [281, 418]]
 /** Where sparks fly on landing, in degrees around the head. */
 const SPARKS = [-160, -125, -90, -55, -20]
 const CIRCLE = Array.from({ length: 13 }, (_, i) => (i / 12) * Math.PI * 2)
@@ -140,9 +148,7 @@ export const Owl = ({ mood = "idle", look, pointsLeft = false, isBlack = false, 
       {isFull && [1, -1].map((side) => (
         <motion.path
           key={side}
-          d={side === 1
-            ? "M108 226 C52 252 40 338 78 398 C112 384 134 312 128 236 Z"
-            : "M404 226 C460 252 472 338 434 398 C400 384 378 312 384 236 Z"}
+          d={OWL_SHAPES.wings[side === 1 ? 0 : 1]}
           className={body}
           strokeWidth="10"
           strokeLinejoin="round"
@@ -160,7 +166,7 @@ export const Owl = ({ mood = "idle", look, pointsLeft = false, isBlack = false, 
       {[1, -1].map((side) => (
         <motion.path
           key={side}
-          d={side === 1 ? "M106 184 L110 62 L214 124 Z" : "M406 184 L402 62 L298 124 Z"}
+          d={OWL_SHAPES.ears[side === 1 ? 0 : 1]}
           className={body}
           strokeWidth="16"
           strokeLinejoin="round"
@@ -177,14 +183,14 @@ export const Owl = ({ mood = "idle", look, pointsLeft = false, isBlack = false, 
       ))}
 
       <path
-        d="M92 158 Q92 112 138 112 H374 Q420 112 420 158 V300 A164 150 0 0 1 92 300 Z"
+        d={OWL_SHAPES.body}
         className={body}
         strokeWidth="16"
         strokeLinejoin="round"
       />
 
-      {isFull && CHEST.map(([x, y]) => (
-        <path key={x} d={`M${x - 13} ${y} Q${x} ${y + 15} ${x + 13} ${y}`} fill="none" stroke={detail} strokeWidth="6" strokeLinecap="round" />
+      {isFull && OWL_SHAPES.chest.map((d) => (
+        <path key={d} d={d} fill="none" stroke={detail} strokeWidth="6" strokeLinecap="round" />
       ))}
 
       {[178, 334].map((cx, eye) => {
@@ -225,7 +231,7 @@ export const Owl = ({ mood = "idle", look, pointsLeft = false, isBlack = false, 
       })}
 
       <motion.path
-        d="M268 284 L222 346 H254 L246 396 L294 328 H262 Z"
+        d={OWL_SHAPES.beak}
         strokeWidth="8"
         strokeLinejoin="round"
         initial={false}
@@ -270,10 +276,10 @@ export const Owl = ({ mood = "idle", look, pointsLeft = false, isBlack = false, 
           isDancing ? { duration: BEAT, repeat: Infinity, ease: ["easeOut", "easeIn"], opacity: { duration: 0.2 } } : { type: "spring", stiffness: 260, damping: 15, delay: 0.12 }}
       >
         <svg viewBox={viewBox} className="absolute inset-0 h-full w-full overflow-visible">
-          {[196, 316].map((cx) => (
+          {OWL_SHAPES.feet.map((d) => (
             <path
-              key={cx}
-              d={`M${cx} 440 V478 M${cx} 474 L${cx - 24} 494 M${cx} 474 V498 M${cx} 474 L${cx + 24} 494`}
+              key={d}
+              d={d}
               className={isBlack ? "stroke-black" : "stroke-white"}
               strokeWidth="13"
               strokeLinecap="round"

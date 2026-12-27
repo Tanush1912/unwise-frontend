@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
@@ -29,14 +29,19 @@ import { GroupChartsView } from "@/components/group-charts-view"
 import { ExpenseInsightsView } from "@/components/expense-insights-view"
 import { TeaView } from "@/components/tea-view"
 import { OwlBar, OwlButton, WhoseTurn } from "@/components/whose-turn"
+import { WrappedBar } from "@/components/wrapped-entry"
+import { WrappedStory } from "@/components/wrapped-story"
 import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
 import { PageTransition } from "@/components/page-transition"
 import { CurrencyTabs } from "@/components/currency-tabs"
+import { hasStory, useAnswerTrip, useWrapped, WrappedFacts } from "@/hooks/use-wrapped"
 import { Debt, DEFAULT_CURRENCY } from "@/lib/currency"
 
 const OWL_BAR_HIDDEN = "unwise-owl-bar-hidden"
+/** The last day of the trip whose story this person has already seen or put away. */
+const wrappedSeenKey = (groupId?: string) => `unwise-wrapped-seen:${groupId}`
 
 export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const router = useRouter()
@@ -76,6 +81,32 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const [isOwlOpen, setIsOwlOpen] = useState(false)
   const [isOwlBarHidden, setIsOwlBarHidden] = useState(false)
   const hasOwl = (group?.members.length ?? 0) > 1
+
+  const { data: wrapped } = useWrapped(groupId)
+  const answerTrip = useAnswerTrip(groupId ?? "")
+  const [story, setStory] = useState<WrappedFacts | null>(null)
+  const [seenTrip, setSeenTrip] = useState<string | null>(null)
+  const offer = hasStory(wrapped) && wrapped.to !== seenTrip ? wrapped.offer : undefined
+
+  useEffect(() => {
+    try {
+      setSeenTrip(localStorage.getItem(wrappedSeenKey(groupId)))
+    } catch {
+      // Private windows can refuse storage. The story is offered again.
+    }
+  }, [groupId])
+
+  const markTripSeen = () => {
+    if (!wrapped?.to) return
+    setSeenTrip(wrapped.to)
+    try {
+      localStorage.setItem(wrappedSeenKey(groupId), wrapped.to)
+    } catch {
+      // It stays away until the page is opened again.
+    }
+  }
+
+  const closeStory = useCallback(() => setStory(null), [])
 
   useEffect(() => {
     try {
@@ -191,7 +222,24 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           </div>
         </header>
 
-        {hasOwl && (
+        {offer && hasStory(wrapped) ? (
+          <WrappedBar
+            groupName={group.name}
+            offer={offer}
+            onAnswer={(isOver) => {
+              answerTrip.mutate(isOver)
+              if (isOver) {
+                setStory(wrapped)
+                markTripSeen()
+              }
+            }}
+            onPlay={() => {
+              setStory(wrapped)
+              markTripSeen()
+            }}
+            onDismiss={markTripSeen}
+          />
+        ) : hasOwl && (
           <OwlBar
             members={group.members}
             expenses={expenses}
@@ -289,7 +337,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           </TabsContent>
 
           <TabsContent value="tea" className="mt-0">
-            <TeaView groupId={groupId} members={group.members} currentUserId={currentUserId} />
+            <TeaView groupId={groupId} members={group.members} currentUserId={currentUserId} onStory={setStory} />
           </TabsContent>
         </Tabs>
 
@@ -302,6 +350,19 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
         >
           <Plus className="h-6 w-6" />
         </Button>
+
+        {story && (
+          <WrappedStory
+            title={group.name}
+            facts={story}
+            members={group.members}
+            onClose={closeStory}
+            onSettleUp={group.debts.some((d) => [d.from_user.id, d.to_user.id].includes(currentUserId)) ? () => {
+              setStory(null)
+              setActiveTab("balances")
+            } : undefined}
+          />
+        )}
 
         <WhoseTurn
           group={group}

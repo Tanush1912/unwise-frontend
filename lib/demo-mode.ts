@@ -6,6 +6,7 @@
 // auth can never succeed. Activated by ?demo=true (persisted for the
 // session so in-app navigation keeps working).
 
+import type { Wrapped } from "@/hooks/use-wrapped"
 import { balancesFromDebts, Debt, formatMoney, sumByCurrency } from "./currency"
 
 const DEMO_FLAG = "unwise-demo"
@@ -275,6 +276,34 @@ const DEMO_TEA: Record<string, { roast: string; awards: Array<{ key: string; tit
   },
 }
 
+const DEMO_WRAPPED: Record<string, Wrapped> = {
+  "g-trip": {
+    offer: "ready",
+    bills: 4,
+    from: daysAgo(12).slice(0, 10),
+    to: daysAgo(9).slice(0, 10),
+    currency: "EUR",
+    is_estimate: true,
+    total: 466.63,
+    people: 3,
+    days: [
+      { date: daysAgo(12).slice(0, 10), amount: 311.38 },
+      { date: daysAgo(10).slice(0, 10), amount: 96.75 },
+      { date: daysAgo(9).slice(0, 10), amount: 58.5 },
+    ],
+    worst_day: daysAgo(12).slice(0, 10),
+    payers: [{ user_id: ME.id, bills: 2 }, { user_id: SOFIA.id, bills: 1 }, { user_id: MAYA.id, bills: 1 }],
+    top_payer: ME.id,
+    biggest: {
+      description: "Flights — LIS return",
+      date: daysAgo(12).slice(0, 10),
+      amount: 270,
+      currency: "EUR",
+      lines: [ME, MAYA, SOFIA].map(({ id }) => ({ user_id: id, amount: 90 })),
+    },
+  },
+}
+
 const myBalances = () => store.groups.flatMap((g) => balancesFromDebts(g.debts, ME.id))
 
 const allTxs = () => store.groups.flatMap((g) => g.transactions)
@@ -373,6 +402,7 @@ export async function resolveDemoRequest(
       if (target && !DEMO_RATES[target]) return json({ error: "The demo has no rate for this currency." }, 503)
       return json({ debts: target ? simplifyDebts(group.debts, target) : group.debts })
     }
+    if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
     if (sub === "awards") return json(DEMO_TEA[group.id].awards)
     if (sub === "roast") return json({ roast: DEMO_TEA[group.id].roast })
     if (sub === "transactions") {
