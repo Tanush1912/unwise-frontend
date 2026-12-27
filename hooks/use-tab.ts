@@ -18,6 +18,8 @@ export interface TabTile {
 export interface Tab {
   id: string
   opened_at: string
+  /** Goes up with every tap and removal. */
+  version: number
   tiles: TabTile[]
   latest: { id: string; tile_id: string; user_id: string }[]
   /** The latest taps and removals that the counts already include, by the ID the app gave them. */
@@ -122,6 +124,8 @@ export const useLiveTab = (source: TabSource) => {
   const nudge = () => channelRef.current?.send({ type: "broadcast", event: "changed", payload: {} })
 
   const { mutate: send } = useMutation({
+    // One at a time: on a bad connection, taking something back must not overtake having it.
+    scope: { id: "tab-taps" },
     // The same ID on every try, so a bad connection cannot count a drink twice.
     mutationFn: ({ id, tileId, userIds, change }: PendingTap) =>
       request(source, change === 1 ? "/taps" : "/untap", { id, tile_id: tileId, user_ids: userIds }),
@@ -130,9 +134,9 @@ export const useLiveTab = (source: TabSource) => {
     retryDelay: (count) => Math.min(1000 * 2 ** count, 8000),
     onSuccess: () => { nudge() },
     onError: (error) => toast.error(error.message),
-    onSettled: async (_data, _error, { id }) => {
-      await reload()
-      setPending((list) => list.filter((tap) => tap.id !== id))
+    // Not awaited, or the next tap would have to wait for it.
+    onSettled: (_data, _error, { id }) => {
+      reload().then(() => setPending((list) => list.filter((tap) => tap.id !== id)))
     },
   })
 
@@ -186,7 +190,7 @@ export const useLiveTab = (source: TabSource) => {
     return { ...tile, counts }
   }) ?? [], [tab, pending])
 
-  return { ...query, tab, tiles, isWaiting, change, addTile }
+  return { ...query, tab, tiles, isWaiting, isSending: pending.length > 0, change, addTile }
 }
 
 export const useOpenNewTab = (groupId: string) => {

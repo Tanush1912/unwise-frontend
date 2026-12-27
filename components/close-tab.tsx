@@ -27,12 +27,13 @@ import { useExpenseStore } from "@/store/expense-store"
 interface CloseTabProps {
   tabId: string
   tiles: TabTile[]
+  version: number
   group: GroupDetails
   onBack: () => void
 }
 
 /** Turns a tab into an expense: from the printed bill, or from prices typed in by hand. */
-export const CloseTab = ({ tabId, tiles: allTiles, group, onBack }: CloseTabProps) => {
+export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: CloseTabProps) => {
   const router = useRouter()
   const { setReceipt, resetReceipt } = useExpenseStore()
   const [step, setStep] = useState<"start" | "matching" | "match" | "prices">("start")
@@ -52,7 +53,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, group, onBack }: CloseTabProp
 
   const finish = (billLines: (BillLine & { tile?: TabTile })[], paidIn: string) => {
     setReceipt({ receiptItems: tabItems(billLines, nameOf, everyone) })
-    router.push(`/expenses/add?${new URLSearchParams({ groupId: group.id, tab: tabId, taps: String(tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)), currency: paidIn })}`)
+    router.push(`/expenses/add?${new URLSearchParams({ groupId: group.id, tab: tabId, version: String(version), currency: paidIn })}`)
   }
 
   const handleScanned = async (billCurrency?: string) => {

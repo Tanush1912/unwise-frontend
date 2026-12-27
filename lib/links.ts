@@ -65,7 +65,9 @@ export const pendingInvite = {
 export const usedInvites = {
   has: (code: string, userId: string) => {
     try {
-      return (localStorage.getItem(USED) ?? "").split(",").includes(`${code}:${userId}`)
+      const used = (localStorage.getItem(USED) ?? "").split(",")
+      // workaround: older versions stored only the code; remove when nobody has those entries (2027-06).
+      return used.includes(`${code}:${userId}`) || used.includes(code)
     } catch {
       return false
     }

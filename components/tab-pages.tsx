@@ -26,11 +26,11 @@ export const MemberTab = ({ groupId }: { groupId: string }) => {
   const openTab = useOpenNewTab(groupId)
   const [isCodeOpen, setIsCodeOpen] = useState(false)
   /** What was on the tab when closing began. Others can keep tapping without moving the prices. */
-  const [closing, setClosing] = useState<TabTile[] | null>(null)
+  const [closing, setClosing] = useState<{ tiles: TabTile[]; version: number } | null>(null)
 
   if (!user || !data) return <DashboardLoading />
   const { group } = data
-  if (closing && tab) return <CloseTab tabId={tab.id} tiles={closing} group={group} onBack={() => setClosing(null)} />
+  if (closing && tab) return <CloseTab tabId={tab.id} tiles={closing.tiles} version={closing.version} group={group} onBack={() => setClosing(null)} />
 
   return (
     <>
@@ -44,8 +44,8 @@ export const MemberTab = ({ groupId }: { groupId: string }) => {
             <button onClick={() => router.push(`/groups/${groupId}`)} aria-label="Leave the tab open" className={ICON}><X className="h-5 w-5" strokeWidth={2.5} /></button>
           </>
         }
-        footer={(tiles) => (
-          <Button onClick={() => setClosing(tiles)} className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">Get the bill</Button>
+        footer={(tiles, version, isSending) => (
+          <Button onClick={() => setClosing({ tiles, version })} disabled={isSending} className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">Get the bill</Button>
         )}
         closed={
           <main className="min-h-[100svh] bg-[#FFD60A] flex flex-col items-center justify-center gap-6 p-6 text-center">

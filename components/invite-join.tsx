@@ -16,7 +16,7 @@ import { agreedInvite, pendingInvite, SharedLink, usedInvites } from "@/lib/link
 
 const PAGE = "min-h-[100svh] flex flex-col items-center justify-center gap-6 p-6 text-center"
 
-const JoinQuestion = ({ kind, code, guestId, onJoin }: SharedLink & { guestId?: string; onJoin: () => void }) => {
+const JoinQuestion = ({ kind, code, guestId, userId, onJoin }: SharedLink & { guestId?: string; userId: string; onJoin: () => void }) => {
   const router = useRouter()
   const isGroup = kind === "j"
   const group = useSharedGroup(code, isGroup)
@@ -24,10 +24,16 @@ const JoinQuestion = ({ kind, code, guestId, onJoin }: SharedLink & { guestId?: 
   const { data: myGroups } = useGroups()
   const isMember = !!group.data && !!myGroups?.some((g) => g.id === group.data.id)
   useEffect(() => {
-    if (isMember) router.replace(`/groups/${group.data?.id}`)
-  }, [isMember, group.data?.id, router])
+    if (!isMember) return
+    usedInvites.add(code, userId)
+    router.replace(`/groups/${group.data?.id}`)
+  }, [isMember, group.data?.id, code, userId, router])
 
   const error = isGroup ? group.error : friend.error
+  const isGone = error instanceof ApiError && error.status === 404
+  useEffect(() => {
+    if (isGone) usedInvites.add(code, userId)
+  }, [isGone, code, userId])
   if (error) return <Problem message={error.message} />
   if ((isGroup && (!group.data || !myGroups || isMember)) || (!isGroup && !friend.data)) return <DashboardLoading />
   const guest = group.data?.members.find((m) => m.id === guestId && m.is_guest)
@@ -91,8 +97,9 @@ export const InviteJoin = ({ kind, code, guestId }: SharedLink & { guestId?: str
     if (user) {
       hasStarted.current = true
       pendingInvite.set(null)
-      if (usedInvites.has(code, user.id)) return router.replace("/")
+      // Someone who has just tapped Join means it, even if they left this group before.
       if (agreedInvite.take(code)) join()
+      else if (usedInvites.has(code, user.id)) router.replace("/")
       else setIsAsking(true)
       return
     }
@@ -103,7 +110,7 @@ export const InviteJoin = ({ kind, code, guestId }: SharedLink & { guestId?: str
   }, [loading, user, way, code, join, router])
 
   if (problem) return <Problem message={problem} />
-  if (isAsking) return <JoinQuestion kind={kind} code={code} guestId={guestId} onJoin={join} />
+  if (isAsking && user) return <JoinQuestion kind={kind} code={code} guestId={guestId} userId={user.id} onJoin={join} />
   if (!loading && !user && way) {
     return (
       <InstallGuide
