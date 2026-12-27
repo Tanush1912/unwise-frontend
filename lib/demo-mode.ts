@@ -6,6 +6,7 @@
 // auth can never succeed. Activated by ?demo=true (persisted for the
 // session so in-app navigation keeps working).
 
+import type { Category } from "./trends"
 import type { Wrapped } from "@/hooks/use-wrapped"
 import type { Memories } from "@/hooks/use-memories"
 import type { BudgetPlan } from "./budget"
@@ -282,6 +283,10 @@ const demoMemories: Memories = {}
 
 const demoBudgets: Record<string, BudgetPlan> = {}
 
+const demoCategories: Record<string, Category> = {}
+const DEMO_WORDS: [RegExp, Category][] = [[/rent|electric|wifi|internet|clean/i, "home"], [/grocer/i, "groceries"], [/taxi|flight|tram|uber|train/i, "travel"], [/airbnb|hotel|villa/i, "stay"], [/dinner|lunch|brunch|coffee|pizza/i, "food"], [/museum|ticket/i, "fun"]]
+const demoCategory = (id: string, name: string) => demoCategories[id] ?? DEMO_WORDS.find(([words]) => words.test(name))?.[1] ?? "other"
+
 const DEMO_WRAPPED: Record<string, Wrapped> = {
   "g-trip": {
     offer: "ready",
@@ -415,6 +420,7 @@ export async function resolveDemoRequest(
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
     if (sub === "recurring") return json([])
     if (sub === "memories") return json(demoMemories)
+    if (sub === "categories") return json(Object.fromEntries(group.transactions.map((t) => [t.id, demoCategory(t.id, t.description)])))
     if (sub === "history") return json({ group_id: group.id, exists: true, events: [], names: {} })
     if (sub === "budget") {
       if (method === "PUT") demoBudgets[group.id] = JSON.parse(String(options.body))
@@ -437,6 +443,28 @@ export async function resolveDemoRequest(
     }
     // members / placeholders / settings mutations — accept quietly.
     return json({ success: true })
+  }
+
+  const categoryMatch = path.match(/^\/expenses\/([^/]+)\/category$/)
+  if (categoryMatch) {
+    demoCategories[categoryMatch[1]] = JSON.parse(String(options.body)).category
+    return json({ success: true })
+  }
+
+  if (path === "/spending") {
+    const bills = allTxs().filter((t) => t.type !== "PAYMENT")
+    const inEuros = (amount: number, currency: string) => (amount / DEMO_RATES[currency]) * DEMO_RATES.EUR
+    return json({
+      currency: "EUR",
+      is_estimate: bills.some((t) => t.currency !== "EUR"),
+      bills: bills.map((t) => ({
+        id: t.id, group_id: t.group_id, description: t.description, date: t.date.slice(0, 10), category: demoCategory(t.id, t.description), repeats: false,
+        share: inEuros(t.splits.find((s) => s.user_id === ME.id)?.amount ?? 0, t.currency),
+        paid: t.paid_by_user.id === ME.id ? inEuros(t.total_amount, t.currency) : 0,
+        with: t.splits.map((s) => s.user_id).filter((id) => id !== ME.id),
+      })),
+      people: [...new Map(store.groups.flatMap((g) => g.members).filter((m) => m.id !== ME.id).map((m) => [m.id, { id: m.id, name: m.name }])).values()],
+    })
   }
 
   if (path === "/expenses/explain" && method === "POST") {

@@ -590,7 +590,7 @@ export const useUpdateGroup = (groupId: string) => {
 
 // Returned by onSuccess so a mutation stays pending until fresh balances have loaded.
 export const invalidateBalances = (queryClient: QueryClient) => Promise.all([
-    ...["group", "groups", "dashboard", "friends", "expense"].map((key) =>
+    ...["group", "groups", "dashboard", "friends", "expense", "spending"].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] })
     ),
     // These only load when asked for, so an outdated one has to go away.

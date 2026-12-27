@@ -6,7 +6,7 @@ const FORMAT = 2
 const KEEP_FOR = 30 * 24 * 60 * 60 * 1000
 const WRITE_EVERY = 1500
 /** What is worth having without a connection. */
-const KEPT = ["dashboard", "groups", "group", "friends", "expense", "comments"]
+const KEPT = ["dashboard", "groups", "group", "friends", "expense", "comments", "spending"]
 
 interface Saved {
   format: number

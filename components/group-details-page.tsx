@@ -27,7 +27,7 @@ import { ExpenseTimelineView } from "@/components/expense-timeline-view"
 import { BalancesView } from "@/components/balances-view"
 import { BreakdownView } from "@/components/breakdown-view"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
-import { GroupChartsView } from "@/components/group-charts-view"
+import { TrendsView } from "@/components/trends-view"
 import { ExpenseInsightsView } from "@/components/expense-insights-view"
 import { TeaView } from "@/components/tea-view"
 import { OwlBar, OwlButton, WhoseTurn } from "@/components/whose-turn"
@@ -375,7 +375,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
           <TabsContent value="trends" className="mt-0">
             {currencyTabs}
-            {activeTab === "trends" && <GroupChartsView expenses={statsExpenses} currency={statsCurrency} />}
+            {activeTab === "trends" && <TrendsView key={statsCurrency} groupId={groupId} expenses={statsExpenses} currency={statsCurrency} currentUserId={currentUserId} />}
           </TabsContent>
 
           <TabsContent value="insights" className="mt-0">

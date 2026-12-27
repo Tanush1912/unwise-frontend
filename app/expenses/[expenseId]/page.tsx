@@ -12,6 +12,7 @@ import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
 import { BillMemory } from "@/components/bill-memory"
+import { CategoryPicker } from "@/components/category-picker"
 import { RepeatDrawer } from "@/components/recurring"
 import { questionOf } from "@/components/waiting"
 import { EVERY, useRecurring, useStopRepeating } from "@/hooks/use-recurring"
@@ -242,6 +243,7 @@ export default function ExpensePage() {
                                         : expense.paidBy.name}
                                 </span>
                             </div>
+                            {expense.group_id && expense.type === "expense" && !expense.isWaiting && <CategoryPicker groupId={expense.group_id} expenseId={expense.id} />}
                         </div>
 
                         {/* Split Details */}
