@@ -16,7 +16,8 @@ import { authFetch } from "@/lib/auth-fetch"
 import { supabase } from "@/lib/supabase"
 import { toast } from "sonner"
 import { useAvatarUpload } from "@/hooks/use-avatar-upload"
-import { useDashboard } from "@/hooks/use-groups"
+import { useDashboard, useWaiting } from "@/hooks/use-groups"
+import { forgetAll } from "@/lib/outbox"
 import {
     Dialog,
     DialogContent,
@@ -33,6 +34,8 @@ export default function ProfilePage() {
     const [isDeleting, setIsDeleting] = useState(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const queryClient = useQueryClient()
+    const unsent = useWaiting().length
+    const [isAskingUnsent, setIsAskingUnsent] = useState(false)
     const { uploadAvatar, isUploading: isUploadingAvatar } = useAvatarUpload()
     const { data } = useDashboard()
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -93,6 +96,7 @@ export default function ProfilePage() {
 
             if (response.ok) {
                 toast.success(data.message || "Account deleted successfully")
+                await forgetAll(user!.id).catch(() => {})
                 await signOut()
                 router.push("/")
             } else if (response.status === 403) {
@@ -205,7 +209,7 @@ export default function ProfilePage() {
                     </Button>
 
                     <Button
-                        onClick={() => signOut()}
+                        onClick={() => (unsent > 0 ? setIsAskingUnsent(true) : signOut())}
                         className="w-full bg-orange-600 hover:bg-orange-700 text-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] font-black py-7 text-lg rounded-2xl active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
                     >
                         <LogOut className="mr-2 h-6 w-6" />
@@ -222,6 +226,24 @@ export default function ProfilePage() {
                     </Button>
                 </div>
             </div>
+
+            <Dialog open={isAskingUnsent} onOpenChange={setIsAskingUnsent}>
+                <DialogContent aria-describedby={undefined} className="border-4 border-black sm:max-w-[425px] p-6">
+                    <DialogHeader>
+                        <DialogTitle className="text-2xl font-black text-center">{unsent === 1 ? "1 change is" : `${unsent} changes are`} only on this phone</DialogTitle>
+                    </DialogHeader>
+                    <DialogFooter className="flex-col sm:flex-col gap-3 mt-4">
+                        <Button onClick={() => setIsAskingUnsent(false)} className="h-14 rounded-xl font-black">Stay signed in</Button>
+                        <Button
+                            variant="outline"
+                            onClick={() => forgetAll(user!.id).catch(() => {}).then(signOut)}
+                            className="border-2 border-black font-black h-14 rounded-xl text-red-600 hover:bg-gray-100"
+                        >
+                            Sign out and lose {unsent === 1 ? "it" : "them"}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
 
             <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
                 <DialogContent className="border-4 border-black sm:max-w-[425px] p-6">

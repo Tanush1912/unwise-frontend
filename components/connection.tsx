@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useSyncExternalStore } from "react"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { onlineManager, useQueryClient } from "@tanstack/react-query"
 import { CloudOff } from "lucide-react"
 import { toast } from "sonner"
@@ -10,7 +10,8 @@ import { Owl } from "@/components/owl"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useWaiting } from "@/hooks/use-groups"
 import { authFetch, serverReach } from "@/lib/auth-fetch"
-import { keepAppOnPhone } from "@/lib/offline-shell"
+import { questionOf } from "@/components/waiting"
+import { keepAppOnPhone, reportStart } from "@/lib/offline-shell"
 import { loadOutbox, sendOutbox } from "@/lib/outbox"
 
 const useIsOnline = () => {
@@ -28,12 +29,24 @@ export const NotOnPhone = ({ onRetry }: { onRetry: () => void }) => (
   </div>
 )
 
+/** For what the phone still shows after loading the newest failed. */
+export const OldData = ({ onRetry }: { onRetry: () => void }) => {
+  // "No connection" says it already.
+  if (!useIsOnline()) return null
+  return (
+    <button onClick={onRetry} className="flex w-full items-center justify-between gap-3 border-b-2 border-black bg-[#FFF6CC] px-5 py-3 text-left font-bold active:opacity-70 transition-opacity">
+      <span>This may be out of date</span> <span className="underline underline-offset-4">Try again</span>
+    </button>
+  )
+}
+
 const TRY_EVERY = 5_000
 
 /** Sends what was changed without a connection as soon as there is one. */
 const useSendWaiting = () => {
   const { user } = useAuth()
   const queryClient = useQueryClient()
+  const router = useRouter()
   const count = useWaiting().filter((item) => !item.problem).length
 
   useEffect(() => { loadOutbox() }, [])
@@ -41,7 +54,10 @@ const useSendWaiting = () => {
     if (!user || count === 0) return
     const send = async () => {
       if (!navigator.onLine) return
-      const sent = await sendOutbox(user.id)
+      const { count: sent, problems, refused } = await sendOutbox(user.id)
+      // The question itself is on the group's page, and that can be anywhere from here.
+      problems.forEach((item) => toast(questionOf(item), { duration: 10_000, action: { label: "Decide", onClick: () => router.push(`/groups/${item.groupId}`) } }))
+      refused.forEach((message) => toast.error(message))
       if (sent === 0) return
       await invalidateBalances(queryClient)
       toast.success(sent === 1 ? "Your bill is saved for everyone now" : `Your ${sent} bills are saved for everyone now`)
@@ -57,7 +73,7 @@ const useSendWaiting = () => {
       window.removeEventListener("online", send)
       document.removeEventListener("visibilitychange", onShow)
     }
-  }, [user?.id, count, queryClient])
+  }, [user?.id, count, queryClient, router])
 }
 
 /** Says when there is no connection, and keeps the newest version of the app on the phone. */
@@ -74,6 +90,7 @@ export const Connection = () => {
   }, [isOnline])
 
   useEffect(() => {
+    reportStart()
     // After the first screen is there.
     const timer = setTimeout(keepAppOnPhone, 4000)
     const onShow = () => { if (document.visibilityState === "visible") keepAppOnPhone() }

@@ -5,7 +5,7 @@ import { useRouter, useParams } from "next/navigation"
 import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { useQueryClient } from "@tanstack/react-query"
-import { useExpenseDetails, useDeleteExpense } from "@/hooks/use-groups"
+import { useExpenseDetails, useDeleteExpense, useWaiting } from "@/hooks/use-groups"
 import { useRouteId } from "@/hooks/use-route-id"
 import { useRestoreBill } from "@/hooks/use-history"
 import { formatMoney } from "@/lib/currency"
@@ -13,10 +13,11 @@ import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
 import { BillMemory } from "@/components/bill-memory"
 import { RepeatDrawer } from "@/components/recurring"
+import { questionOf } from "@/components/waiting"
 import { EVERY, useRecurring, useStopRepeating } from "@/hooks/use-recurring"
 import { ExpenseChat } from "@/components/expense-chat"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
-import { ChevronLeft, CloudOff, History, MoreVertical, Repeat, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
+import { ChevronLeft, ChevronRight, CloudOff, History, MoreVertical, Repeat, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -52,6 +53,7 @@ export default function ExpensePage() {
     const restore = useRestoreBill()
     const expenseId = useRouteId(params.expenseId as string)
     const { data: expense, isLoading, isError, refetch } = useExpenseDetails(expenseId)
+    const problem = useWaiting().find((item) => item.expenseId === expenseId && item.problem)
     const { data: recurring } = useRecurring(expense?.group_id)
     const repeating = recurring?.find((r) => r.id === expense?.recurring_id)
     const stopRepeating = useStopRepeating()
@@ -288,9 +290,13 @@ export default function ExpensePage() {
                             </div>
                         )}
 
-                        {expense.isWaiting && (
+                        {expense.isWaiting && (problem ? (
+                            <button onClick={() => router.push(`/groups/${problem.groupId}`)} className="flex w-full items-center justify-between gap-3 rounded-xl border-2 border-black bg-[#FFD60A] px-4 py-3 text-left font-bold active:scale-[0.98] transition-transform">
+                                {questionOf(problem)} <ChevronRight className="h-5 w-5 shrink-0" strokeWidth={3} />
+                            </button>
+                        ) : (
                             <p className="flex items-center justify-center gap-2 rounded-xl border-2 border-dashed border-black px-4 py-3 font-bold"><CloudOff className="h-5 w-5 shrink-0" strokeWidth={2.5} /> Only on this phone until you&apos;re online</p>
-                        )}
+                        ))}
 
                         {expense.group_id && expense.type === "expense" && !expense.isWaiting && <BillMemory groupId={expense.group_id} expenseId={expense.id} />}
 

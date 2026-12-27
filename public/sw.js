@@ -4,6 +4,7 @@
 /** One page stands for all groups or bills. It finds out from the address which one to show. */
 const PAGES = [
   [/^\/$/, "/"],
+  [/^\/login$/, "/login"],
   [/^\/groups$/, "/groups"],
   [/^\/friends$/, "/friends"],
   [/^\/search$/, "/search"],
@@ -22,6 +23,33 @@ const NO_CONNECTION = `<!doctype html><meta charset="utf-8"><meta name="viewport
 <title>Unwise</title><body style="margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;font:900 24px system-ui;text-align:center;background:#FFD60A">
 <p style="margin:0 24px">No connection</p><button onclick="location.reload()" style="font:700 16px system-ui;padding:16px 28px;border:0;border-radius:12px;background:#000;color:#fff">Try again</button>`
 
+/** The app removes this once it has started. */
+const STARTS = "unwise-starts"
+const MAX_FAILED = 3
+const countStart = async () => {
+  const cache = await caches.open(STARTS)
+  const failed = Number(await (await cache.match("/count"))?.text() ?? 0)
+  await cache.put("/count", new Response(String(failed + 1)))
+  return failed
+}
+
+const openPage = async (request, path) => {
+  const page = PAGES.find(([pattern]) => pattern.test(path))?.[1]
+  const saved = page && await caches.match(page)
+  if (saved && await countStart().catch(() => 0) < MAX_FAILED) return saved
+  try {
+    const answer = await fetch(request)
+    // A saved version that cannot start can also not update itself, so it has to go.
+    if (saved && answer.ok) await Promise.all((await caches.keys()).map((key) => caches.delete(key)))
+    return answer
+  } catch {
+    if (saved) return saved
+    // An app that was installed from an invite always starts there. Its owner is a member by now.
+    if (/^\/[jf]\/[^/]+\/join$/.test(path) && await caches.match("/")) return Response.redirect("/", 302)
+    return new Response(NO_CONNECTION, { headers: { "Content-Type": "text/html" } })
+  }
+}
+
 self.addEventListener("install", () => self.skipWaiting())
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()))
 
@@ -32,11 +60,6 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(caches.match(url.pathname).then((saved) => saved ?? fetch(request)))
   } else if (request.mode === "navigate") {
-    const page = PAGES.find(([pattern]) => pattern.test(url.pathname))?.[1]
-    event.respondWith(
-      (page ? caches.match(page) : Promise.resolve())
-        .then((saved) => saved ?? fetch(request))
-        .catch(() => new Response(NO_CONNECTION, { headers: { "Content-Type": "text/html" } }))
-    )
+    event.respondWith(openPage(request, url.pathname))
   }
 })
