@@ -345,7 +345,13 @@ export const useGroupDetails = (groupId?: string) => {
         },
         enabled: !!groupId && !!user?.id,
     })
-    const data = useMemo(() => query.data && { ...query.data, expenses: withWaiting(query.data.expenses, waiting, query.data.group.members, user?.id) }, [query.data, waiting, user?.id])
+    const arrived = useOutbox((outbox) => outbox.arrived)
+    const data = useMemo(() => {
+        if (!query.data) return query.data
+        // What was just sent stays on the screen until the list with it has been loaded.
+        const notLoaded = arrived.filter((item) => item.groupId === groupId && item.userId === user?.id && item.at > query.dataUpdatedAt && !waiting.some((other) => other.expenseId === item.expenseId))
+        return { ...query.data, expenses: withWaiting(query.data.expenses, [...waiting, ...notLoaded], query.data.group.members, user?.id) }
+    }, [query.data, query.dataUpdatedAt, waiting, arrived, groupId, user?.id])
     return { ...query, data }
 }
 
