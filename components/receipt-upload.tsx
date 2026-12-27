@@ -26,6 +26,7 @@ interface ScanReceiptResponse {
   receipt_image_url?: string
   adjustments?: SavedAdjustment[]
   currency?: string
+  place?: string
 }
 
 export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
@@ -79,6 +80,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         // Some receipts have no readable total.
         totalAmount: data.total || workOutBill(receiptItems, adjustments).sum,
         receiptImageUrl: data.receipt_image_url || null,
+        place: data.place ?? "",
         ...taxes,
       })
 

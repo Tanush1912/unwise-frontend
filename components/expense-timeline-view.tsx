@@ -1,13 +1,14 @@
 "use client"
 
 import { Expense } from "@/components/group-details-page"
-import { Pizza, Beer, UtensilsCrossed, Banknote, Car, ShoppingBag, Coffee, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, Pencil, User, Users } from "lucide-react"
+import { Pizza, Beer, UtensilsCrossed, Banknote, Car, ShoppingBag, Coffee, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, MapPin, Pencil, User, Users } from "lucide-react"
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
 import { ChangeLine, changesOf } from "@/components/bill-history"
 import { useGroupHistory } from "@/hooks/use-history"
+import { Memory, useMemories } from "@/hooks/use-memories"
 import { BillEvent, describeEvent } from "@/lib/history"
 
 function formatTime(time: string): string {
@@ -46,6 +47,7 @@ export const ExpenseTimelineView = ({
   const [viewMode, setViewMode] = useState<"personal" | "group">("personal")
 
   const { data: history } = useGroupHistory(groupId)
+  const { data: memories } = useMemories(groupId)
   const nameOf = (id: string) => (id === currentUserId ? "You" : history?.names[id] ?? "Someone who left")
 
   // A change shows on the day it was made, which can be long after the bill.
@@ -143,6 +145,7 @@ export const ExpenseTimelineView = ({
                         currentUserId={currentUserId}
                         onClick={() => router.push(`/expenses/${expense.id}`)}
                         viewMode={viewMode}
+                        memory={memories?.[expense.id]}
                       />
                     ) : (
                       <TimelineChange key={event.id} event={event} nameOf={nameOf} onClick={() => router.push(`/expenses/${event.expense_id}/history`)} />
@@ -159,6 +162,7 @@ export const ExpenseTimelineView = ({
 }
 
 const MAX_CHANGES = 3
+const MAX_THUMBS = 3
 
 function TimelineChange({ event, nameOf, onClick }: { event: BillEvent; nameOf: (id: string) => string; onClick: () => void }) {
   const changes = changesOf(event, nameOf)
@@ -182,11 +186,13 @@ function TimelineItem({
   currentUserId,
   onClick,
   viewMode,
+  memory,
 }: {
   expense: Expense
   currentUserId: string
   onClick: () => void
   viewMode: "personal" | "group"
+  memory?: Memory
 }) {
   const isRepayment = expense.type === "repayment"
   const amount = expense.user_net_amount || 0
@@ -337,6 +343,21 @@ function TimelineItem({
               )}
             </div>
           </div>
+
+          {memory?.place && <p className="mt-2 flex items-center gap-1.5 font-bold"><MapPin className="h-4 w-4 shrink-0" strokeWidth={2.5} /> <span className="min-w-0 break-words">{memory.place}</span></p>}
+          {memory?.note && <p className="mt-2 line-clamp-4 whitespace-pre-wrap break-words font-medium">{memory.note}</p>}
+          {!!memory?.photos.length && (
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {memory.photos.slice(0, MAX_THUMBS).map((photo, i) => (
+                <span key={photo.id} className="relative aspect-square overflow-hidden rounded-lg border-2 border-black bg-gray-100">
+                  <img src={photo.thumb_url} alt="" loading="lazy" className="h-full w-full object-cover" />
+                  {i === MAX_THUMBS - 1 && memory.photos.length > MAX_THUMBS && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-black/60 text-xl font-black text-white">+{memory.photos.length - MAX_THUMBS}</span>
+                  )}
+                </span>
+              ))}
+            </div>
+          )}
 
           {!isRepayment && (
             <div className="mt-3 pt-3 border-t-2 border-black">

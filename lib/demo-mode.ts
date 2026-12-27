@@ -7,6 +7,7 @@
 // session so in-app navigation keeps working).
 
 import type { Wrapped } from "@/hooks/use-wrapped"
+import type { Memories } from "@/hooks/use-memories"
 import type { BudgetPlan } from "./budget"
 import { balancesFromDebts, Debt, formatMoney, sumByCurrency } from "./currency"
 
@@ -277,6 +278,8 @@ const DEMO_TEA: Record<string, { roast: string; awards: Array<{ key: string; tit
   },
 }
 
+const demoMemories: Memories = {}
+
 const demoBudgets: Record<string, BudgetPlan> = {}
 
 const DEMO_WRAPPED: Record<string, Wrapped> = {
@@ -410,6 +413,7 @@ export async function resolveDemoRequest(
     if (sub === "suggestions") return json([])
     if (sub?.startsWith("tab")) return method === "GET" ? json(null) : json({ error: "Live tabs need an account." }, 400)
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
+    if (sub === "memories") return json(demoMemories)
     if (sub === "history") return json({ group_id: group.id, exists: true, events: [], names: {} })
     if (sub === "budget") {
       if (method === "PUT") demoBudgets[group.id] = JSON.parse(String(options.body))
@@ -443,6 +447,13 @@ export async function resolveDemoRequest(
       before: [],
       after: [],
     })
+  }
+
+  const memoryMatch = path.match(/^\/expenses\/([^/]+)\/(memory|photos)/)
+  if (memoryMatch) {
+    if (memoryMatch[2] === "photos") return json({ error: "Photos need an account." }, 400)
+    demoMemories[memoryMatch[1]] = { ...JSON.parse(String(options.body)), photos: [] }
+    return json({ success: true })
   }
 
   const historyMatch = path.match(/^\/expenses\/([^/]+)\/history$/)

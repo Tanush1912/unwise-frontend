@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
@@ -36,6 +36,8 @@ import { SuggestionsBar } from "@/components/suggestions-bar"
 import { TabBar } from "@/components/tab-bar"
 import { BudgetBar, BudgetDrawer } from "@/components/budget"
 import { useBudget } from "@/hooks/use-budget"
+import { useMemories } from "@/hooks/use-memories"
+import { stopsOf } from "@/lib/stops"
 import { useOpenTab } from "@/hooks/use-tab"
 import { tileTotal } from "@/lib/tab-items"
 import { WrappedBar } from "@/components/wrapped-entry"
@@ -95,10 +97,12 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const { data: openTab } = useOpenTab(groupId)
   const { data: budget } = useBudget(groupId)
   const [isBudgetOpen, setIsBudgetOpen] = useState(false)
-  const answerTrip = useAnswerTrip(groupId ?? "")
-  const showStory = useShowStory(groupId ?? "")
   /** Has dates when someone asked for the story themselves, so the others have not seen it. */
   const [story, setStory] = useState<{ facts: WrappedFacts; dates?: { from: string; to: string } } | null>(null)
+  const { data: memories } = useMemories(groupId)
+  const stops = useMemo(() => (story && memories ? stopsOf(expenses, memories, story.facts.from, story.facts.to) : []), [story, memories])
+  const answerTrip = useAnswerTrip(groupId ?? "")
+  const showStory = useShowStory(groupId ?? "")
   const [isCodeOpen, setIsCodeOpen] = useState(false)
   const [seenTrip, setSeenTrip] = useState<string | null>(null)
   const offer = hasStory(wrapped) && wrapped.offer_key !== seenTrip ? wrapped.offer : undefined
@@ -382,6 +386,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           <WrappedStory
             title={group.name}
             facts={story.facts}
+            stops={stops}
             members={group.members}
             onClose={closeStory}
             onShowGroup={story.dates && (() => showStory.mutate(story.dates!, {

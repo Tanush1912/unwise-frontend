@@ -199,7 +199,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
           <Button
             disabled={total <= 0 || total > MAX_AMOUNT}
             onClick={() => {
-              setReceipt({ receiptImageUrl: null, totalAmount: total, tax: 0, cgst: 0, sgst: 0, serviceCharge: 0, adjustments: [] })
+              setReceipt({ receiptImageUrl: null, totalAmount: total, tax: 0, cgst: 0, sgst: 0, serviceCharge: 0, adjustments: [], place: "" })
               finish(priced.filter(({ price }) => price > 0).map(({ tile, price }) => ({ name: tile.name, price, tile })), currency)
             }}
             className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold"

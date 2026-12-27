@@ -10,6 +10,7 @@ import { useRestoreBill } from "@/hooks/use-history"
 import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
+import { BillMemory } from "@/components/bill-memory"
 import { ExpenseChat } from "@/components/expense-chat"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
 import { ChevronLeft, History, MoreVertical, Trash2, Edit, AlertCircle, RefreshCw } from "lucide-react"
@@ -263,6 +264,8 @@ export default function ExpensePage() {
                                 </button>
                             </div>
                         )}
+
+                        {expense.group_id && expense.type === "expense" && <BillMemory groupId={expense.group_id} expenseId={expense.id} />}
 
                         <div className="text-center text-xs font-bold text-gray-400 uppercase tracking-widest">
                             {format(parseISO(expense.full_date), "MMMM d, yyyy • h:mm a")}

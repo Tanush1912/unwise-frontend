@@ -35,9 +35,11 @@ import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, saveAdjustments
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
+import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
 
 interface SavedExpense {
+  id: string
   updated_at: string
   description: string
   total_amount: number
@@ -361,6 +363,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       const saved = await response.json() as SavedExpense
       if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
       else toast.success(expenseId ? "Expense updated!" : "Expense added!")
+      const { place } = useExpenseStore.getState()
+      // The expense is saved either way, and the place can still be added later.
+      if (place && !expenseId) await saveMemory(saved.id, { place, note: "" }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
       await invalidateBalances(queryClient)

@@ -18,11 +18,13 @@ export interface TaxDetails {
 /** The receipt being worked on. Everything else about an expense lives in the form itself. */
 interface ExpenseState extends TaxDetails {
   receiptImageUrl: string | null
+  /** Where the receipt is from. */
+  place: string
   receiptItems: ReceiptItem[]
   adjustments: Adjustment[]
   totalAmount: number
 
-  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "receiptItems" | "adjustments" | "totalAmount"> & TaxDetails>) => void
+  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount"> & TaxDetails>) => void
   setReceiptItems: (items: ReceiptItem[]) => void
   updateReceiptItem: (id: string, updates: Partial<ReceiptItem>) => void
   /** Adds or replaces it. */
@@ -35,6 +37,7 @@ interface ExpenseState extends TaxDetails {
 
 const emptyReceipt = {
   receiptImageUrl: null,
+  place: "",
   receiptItems: [],
   adjustments: [],
   totalAmount: 0,
