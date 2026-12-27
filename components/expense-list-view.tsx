@@ -1,7 +1,7 @@
 "use client"
 
 import { Expense } from "@/components/group-details-page"
-import { format, parseISO } from "date-fns"
+import { format, isThisYear, parseISO } from "date-fns"
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Pizza, Beer, Coffee, UtensilsCrossed, Car, ShoppingBag, Banknote, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, CloudOff } from "lucide-react"
@@ -13,6 +13,8 @@ interface ExpenseListViewProps {
   currentUserId: string
 }
 import { VList } from "virtua"
+
+export const dayName = (day: Date) => format(day, isThisYear(day) ? "EEEE, MMMM d" : "EEEE, MMMM d, yyyy")
 
 export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProps) => {
   const router = useRouter()
@@ -113,7 +115,7 @@ export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProp
             return (
               <div key={item.id} className="px-4 py-2 bg-gray-50 border-b border-black">
                 <h3 className="text-xs font-semibold text-muted-foreground">
-                  {isToday ? "Today" : format(parseISO(date), "EEEE, MMMM d")}
+                  {isToday ? "Today" : dayName(parseISO(date))}
                 </h3>
               </div>
             )

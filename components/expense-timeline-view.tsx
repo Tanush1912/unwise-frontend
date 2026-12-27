@@ -4,8 +4,10 @@ import { Expense } from "@/components/group-details-page"
 import { Pizza, Beer, UtensilsCrossed, Banknote, Car, ShoppingBag, Coffee, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, MapPin, Pencil, User, Users } from "lucide-react"
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
+import { WindowVirtualizer } from "virtua"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
+import { dayName } from "@/components/expense-list-view"
 import { ChangeLine, changesOf } from "@/components/bill-history"
 import { useGroupHistory } from "@/hooks/use-history"
 import { Memory, useMemories } from "@/hooks/use-memories"
@@ -24,7 +26,7 @@ function formatTime(time: string): string {
   }
 }
 
-import { format, parseISO, isSameDay } from "date-fns"
+import { parseISO, format } from "date-fns"
 
 interface ExpenseTimelineViewProps {
   groupId: string
@@ -118,13 +120,14 @@ export const ExpenseTimelineView = ({
           {/* Timeline line */}
           <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-black z-0" />
 
-          <div className="space-y-8">
+          {/* Only the days near the screen exist: a phone froze for seconds on a few thousand bills. */}
+          <WindowVirtualizer>
             {groupedByDate.map(([dateKey, entries]) => {
               const todayKey = format(new Date(), "yyyy-MM-dd")
               const isToday = dateKey === todayKey
               const date = parseISO(dateKey)
               return (
-                <div key={dateKey} className="relative">
+                <div key={dateKey} className="relative pb-8">
                   {/* Date Header */}
                   <div className="sticky top-0 z-10 py-2 mb-4 group/header">
                     {/* Header Background */}
@@ -133,7 +136,7 @@ export const ExpenseTimelineView = ({
                     <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-black" />
 
                     <div className="relative ml-16 inline-block bg-black text-white px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-widest italic border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
-                      {isToday ? "Today" : format(date, "EEEE, MMMM d")}
+                      {isToday ? "Today" : dayName(date)}
                     </div>
                   </div>
 
@@ -154,7 +157,7 @@ export const ExpenseTimelineView = ({
                 </div>
               )
             })}
-          </div>
+          </WindowVirtualizer>
         </div>
       </div>
     </div>
