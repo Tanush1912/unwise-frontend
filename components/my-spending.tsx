@@ -67,14 +67,13 @@ export const MySpending = () => {
   const { data: groups = [] } = useGroups()
 
   if (isLoading) return <div className="space-y-4 px-5"><Skeleton className="h-20" /><Skeleton className="h-40" /></div>
-  if (!spending) {
-    return !isError ? null : (
-      <div className="px-5 py-6">
-        <p className="font-bold">Could not load your spending</p>
-        <button onClick={() => refetch()} className="h-11 font-bold underline decoration-2 underline-offset-4">Try again</button>
-      </div>
-    )
-  }
+  const failed = isError && (
+    <div className="px-5 pb-4">
+      <p className="font-bold">{spending ? "This may be out of date" : "Could not load your spending"}</p>
+      <button onClick={() => refetch()} className="h-11 font-bold underline decoration-2 underline-offset-4">Try again</button>
+    </div>
+  )
+  if (!spending) return failed || null
   const { bills } = spending
   if (bills.length === 0) return null
 
@@ -90,6 +89,7 @@ export const MySpending = () => {
   return (
     <div className="pb-4">
       <h2 className="px-5 pb-3 text-xl font-black tracking-tight">Last 12 months</h2>
+      {failed}
       <dl className="grid grid-cols-2 border-t-2 border-black">
         {[["Your share", add(bills, (b) => b.share)] as const, ["You paid", add(bills, (b) => b.paid)] as const].map(([label, amount], i) => (
           <div key={label} className={cn("px-5 py-4", i > 0 && "border-l-2 border-black")}>

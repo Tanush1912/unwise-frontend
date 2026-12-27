@@ -95,7 +95,7 @@ export const AddFriendDialog = ({ isOpen, onClose }: AddFriendDialogProps) => {
                                     </div>
                                     <Button
                                         size="sm"
-                                        onClick={() => handleAddFriend(searchQuery.includes("@") ? searchQuery.trim().toLowerCase() : user.id)}
+                                        onClick={() => handleAddFriend(user.email)}
                                         disabled={isAdding}
                                         className="h-9 w-9 p-0 rounded-lg border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-[1px] active:shadow-none hover:bg-blue-50"
                                     >

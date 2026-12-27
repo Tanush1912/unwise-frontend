@@ -32,17 +32,26 @@ export const workOutBill = (items: ReceiptItem[], adjustments: Adjustment[]) => 
   const amounts = new Map<string, number>()
   /** What each discount, charge or tax came to on each line. */
   const perItem = new Map<string, Map<string, number>>()
+  /** What the items of each one cost before it. */
+  const bases = new Map<string, number>()
   ORDER.forEach((kind) => adjustments.filter((a) => a.kind === kind).forEach((a) => {
     const scope = items.filter((item) => !a.itemIds || a.itemIds.includes(item.id))
     const base = scope.reduce((sum, item) => sum + Math.max(costs.get(item.id)!, 0), 0)
     const amount = a.percent === undefined ? a.amount : cents((base * a.percent) / 100)
     amounts.set(a.id, amount)
+    bases.set(a.id, base)
     if (base <= 0) return
     const factor = Math.max(0, 1 + ((kind === "discount" ? -1 : 1) * amount) / base)
     perItem.set(a.id, new Map(scope.map((item) => [item.id, (amount * Math.max(costs.get(item.id)!, 0)) / base])))
     scope.forEach((item) => { if (costs.get(item.id)! > 0) costs.set(item.id, costs.get(item.id)! * factor) })
   }))
-  return { costs, amounts, perItem, sum: cents([...costs.values()].reduce((sum, cost) => sum + cost, 0)) }
+  return { costs, amounts, perItem, bases, sum: cents([...costs.values()].reduce((sum, cost) => sum + cost, 0)) }
+}
+
+/** A discount that takes more off than its items cost. The rest of it would get lost without a word. */
+export const tooLargeDiscount = (items: ReceiptItem[], adjustments: Adjustment[]) => {
+  const { amounts, bases } = workOutBill(items, adjustments)
+  return adjustments.find((a) => a.kind === "discount" && amounts.get(a.id)! > bases.get(a.id)! + 0.005)
 }
 
 /**
