@@ -29,6 +29,7 @@ interface ScanReceiptResponse {
   adjustments?: SavedAdjustment[]
   currency?: string
   place?: string
+  rounding?: number
   /** The printed numbers do not explain the total. */
   unsure?: boolean
 }
@@ -96,6 +97,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
           receiptItems,
           adjustments: withoutIncluded(receiptItems, scannedAdjustments, total),
           totalAmount: total,
+          rounding: total === data.total ? data.rounding ?? 0 : 0,
           receiptImageUrl: data.receipt_image_url || null,
           place: data.place ?? "",
           ...taxes,

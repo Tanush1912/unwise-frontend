@@ -25,7 +25,7 @@ export const RecurringDrawer = ({ bills, isOpen, onClose }: { bills: RecurringBi
                   <p className="truncate text-lg font-black">{b.bill.description}</p>
                   <p className="font-medium text-black/60">{formatMoney(b.bill.amount, b.bill.currency)} {EVERY[b.every].toLowerCase()}</p>
                   {b.problem
-                    ? <p className="font-bold text-red-600">{b.problem} Add it again with the right people.</p>
+                    ? <p className="font-bold text-red-600">{b.problem} Add it again.</p>
                     : <p className="font-medium text-black/60">Next on {day(b.next_on)}</p>}
                 </div>
                 <button

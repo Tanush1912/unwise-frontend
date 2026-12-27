@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { Adjustment, ROUNDING, workOutBill } from "@/lib/bill"
+import { Adjustment, workOutBill } from "@/lib/bill"
 
 export interface ReceiptItem {
   id: string
@@ -23,8 +23,10 @@ interface ExpenseState extends TaxDetails {
   receiptItems: ReceiptItem[]
   adjustments: Adjustment[]
   totalAmount: number
+  /** What the receipt itself says it was rounded by. */
+  rounding: number
 
-  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount"> & TaxDetails>) => void
+  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount" | "rounding"> & TaxDetails>) => void
   setReceiptItems: (items: ReceiptItem[]) => void
   updateReceiptItem: (id: string, updates: Partial<ReceiptItem>) => void
   /** Adds or replaces it. */
@@ -41,11 +43,15 @@ const emptyReceipt = {
   receiptItems: [],
   adjustments: [],
   totalAmount: 0,
+  rounding: 0,
   tax: 0,
   cgst: 0,
   sgst: 0,
   serviceCharge: 0,
 }
+
+/** Up to this much, a bill that adds up was only rounded. */
+const ROUNDING = 1
 
 type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount">
 

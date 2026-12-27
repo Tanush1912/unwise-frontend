@@ -1,4 +1,5 @@
 import type { Expense } from "@/hooks/use-groups"
+import { loadAdjustments, workOutBill } from "@/lib/bill"
 
 /** What a bill was for. The server only knows these. */
 export const CATEGORIES = {
@@ -83,18 +84,18 @@ export const monthChange = (bills: Spend[], month: string, today: string) => {
   return previous > 0 && current > 0 ? { before, untilDay, change: current - previous } : null
 }
 
-/** Someone's part of the taxes and tips on a bill. A tax on one dish belongs to who had it. */
+/** Someone's part of the taxes and tips on a bill, worked out like the bill itself. */
 export const extrasOf = (e: Expense, userId: string) => {
-  const items = (e.saved?.receipt_items ?? []).map((item) => ({ price: Math.max(item.price, 0), people: (item.assignments ?? []).map((a) => a.user_id) }))
-  const partOf = (positions?: number[] | null) => {
-    const scope = positions?.length ? positions.flatMap((i) => items[i] ?? []) : items
-    const total = add(scope, (item) => item.price)
-    if (total > 0 && scope.every((item) => item.people.length > 0)) return add(scope.filter((item) => item.people.includes(userId)), (item) => item.price / item.people.length) / total
-    return e.amount > 0 ? add(e.splits.filter((s) => s.userId === userId), (s) => s.amount) / e.amount : 0
+  const items = (e.saved?.receipt_items ?? []).map((item, i) => ({ id: String(i), name: item.name, price: item.price, assignedUsers: (item.assignments ?? []).map((a) => a.user_id) }))
+  const saved = e.saved?.adjustments ?? []
+  if (saved.length === 0 || items.length === 0) {
+    const part = e.amount > 0 ? add(e.splits.filter((s) => s.userId === userId), (s) => s.amount) / e.amount : 0
+    return { tax: (e.tax ?? 0) * part, tips: (e.service_charge ?? 0) * part }
   }
-  const adjustments = e.saved?.adjustments ?? []
-  if (adjustments.length === 0) return { tax: (e.tax ?? 0) * partOf(), tips: (e.service_charge ?? 0) * partOf() }
-  const of = (kind: "tax" | "charge") => add(adjustments.filter((a) => a.kind === kind), (a) => a.amount * partOf(a.items))
+  const adjustments = loadAdjustments(saved, items)
+  const { perItem } = workOutBill(items, adjustments)
+  const of = (kind: "tax" | "charge") => add(adjustments.filter((a) => a.kind === kind), (a) =>
+    add(items.filter((item) => item.assignedUsers.includes(userId)), (item) => (perItem.get(a.id)?.get(item.id) ?? 0) / item.assignedUsers.length))
   return { tax: of("tax"), tips: of("charge") }
 }
 

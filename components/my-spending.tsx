@@ -70,8 +70,10 @@ export const MySpending = () => {
   if (!spending) return null
   const now = new Date()
   const yearAgo = format(new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()), "yyyy-MM-dd")
-  // The server includes a day more, because it does not know what day it is here.
-  const bills = spending.bills.filter((b) => b.date > yearAgo)
+  const today = format(now, "yyyy-MM-dd")
+  // The server includes a day more, because it does not know what day it is here. A bill can also
+  // have a date that is still to come.
+  const bills = spending.bills.filter((b) => b.date > yearAgo && b.date <= today)
   if (bills.length === 0) return null
 
   const { currency, people } = spending

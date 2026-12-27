@@ -33,8 +33,8 @@ import { alsoChangeNext, wait, waitingFor } from "@/lib/outbox"
 import { NotOnPhone } from "@/components/connection"
 import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
-import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
-import { adjustmentsFromTaxes, loadAdjustments, ROUNDING, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
+import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit } from "@/lib/currency"
+import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
@@ -57,7 +57,7 @@ const loadSplit = (expense: SavedExpense): Split => {
   }
   // Claiming a placeholder can leave an "equal" split uneven, so the amounts decide.
   const values = Object.values(amounts)
-  if (expense.split_method === "EQUAL" && Math.max(...values) - Math.min(...values) < 0.015) {
+  if (expense.split_method === "EQUAL" && Math.max(...values) - Math.min(...values) < smallestUnit(expense.total_amount, expense.currency) * 1.5) {
     return { ...EQUAL_SPLIT, ids: splits.map((s) => s.user_id) }
   }
   return { ...EQUAL_SPLIT, method: "exact", amounts }
@@ -130,7 +130,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const isSavingRef = useRef(false)
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
 
-  const { receiptItems, adjustments, totalAmount, setReceipt, resetReceipt } = useExpenseStore()
+  const { receiptItems, adjustments, totalAmount, rounding, setReceipt, resetReceipt } = useExpenseStore()
   const [repeat, setRepeat] = useState<Every | null>(null)
   const [isRepeatOpen, setIsRepeatOpen] = useState(false)
   const { data: recurring } = useRecurring(expenseId ? internalGroupId : undefined)
@@ -331,7 +331,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const isUntouched = !!savedExpense && total === savedExpense.total_amount &&
       (isItemized ? JSON.stringify([receiptItems, adjustments]) === loadedItemsRef.current : split === loadedSplitRef.current)
     const shares = isUntouched ? loadSplit({ ...savedExpense, split_method: "EXACT_AMOUNT" }).amounts :
-      isItemized ? receiptShares(receiptItems, total, adjustments) : splitShares(split, total, members.map((m) => m.id))
+      isItemized ? receiptShares(receiptItems, total, adjustments, currency) : splitShares(split, total, members.map((m) => m.id), currency)
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
       openSplit()
@@ -339,7 +339,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     }
 
     const unexplained = isItemized && !isUntouched ? Math.round((total - workOutBill(receiptItems, adjustments).sum) * 100) / 100 : 0
-    if (Math.abs(unexplained) > ROUNDING && acceptedGapRef.current !== unexplained) {
+    if (!isRounding(unexplained - rounding, total, currency) && acceptedGapRef.current !== unexplained) {
       setGap(unexplained)
       return
     }
