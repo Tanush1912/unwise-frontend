@@ -36,7 +36,6 @@ import { PageTransition } from "@/components/page-transition"
 interface GroupMember {
     id: string
     name: string
-    balance: number
     avatar_url?: string
 }
 
@@ -82,7 +81,6 @@ export default function ExpensePage() {
                 setGroupMembers(groupData.members?.map((m: any) => ({
                     id: m.id,
                     name: m.name || m.email,
-                    balance: 0,
                     avatar_url: m.avatar_url
                 })) || [])
                 setShowSettleDialog(true)
@@ -285,9 +283,12 @@ export default function ExpensePage() {
                             setShowSettleDialog(false)
                             refetch()
                         }}
-                        prefillPayerId={expense.paidBy.id}
-                        prefillRecipientId={expense.splits[0]?.userId}
-                        prefillAmount={expense.amount}
+                        prefill={{
+                            payerId: expense.paidBy.id,
+                            recipientId: expense.splits[0]?.userId,
+                            amount: expense.amount,
+                            currency: expense.currency,
+                        }}
                         editingExpenseId={expense.id}
                     />
                 )}

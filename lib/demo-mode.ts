@@ -6,7 +6,7 @@
 // auth can never succeed. Activated by ?demo=true (persisted for the
 // session so in-app navigation keeps working).
 
-import { formatMoney } from "./currency"
+import { balancesFromDebts, Debt, formatMoney, sumByCurrency } from "./currency"
 
 const DEMO_FLAG = "unwise-demo"
 
@@ -34,7 +34,6 @@ export const DEMO_USER = {
 
 // ---------------------------------------------------------------------------
 // Fixture dataset — two groups, three friends, consistent balances.
-// Positive member.balance = they owe the demo user.
 // ---------------------------------------------------------------------------
 
 const ME = { id: "demo-user", name: "Demo User", email: "demo@unwise.app" }
@@ -166,6 +165,15 @@ const flatTxs: DemoTx[] = [
 
 const tripTxs: DemoTx[] = [
   makeTx({
+    description: "Taxi to Heathrow",
+    amount: 36,
+    paidBy: ME,
+    splitWith: [ME, MAYA, SOFIA],
+    when: daysAgo(12, 18),
+    groupId: "g-trip",
+    category: "Travel",
+  }),
+  makeTx({
     description: "Flights — LIS return",
     amount: 270.0,
     paidBy: SOFIA,
@@ -205,40 +213,53 @@ const store = {
       id: "g-flat",
       name: "Flat 4B",
       default_currency: "GBP",
-      total_balance: 14.75,
-      total_spend: 206.3,
-      has_debts: true,
-      members: [
-        { ...ME, balance: 0 },
-        { ...MAYA, balance: 24.5 },
-        { ...ARJUN, balance: -9.75 },
-      ],
+      members: [ME, MAYA, ARJUN],
       debts: [
-        { from_user: { id: MAYA.id, name: MAYA.name }, to_user: { id: ME.id, name: ME.name }, amount: 24.5 },
-        { from_user: { id: ME.id, name: ME.name }, to_user: { id: ARJUN.id, name: ARJUN.name }, amount: 9.75 },
-      ],
+        { from_user: { id: MAYA.id, name: MAYA.name }, to_user: { id: ME.id, name: ME.name }, amount: 24.5, currency: "GBP" },
+        { from_user: { id: ME.id, name: ME.name }, to_user: { id: ARJUN.id, name: ARJUN.name }, amount: 9.75, currency: "GBP" },
+      ] as Debt[],
       transactions: flatTxs,
     },
     {
       id: "g-trip",
       name: "Lisbon Trip",
       default_currency: "EUR",
-      total_balance: -32.1,
-      total_spend: 425.25,
-      has_debts: true,
-      members: [
-        { ...ME, balance: 0 },
-        { ...SOFIA, balance: -64.35 },
-        { ...MAYA, balance: 32.25 },
-      ],
+      members: [ME, SOFIA, MAYA],
       debts: [
-        { from_user: { id: ME.id, name: ME.name }, to_user: { id: SOFIA.id, name: SOFIA.name }, amount: 32.1 },
-        { from_user: { id: MAYA.id, name: MAYA.name }, to_user: { id: SOFIA.id, name: SOFIA.name }, amount: 25.5 },
-      ],
+        { from_user: { id: ME.id, name: ME.name }, to_user: { id: SOFIA.id, name: SOFIA.name }, amount: 32.1, currency: "EUR" },
+        { from_user: { id: MAYA.id, name: MAYA.name }, to_user: { id: SOFIA.id, name: SOFIA.name }, amount: 25.5, currency: "EUR" },
+        { from_user: { id: SOFIA.id, name: SOFIA.name }, to_user: { id: ME.id, name: ME.name }, amount: 12, currency: "GBP" },
+        { from_user: { id: MAYA.id, name: MAYA.name }, to_user: { id: ME.id, name: ME.name }, amount: 12, currency: "GBP" },
+      ] as Debt[],
       transactions: tripTxs,
     },
   ],
 }
+
+// Fixed rates, so the demo needs no network.
+const DEMO_RATES: Record<string, number> = { EUR: 1, GBP: 0.87, USD: 1.07, INR: 99 }
+
+const simplifyDebts = (debts: Debt[], target: string): Debt[] => {
+  const pairs = new Map<string, Debt[]>()
+  debts.forEach((d) => {
+    const key = [d.from_user.id, d.to_user.id].sort().join()
+    pairs.set(key, [...(pairs.get(key) ?? []), d])
+  })
+  return Array.from(pairs.values(), (pair) => {
+    const { from_user, to_user } = pair[0]
+    const total = pair.reduce((sum, d) =>
+      sum + (d.from_user.id === from_user.id ? 1 : -1) * d.amount / DEMO_RATES[d.currency] * DEMO_RATES[target], 0)
+    return {
+      from_user: total < 0 ? to_user : from_user,
+      to_user: total < 0 ? from_user : to_user,
+      amount: Math.round(Math.abs(total) * 100) / 100,
+      currency: target,
+      parts: pair.map((d) => ({ from_user_id: d.from_user.id, to_user_id: d.to_user.id, amount: d.amount, currency: d.currency })),
+    }
+  })
+}
+
+const myBalances = () => store.groups.flatMap((g) => balancesFromDebts(g.debts, ME.id))
 
 const allTxs = () => store.groups.flatMap((g) => g.transactions)
 
@@ -287,15 +308,15 @@ export async function resolveDemoRequest(
     return json({
       user: { id: ME.id, name: ME.name },
       metrics: {
-        total_net_balance: -17.35,
-        total_you_owe: 41.85,
-        total_you_are_owed: 24.5,
+        total_balances: sumByCurrency(myBalances()),
+        balances_owe: sumByCurrency(myBalances().filter((b) => b.amount < 0)),
+        balances_owed: sumByCurrency(myBalances().filter((b) => b.amount > 0)),
       },
       groups: store.groups.map((g) => ({
         id: g.id,
         name: g.name,
         currency: g.default_currency,
-        my_balance_in_group: g.total_balance,
+        balances: balancesFromDebts(g.debts, ME.id),
         last_activity_at: g.transactions[0]?.date_iso || daysAgo(1),
       })),
       recent_activity: allTxs()
@@ -328,29 +349,13 @@ export async function resolveDemoRequest(
       return json(g)
     }
     if (sub === "currency") {
-      const { currency } = JSON.parse(String(options.body))
-      group.default_currency = currency
-      group.transactions.forEach((tx) => { tx.currency = currency })
+      group.default_currency = JSON.parse(String(options.body)).currency
       return json({ success: true })
     }
     if (sub === "balances") {
-      const owedToMe = group.debts
-        .filter((d) => d.to_user.id === ME.id)
-        .reduce((s, d) => s + d.amount, 0)
-      const iOwe = group.debts
-        .filter((d) => d.from_user.id === ME.id)
-        .reduce((s, d) => s + d.amount, 0)
-      return json({
-        debts: group.debts,
-        summary: {
-          total_owed_to_user: owedToMe,
-          total_user_owes: iOwe,
-          count_owed_to_user: group.debts.filter((d) => d.to_user.id === ME.id).length,
-          count_user_owes: group.debts.filter((d) => d.from_user.id === ME.id).length,
-          total_net: owedToMe - iOwe,
-          state: owedToMe - iOwe > 0 ? "positive" : owedToMe - iOwe < 0 ? "negative" : "neutral",
-        },
-      })
+      const target = new URL(url, "http://demo").searchParams.get("convert_to")
+      if (target && !DEMO_RATES[target]) return json({ error: "The demo has no rate for this currency." }, 503)
+      return json({ debts: target ? simplifyDebts(group.debts, target) : group.debts })
     }
     if (sub === "transactions") {
       return json([...group.transactions].sort((a, b) => (a.date_iso < b.date_iso ? 1 : -1)))
@@ -403,7 +408,7 @@ export async function resolveDemoRequest(
         splitWith: group.members.map((m) => ({ id: m.id, name: m.name, email: m.email })),
         when: new Date().toISOString(),
         groupId: group.id,
-        currency: group.default_currency,
+        currency: body.currency || group.default_currency,
       })
       group.transactions.unshift(tx)
       return json(tx, 201)
@@ -413,32 +418,19 @@ export async function resolveDemoRequest(
   }
 
   if (path === "/friends" && method === "GET") {
-    return json([
-      {
-        id: MAYA.id,
-        name: MAYA.name,
-        email: MAYA.email,
-        balances: [{ currency: "GBP", amount: 24.5 }],
-        groups: store.groups.map((g) => ({ id: g.id, name: g.name, avatar_url: null, currency: g.default_currency })),
-        group_balances: [{ group_id: "g-flat", group_name: "Flat 4B", currency: "GBP", amount: 24.5 }],
-      },
-      {
-        id: ARJUN.id,
-        name: ARJUN.name,
-        email: ARJUN.email,
-        balances: [{ currency: "GBP", amount: -9.75 }],
-        groups: [{ id: "g-flat", name: "Flat 4B", avatar_url: null, currency: "GBP" }],
-        group_balances: [{ group_id: "g-flat", group_name: "Flat 4B", currency: "GBP", amount: -9.75 }],
-      },
-      {
-        id: SOFIA.id,
-        name: SOFIA.name,
-        email: SOFIA.email,
-        balances: [{ currency: "EUR", amount: -32.1 }],
-        groups: [{ id: "g-trip", name: "Lisbon Trip", avatar_url: null, currency: "EUR" }],
-        group_balances: [{ group_id: "g-trip", group_name: "Lisbon Trip", currency: "EUR", amount: -32.1 }],
-      },
-    ])
+    return json([MAYA, ARJUN, SOFIA].map((friend) => {
+      const groups = store.groups.filter((g) => g.members.some((m) => m.id === friend.id))
+      const group_balances = groups.flatMap((g) => {
+        const shared = g.debts.filter((d) => [d.from_user.id, d.to_user.id].includes(friend.id))
+        return balancesFromDebts(shared, ME.id).map((b) => ({ group_id: g.id, group_name: g.name, ...b }))
+      })
+      return {
+        ...friend,
+        balances: sumByCurrency(group_balances),
+        groups: groups.map((g) => ({ id: g.id, name: g.name, avatar_url: null, currency: g.default_currency })),
+        group_balances,
+      }
+    }))
   }
 
   if (path.startsWith("/friends/search")) {

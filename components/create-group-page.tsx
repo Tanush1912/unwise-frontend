@@ -191,7 +191,7 @@ export const CreateGroupPage = () => {
 
         <div className="space-y-4">
           <label htmlFor="currency" className="text-sm font-bold text-gray-500 uppercase tracking-wider block">
-            Currency
+            Default currency
           </label>
           <CurrencySelect id="currency" value={currency} onChange={setPickedCurrency} className="h-12 text-lg font-bold" />
         </div>

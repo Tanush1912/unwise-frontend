@@ -30,6 +30,8 @@ import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
 import { PageTransition } from "@/components/page-transition"
+import { CurrencyTabs } from "@/components/currency-tabs"
+import { Debt, DEFAULT_CURRENCY } from "@/lib/currency"
 
 export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const router = useRouter()
@@ -39,15 +41,9 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const { data, isLoading, isFetching } = useGroupDetails(groupId)
   const group = data?.group
   const expenses = data?.expenses || []
-  const balancesData = data?.balancesData
 
   const [isSettleUpOpen, setIsSettleUpOpen] = useState(false)
-  const [settleUpPrefill, setSettleUpPrefill] = useState<{
-    payerId?: string
-    recipientId?: string
-    amount?: number
-    editingExpenseId?: string
-  }>({})
+  const [debtToSettle, setDebtToSettle] = useState<Debt | undefined>()
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
 
@@ -61,7 +57,15 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
     )
   })
 
-  const filteredTotalSpend = filteredExpenses.reduce((sum, e) => sum + (e.type === 'expense' ? e.amount : 0), 0)
+  // Spending in different currencies cannot be added up, so the stats show one at a time.
+  const spendCurrencies = Array.from(new Set(expenses.filter(e => e.type === "expense").map(e => e.currency))).sort()
+  const [pickedStatsCurrency, setPickedStatsCurrency] = useState<string | null>(null)
+  const statsCurrency = [pickedStatsCurrency, group?.currency].find(c => c && spendCurrencies.includes(c)) ?? spendCurrencies[0] ?? DEFAULT_CURRENCY
+  const statsExpenses = filteredExpenses.filter(e => e.currency === statsCurrency)
+  const statsTotalSpend = statsExpenses.reduce((sum, e) => sum + (e.type === 'expense' ? e.amount : 0), 0)
+  const currencyTabs = spendCurrencies.length > 1 && (
+    <CurrencyTabs currencies={spendCurrencies} value={statsCurrency} onChange={setPickedStatsCurrency} />
+  )
   const currentUserId = user?.id || ""
   const [activeTab, setActiveTab] = useState("list")
 
@@ -207,38 +211,36 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
           <TabsContent value="balances" className="mt-0">
             <BalancesView
+              groupId={groupId}
               members={group.members}
               currentUserId={currentUserId}
               currency={group.currency}
-              debts={group.debts || []}
-              summary={balancesData?.summary}
+              debts={group.debts}
               isRefreshing={isFetching}
-              onSettleUp={(payer, recipient, amount) => {
-                setSettleUpPrefill({
-                  payerId: payer.id,
-                  recipientId: recipient.id,
-                  amount,
-                })
+              onSettleUp={(debt) => {
+                setDebtToSettle(debt)
                 setIsSettleUpOpen(true)
               }}
               onRecordPayment={() => {
-                setSettleUpPrefill({})
+                setDebtToSettle(undefined)
                 setIsSettleUpOpen(true)
               }}
             />
           </TabsContent>
 
           <TabsContent value="breakdown" className="mt-0">
+            {currencyTabs}
             <BreakdownView
-              expenses={filteredExpenses}
+              expenses={statsExpenses}
               members={group.members}
-              totalSpend={filteredTotalSpend}
-              currency={group.currency}
+              totalSpend={statsTotalSpend}
+              currency={statsCurrency}
             />
           </TabsContent>
 
           <TabsContent value="trends" className="mt-0">
-            {activeTab === "trends" && <GroupChartsView expenses={filteredExpenses} currency={group.currency} />}
+            {currencyTabs}
+            {activeTab === "trends" && <GroupChartsView expenses={statsExpenses} currency={statsCurrency} />}
           </TabsContent>
 
           <TabsContent value="insights" className="mt-0">
@@ -263,13 +265,15 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           isOpen={isSettleUpOpen}
           onClose={() => {
             setIsSettleUpOpen(false)
-            setSettleUpPrefill({})
             handleRefresh()
           }}
-          prefillPayerId={settleUpPrefill.payerId}
-          prefillRecipientId={settleUpPrefill.recipientId}
-          prefillAmount={settleUpPrefill.amount}
-          editingExpenseId={settleUpPrefill.editingExpenseId}
+          debts={group.debts}
+          prefill={debtToSettle && {
+            payerId: debtToSettle.from_user.id,
+            recipientId: debtToSettle.to_user.id,
+            amount: debtToSettle.amount,
+            currency: debtToSettle.currency,
+          }}
         />
       </div>
     </PageTransition>

@@ -5,10 +5,12 @@ import { useExpenseStore } from "@/store/expense-store"
 import { Button } from "@/components/ui/button"
 import { Camera, X } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { toast } from "sonner"
 import { apiRequestFormData } from "@/lib/api-client"
 
 interface ReceiptUploadProps {
-  onUploaded: () => void
+  /** The currency is missing when the receipt does not make it clear. */
+  onUploaded: (currency?: string) => void
 }
 
 interface ScanReceiptResponse {
@@ -21,6 +23,7 @@ interface ScanReceiptResponse {
   service_charge: number
   receipt_image_url?: string
   prices_include_tax?: boolean
+  currency?: string
 }
 
 const detectTaxInclusive = (data: ScanReceiptResponse): boolean => {
@@ -80,24 +83,11 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         pricesIncludeTax: detectedTaxInclusive,
       })
 
-      onUploaded()
+      onUploaded(data.currency || undefined)
     } catch (error) {
       console.error("Error scanning receipt:", error)
-      const mockItems = [
-        { id: "1", name: "Item 1", price: 25.50, assignedUsers: [] },
-        { id: "2", name: "Item 2", price: 15.75, assignedUsers: [] },
-      ]
-      const store = useExpenseStore.getState()
-      store.setReceiptItems(mockItems)
-      store.setTotalAmount(41.25)
-      store.setTaxDetails({
-        subtotal: 41.25,
-        tax: 0,
-        cgst: 0,
-        sgst: 0,
-        serviceCharge: 0,
-      })
-      onUploaded()
+      toast.error("Could not read this receipt. Please try again.")
+      handleRemove()
     } finally {
       setIsUploading(false)
       setIsScanning(false)

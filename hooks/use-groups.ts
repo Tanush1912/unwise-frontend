@@ -1,4 +1,5 @@
 import {
+    QueryClient,
     useQuery,
     useMutation,
     useQueryClient,
@@ -6,13 +7,12 @@ import {
 import { authFetch } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
 import { useAuth } from "@/contexts/auth-context"
-import { DEFAULT_CURRENCY } from "@/lib/currency"
+import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
 
 interface BackendMember {
     id: string
     name?: string
     email?: string
-    balance?: number
     avatar_url?: string
     avatar?: string
     is_placeholder?: boolean
@@ -22,9 +22,6 @@ interface BackendGroup {
     id: string
     name: string
     members?: BackendMember[]
-    total_balance?: number
-    total_spend?: number
-    has_debts?: boolean
     avatar_url?: string
     avatar?: string
     default_currency?: string
@@ -82,27 +79,10 @@ interface BackendTransaction {
     user_id?: string
 }
 
-interface BalancesResponse {
-    debts: Array<{
-        from_user: { id: string; name: string }
-        to_user: { id: string; name: string }
-        amount: number
-    }>
-    summary: {
-        total_owed_to_user: number
-        total_user_owes: number
-        count_owed_to_user: number
-        count_user_owes: number
-        total_net: number
-        state: string
-    }
-}
-
 export interface Member {
     id: string
     name: string
     email: string
-    balance: number
     avatar_url?: string
     is_placeholder?: boolean
     claimed_by?: string | null
@@ -112,20 +92,14 @@ export interface Member {
 export interface Group {
     id: string
     name: string
-    members: Member[]
-    totalBalance: number
+    memberCount: number
     avatar_url?: string
     currency: string
 }
 
 export interface GroupDetails extends Group {
-    total_spend: number
-    has_debts: boolean
-    debts: Array<{
-        from_user: { id: string; name: string }
-        to_user: { id: string; name: string }
-        amount: number
-    }>
+    members: Member[]
+    debts: Debt[]
 }
 
 export interface Expense {
@@ -185,16 +159,7 @@ export const fetchGroups = async (userId?: string) => {
     return backendGroups.map((group) => ({
         id: group.id,
         name: group.name,
-        members: (group.members || [])
-            .filter((member) => member.id !== userId && member.balance !== 0)
-            .map((member) => ({
-                id: member.id,
-                name: member.name || member.email,
-                email: member.email || "",
-                balance: member.balance || 0,
-                avatar_url: member.avatar_url,
-            })),
-        totalBalance: group.total_balance || 0,
+        memberCount: group.members?.length || 0,
         avatar_url: group.avatar_url || group.avatar,
         currency: group.default_currency || DEFAULT_CURRENCY,
     })) as Group[]
@@ -217,31 +182,19 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
         authFetch(`/api/groups/${groupId}/transactions`),
     ])
 
-    if (!groupRes.ok) {
-        throw await parseApiError(groupRes)
+    // Showing "settled up" because a request failed would be worse than showing an error.
+    for (const res of [groupRes, balancesRes, transactionsRes]) {
+        if (!res.ok) throw await parseApiError(res)
     }
 
     const groupData = await groupRes.json() as BackendGroup
-    const balancesData = balancesRes.ok
-        ? await balancesRes.json() as BalancesResponse
-        : {
-            debts: [],
-            summary: {
-                total_owed_to_user: 0,
-                total_user_owes: 0,
-                count_owed_to_user: 0,
-                count_user_owes: 0,
-                total_net: 0,
-                state: 'neutral'
-            }
-        } as BalancesResponse
-    const transactionsData = transactionsRes.ok ? await transactionsRes.json() as BackendTransaction[] : []
+    const { debts } = await balancesRes.json() as { debts: Debt[] }
+    const transactionsData = await transactionsRes.json() as BackendTransaction[]
 
     const members = (groupData.members || []).map((m) => ({
         id: m.id,
         name: m.name || m.email,
         email: m.email || "",
-        balance: m.balance || 0,
         avatar_url: m.avatar_url,
         is_placeholder: m.is_placeholder,
     }))
@@ -303,16 +256,13 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
         group: {
             id: groupData.id,
             name: groupData.name,
-            total_spend: groupData.total_spend || 0,
-            has_debts: groupData.has_debts || false,
+            memberCount: members.length,
             members,
-            debts: balancesData.debts || [],
-            totalBalance: 0,
+            debts,
             avatar_url: groupData.avatar_url || groupData.avatar,
             currency: groupData.default_currency || DEFAULT_CURRENCY,
         } as GroupDetails,
         expenses,
-        balancesData,
     }
 }
 
@@ -336,14 +286,15 @@ export interface DashboardResponse {
         avatar_url?: string
     }
     metrics: {
-        total_net_balance: number
-        total_you_owe: number
-        total_you_are_owed: number
+        total_balances?: CurrencyAmount[]
+        balances_owe?: CurrencyAmount[]
+        balances_owed?: CurrencyAmount[]
     }
     groups: Array<{
         id: string
         name: string
-        my_balance_in_group: number
+        /** Null when settled up in every currency. */
+        balances: CurrencyAmount[] | null
         last_activity_at: string
         avatar_url?: string
         currency: string
@@ -432,7 +383,7 @@ export const useRemoveMember = (groupId: string) => {
         },
         onMutate: async (userId) => {
             await queryClient.cancelQueries({ queryKey: ["group", groupId] })
-            const previousGroupDetails = queryClient.getQueryData<{ group: GroupDetails; expenses: Expense[]; balancesData: BalancesResponse }>(["group", groupId])
+            const previousGroupDetails = queryClient.getQueryData<{ group: GroupDetails; expenses: Expense[] }>(["group", groupId])
             if (previousGroupDetails) {
                 queryClient.setQueryData(["group", groupId], {
                     ...previousGroupDetails,
@@ -524,7 +475,7 @@ export const useUpdateGroup = (groupId: string) => {
             await queryClient.cancelQueries({ queryKey: ["groups"] })
             await queryClient.cancelQueries({ queryKey: ["dashboard"] })
 
-            const previousGroupDetails = queryClient.getQueryData<{ group: GroupDetails; expenses: Expense[]; balancesData: BalancesResponse }>(["group", groupId])
+            const previousGroupDetails = queryClient.getQueryData<{ group: GroupDetails; expenses: Expense[] }>(["group", groupId])
             const previousGroups = queryClient.getQueryData<Group[]>(["groups"]) || []
             const previousDashboard = queryClient.getQueryData<DashboardResponse>(["dashboard"])
 
@@ -561,6 +512,47 @@ export const useUpdateGroup = (groupId: string) => {
     })
 }
 
+// Returned by onSuccess so a mutation stays pending until fresh balances have loaded.
+const invalidateBalances = (queryClient: QueryClient) => Promise.all(
+    ["group", "groups", "dashboard", "friends"].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] })
+    )
+)
+
+/** Debts estimated in one currency at today's rates, with the exact debts as parts. */
+export const useSimplifiedDebts = (groupId: string, currency: string, enabled: boolean) =>
+    useQuery({
+        queryKey: ["group", groupId, "simplified", currency],
+        queryFn: async () => {
+            const response = await authFetch(`/api/groups/${groupId}/balances?convert_to=${currency}`)
+            if (!response.ok) {
+                throw await parseApiError(response)
+            }
+            return (await response.json() as { debts: Debt[] }).debts
+        },
+        enabled,
+        retry: false,
+        placeholderData: (previous) => previous,
+    })
+
+export const useSettleDebt = (groupId: string) => {
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: async (payments: Payment[]) => {
+            const response = await authFetch(`/api/groups/${groupId}/settle`, {
+                method: "POST",
+                body: JSON.stringify({ payments }),
+            })
+            if (!response.ok) {
+                throw await parseApiError(response)
+            }
+            return response.json()
+        },
+        onSuccess: () => invalidateBalances(queryClient),
+    })
+}
+
 export const useUpdateGroupCurrency = (groupId: string) => {
     const queryClient = useQueryClient()
 
@@ -575,12 +567,7 @@ export const useUpdateGroupCurrency = (groupId: string) => {
             }
             return response.json()
         },
-        // Returned so the mutation stays pending until the new currency has loaded.
-        onSuccess: () => Promise.all(
-            ["group", "groups", "dashboard", "friends", "expense"].map((key) =>
-                queryClient.invalidateQueries({ queryKey: [key] })
-            )
-        ),
+        onSuccess: () => invalidateBalances(queryClient),
     })
 }
 

@@ -2,7 +2,8 @@
 
 import { useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
-import { formatMoney } from "@/lib/currency"
+import { CurrencySelect } from "@/components/currency-select"
+import { formatMoney, MAX_AMOUNT } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -16,9 +17,11 @@ interface ReceiptVerificationProps {
   onComplete: () => void
   groupMembers?: Array<{ id: string; name: string }>
   currency: string
+  onCurrencyChange: (code: string) => void
+  recentCurrencies: string[]
 }
 
-export const ReceiptVerification = ({ onComplete, groupMembers = [], currency }: ReceiptVerificationProps) => {
+export const ReceiptVerification = ({ onComplete, groupMembers = [], currency, onCurrencyChange, recentCurrencies }: ReceiptVerificationProps) => {
   const {
     receiptItems,
     updateReceiptItem,
@@ -49,7 +52,6 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [], currency }:
 
   const handleEditSave = (itemId: string) => {
     const price = parseFloat(editPrice)
-    const MAX_AMOUNT = 10000000
     if (!isNaN(price) && price > 0 && editName.trim()) {
       if (price > MAX_AMOUNT) {
         toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
@@ -236,6 +238,10 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [], currency }:
 
       <Card className="bg-muted/30 border-2 border-black">
         <CardContent className="p-4 space-y-2">
+          <div className="flex justify-between items-center">
+            <span className="font-bold">Currency</span>
+            <CurrencySelect value={currency} onChange={onCurrencyChange} recent={recentCurrencies} className="w-auto font-bold bg-white" />
+          </div>
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Items Base Total:</span>
             <span className="font-semibold">{formatMoney(totalAssigned, currency)}</span>

@@ -24,8 +24,8 @@ import { useDashboard, DashboardResponse, fetchGroups, fetchGroupDetails, fetchE
 import { fetchFriends } from "@/hooks/use-friends"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
-import { CurrencyAmount, DEFAULT_CURRENCY, formatMoney, sumByCurrency } from "@/lib/currency"
-import { useEffect, useMemo } from "react"
+import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
+import { useEffect } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
 const getTimeAgo = (dateString: string): string => {
@@ -126,14 +126,9 @@ export const Dashboard = () => {
     }
   }, [user?.id, queryClient, data?.recent_activity])
 
-  const { owe, owed, net } = useMemo(() => {
-    const balances = (data?.groups || []).map(g => ({ currency: g.currency, amount: g.my_balance_in_group }))
-    return {
-      owe: sumByCurrency(balances.filter(b => b.amount < 0)),
-      owed: sumByCurrency(balances.filter(b => b.amount > 0)),
-      net: sumByCurrency(balances),
-    }
-  }, [data?.groups])
+  const net = sumByCurrency(data?.metrics.total_balances ?? [])
+  const owe = sumByCurrency(data?.metrics.balances_owe ?? [])
+  const owed = sumByCurrency(data?.metrics.balances_owed ?? [])
 
   if (authLoading || isLoading) {
     return <DashboardLoading />
@@ -169,8 +164,6 @@ export const Dashboard = () => {
   }
 
   const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
-  const joinMoney = (amounts: CurrencyAmount[]) =>
-    amounts.map(({ currency, amount }) => formatMoney(amount, currency)).join(" + ") || formatMoney(0, emptyCurrency)
 
   const isEverythingEmpty = groups.length === 0 && recent_activity.length === 0
 
@@ -249,17 +242,20 @@ export const Dashboard = () => {
         >
           <div className="text-center">
             <p className="text-sm font-semibold text-muted-foreground mb-2">Total Balance</p>
-            <p className={cn("font-bold text-black mb-6", net.length > 1 ? "text-3xl" : "text-5xl")}>
+            <p className={cn("font-bold text-black", net.length > 1 ? "text-3xl" : "text-5xl")}>
               <MoneyStack amounts={net} emptyCurrency={emptyCurrency} signed />
             </p>
-            <div className="flex flex-wrap items-center justify-center gap-4">
-              <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
-                You owe: {joinMoney(owe)}
-              </span>
-              <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
-                Owed: {joinMoney(owed)}
-              </span>
-            </div>
+            {/* With several currencies the signed amounts above already say this. */}
+            {net.length <= 1 && (
+              <div className="flex flex-wrap items-center justify-center gap-4 mt-6">
+                <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
+                  You owe: {joinMoney(owe, emptyCurrency)}
+                </span>
+                <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
+                  Owed: {joinMoney(owed, emptyCurrency)}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>

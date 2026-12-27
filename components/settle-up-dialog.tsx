@@ -9,7 +9,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { currencySymbol, formatMoney } from "@/lib/currency"
+import { CurrencySelect } from "@/components/currency-select"
+import { Debt, formatMoney, MAX_AMOUNT } from "@/lib/currency"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -28,62 +29,51 @@ import { useAuth } from "@/contexts/auth-context"
 interface Member {
   id: string
   name: string
-  balance: number
   avatar_url?: string
 }
 
 interface SettleUpDialogProps {
   groupId: string
   members: Member[]
+  /** The group's default. */
   currency: string
   isOpen: boolean
   onClose: () => void
-  prefillPayerId?: string
-  prefillRecipientId?: string
-  prefillAmount?: number
+  debts?: Debt[]
+  prefill?: { payerId: string; recipientId: string; amount: number; currency: string }
   editingExpenseId?: string
 }
 
 export const SettleUpDialog = ({
   groupId,
   members,
-  currency,
+  currency: defaultCurrency,
   isOpen,
   onClose,
-  prefillPayerId,
-  prefillRecipientId,
-  prefillAmount,
+  debts = [],
+  prefill,
   editingExpenseId,
 }: SettleUpDialogProps) => {
   const [payerId, setPayerId] = useState<string>("")
   const [recipientId, setRecipientId] = useState<string>("")
   const [amount, setAmount] = useState<string>("")
+  const [currency, setCurrency] = useState(defaultCurrency)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const queryClient = useQueryClient()
   const { user } = useAuth()
 
-  const owesMost = members
-    .filter((m) => m.balance < 0 && m.id !== (user?.id || ""))
-    .sort((a, b) => a.balance - b.balance)[0]
-
   useEffect(() => {
-    if (isOpen) {
-      if (prefillPayerId && prefillRecipientId && prefillAmount) {
-        setPayerId(prefillPayerId)
-        setRecipientId(prefillRecipientId)
-        setAmount(prefillAmount.toFixed(2))
-      } else {
-        if (!payerId) setPayerId(user?.id || members[0]?.id || "")
-        if (!recipientId && owesMost) {
-          setRecipientId(owesMost.id)
-          setAmount(Math.abs(owesMost.balance).toFixed(2))
-        }
-      }
-    }
-  }, [isOpen, prefillPayerId, prefillRecipientId, prefillAmount, user?.id, owesMost, members])
+    if (!isOpen) return
+    // Without a chosen debt, suggest one of yours, starting with what you owe.
+    const debt = debts.find((d) => d.from_user.id === user?.id) ?? debts.find((d) => d.to_user.id === user?.id)
+    setPayerId(prefill?.payerId ?? debt?.from_user.id ?? user?.id ?? "")
+    setRecipientId(prefill?.recipientId ?? debt?.to_user.id ?? "")
+    setAmount((prefill?.amount ?? debt?.amount)?.toFixed(2) ?? "")
+    setCurrency(prefill?.currency ?? debt?.currency ?? defaultCurrency)
+    // Only on opening, so a background refresh never overwrites what was typed.
+  }, [isOpen])
 
   const handleSubmit = async () => {
-    const MAX_AMOUNT = 10000000
     const numAmount = parseFloat(amount)
 
     if (!payerId || !recipientId || !amount || numAmount <= 0) {
@@ -103,9 +93,11 @@ export const SettleUpDialog = ({
       if (editingExpenseId) {
         const payload = {
           type: "PAYMENT",
-          payer_id: payerId,
-          receiver_id: recipientId,
-          total_amount: parseFloat(amount),
+          description: `Payment from ${payer?.name} to ${recipient?.name}`,
+          total_amount: numAmount,
+          currency,
+          payers: [{ user_id: payerId, amount_paid: numAmount }],
+          splits: [{ user_id: recipientId, amount: numAmount }],
         }
         response = await authFetch(`/api/expenses/${editingExpenseId}`, {
           method: "PUT",
@@ -118,7 +110,8 @@ export const SettleUpDialog = ({
         const payload = {
           payer_id: payerId,
           receiver_id: recipientId,
-          amount: parseFloat(amount),
+          amount: numAmount,
+          currency,
         }
         response = await authFetch(`/api/groups/${groupId}/settle`, {
           method: "POST",
@@ -135,7 +128,8 @@ export const SettleUpDialog = ({
         const invalidationPromises = [
           queryClient.invalidateQueries({ queryKey: ["groups"] }),
           queryClient.invalidateQueries({ queryKey: ["group", groupId] }),
-          queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+          queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+          queryClient.invalidateQueries({ queryKey: ["friends"] })
         ]
 
         if (user?.id) {
@@ -255,8 +249,14 @@ export const SettleUpDialog = ({
           {/* Amount Input */}
           <div className="space-y-2">
             <Label htmlFor="amount" className="text-sm font-bold">Amount</Label>
-            <div className="relative text-center">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-black text-black">{currencySymbol(currency)}</span>
+            <div className="flex gap-2">
+              <CurrencySelect
+                compact
+                value={currency}
+                onChange={setCurrency}
+                recent={Array.from(new Set([defaultCurrency, ...debts.map((d) => d.currency)]))}
+                className="w-auto data-[size=default]:h-auto text-2xl font-black"
+              />
               <Input
                 id="amount"
                 type="number"
@@ -265,7 +265,7 @@ export const SettleUpDialog = ({
                 onChange={(e) => setAmount(e.target.value)}
                 step="0.01"
                 min="0"
-                className="px-14 py-4 text-2xl font-black text-center border-2 border-black h-auto"
+                className="flex-1 min-w-0 px-4 py-4 text-2xl font-black text-center border-2 border-black h-auto"
               />
             </div>
           </div>

@@ -140,14 +140,14 @@ export const PaidByDrawer = ({
                     >
                       <label className="font-bold text-lg flex-1 truncate">{member}</label>
                       <div className="relative w-48 shrink-0">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">{currencySymbol(currency)}</span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">{currencySymbol(currency).trim()}</span>
                         <Input
                           type="text"
                           inputMode="decimal"
                           value={multiplePayers[member] || ""}
                           onChange={(e) => handleMultipleAmountChange(member, e.target.value)}
                           placeholder="0.00"
-                          className="pl-11 py-3 border-2 border-black text-lg font-bold rounded-lg focus-visible:ring-black w-full h-12"
+                          className="pl-16 py-3 border-2 border-black text-lg font-bold rounded-lg focus-visible:ring-black w-full h-12"
                         />
                       </div>
                     </div>

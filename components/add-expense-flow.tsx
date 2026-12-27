@@ -28,7 +28,8 @@ import { useExpenseStore } from "@/store/expense-store"
 import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
-import { DEFAULT_CURRENCY, currencySymbol, formatMoney } from "@/lib/currency"
+import { CurrencySelect } from "@/components/currency-select"
+import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroups, useGroupDetails } from "@/hooks/use-groups"
 
@@ -76,7 +77,14 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
   const availableGroups = useMemo(() => groups.map(g => ({ id: g.id, name: g.name })), [groups])
 
   const { data: detailsData } = useGroupDetails(internalGroupId)
-  const currency = groups.find(g => g.id === internalGroupId)?.currency ?? detailsData?.group.currency ?? DEFAULT_CURRENCY
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
+  const defaultCurrency = detailsData?.group.currency ?? DEFAULT_CURRENCY
+  // Newest first. On a trip, the next expense is usually in the same currency as the last.
+  const recentCurrencies = useMemo(() => Array.from(new Set([
+    ...[...(detailsData?.expenses ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => e.currency),
+    defaultCurrency,
+  ])), [detailsData, defaultCurrency])
+  const currency = pickedCurrency ?? fetchedExpense?.currency ?? recentCurrencies[0]
 
   useEffect(() => {
     return () => {
@@ -125,7 +133,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
   }, [expenseId, storeExpenseId, groupMembers, user?.id, storeDescription, storeTotalAmount, storeDate, storePaidById])
 
   useEffect(() => {
-    if (expenseId && (storeExpenseId !== expenseId || !storeDescription)) {
+    // Always load it: the store has no splits or payers, and saving without them would
+    // re-split the expense equally between everyone in the group.
+    if (expenseId) {
       authFetch(`/api/expenses/${expenseId}`)
         .then(res => res.json())
         .then(data => {
@@ -140,7 +150,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
         })
         .catch(err => console.error('Error fetching expense:', err))
     }
-  }, [expenseId, storeExpenseId, storeDescription])
+  }, [expenseId])
 
   useEffect(() => {
     if (fetchedExpense && groupMembers.length > 0 && !hasLoadedRef.current) {
@@ -277,7 +287,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
     return paidBy
   }
 
-  const handleReceiptUploaded = () => {
+  const handleReceiptUploaded = (receiptCurrency?: string) => {
+    if (receiptCurrency) setPickedCurrency(receiptCurrency)
     if (description.trim()) {
       setStoreDescription(description.trim())
     }
@@ -340,7 +351,6 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
         })
       }
 
-      const MAX_AMOUNT = 10000000
       if (totalAmount > MAX_AMOUNT) {
         toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
         return
@@ -372,6 +382,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
       const expenseData = {
         group_id: internalGroupId,
         total_amount: totalAmount,
+        currency,
         description: receiptDescription || "Scanned receipt",
         date: format(expenseDate, "yyyy-MM-dd'T'HH:mm:ssXXX"),
         split_method: "ITEMIZED",
@@ -453,7 +464,6 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
   const handleSave = async () => {
     if (isSaving) return
 
-    const MAX_AMOUNT = 10000000
     const numAmount = parseFloat(amount)
 
     if (!description.trim() || !amount || numAmount <= 0) {
@@ -520,6 +530,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
       const expenseData = {
         group_id: internalGroupId,
         total_amount: totalAmount,
+        currency,
         description: description.trim(),
         date: format(expenseDate, "yyyy-MM-dd'T'HH:mm:ssXXX"),
         split_method: splitMethod === "equally" ? "EQUAL" : splitMethod === "exact" ? "EXACT_AMOUNT" : splitMethod === "percentage" ? "PERCENTAGE" : "EQUAL",
@@ -722,9 +733,13 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
 
         {/* Amount Field */}
         <div className="flex items-center gap-4">
-          <div className="h-12 w-12 border-2 border-black rounded-xl flex items-center justify-center bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] shrink-0">
-            <span className="text-xl font-black text-black">{currencySymbol(currency)}</span>
-          </div>
+          <CurrencySelect
+            compact
+            value={currency}
+            onChange={setPickedCurrency}
+            recent={recentCurrencies}
+            className="data-[size=default]:h-12 w-auto min-w-12 px-2 gap-1 text-xl font-black bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] shrink-0"
+          />
           <div className="flex-1 border-b-2 border-black pb-1 group focus-within:border-green-600 transition-colors">
             <input
               ref={amountRef}
@@ -812,7 +827,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
       <div className="fixed bottom-24 left-0 right-0 px-4 pb-4 space-y-3 z-30">
         <Button
           onClick={handleSave}
-          disabled={!isValid || isSaving}
+          disabled={!isValid || isSaving || (!!expenseId && !fetchedExpense)}
           className="w-full h-14 text-lg font-semibold shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
         >
           {isSaving ? "Saving..." : "Save"}
@@ -871,6 +886,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             {receiptStep === "verify" && (
               <ReceiptVerification
                 onComplete={handleReceiptVerified}
+                onCurrencyChange={setPickedCurrency}
+                recentCurrencies={recentCurrencies}
                 groupMembers={groupMembers}
                 currency={currency}
               />
