@@ -11,6 +11,8 @@ import { supabase } from "@/lib/supabase"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/auth-context"
 import { Owl } from "@/components/owl"
+import { InstallGuide } from "@/components/install-guide"
+import { detectInstallWay, InstallWay, skipInstall } from "@/lib/install"
 
 export default function LoginPage() {
   const router = useRouter()
@@ -20,6 +22,10 @@ export default function LoginPage() {
   const [name, setName] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const { user } = useAuth()
+  // Undefined until the browser is known, so the form does not flash up before the guide.
+  const [way, setWay] = useState<InstallWay | null>()
+
+  useEffect(() => setWay(detectInstallWay()), [])
 
   // The one way out of this page, however the session arrived: email, Google, another tab, or
   // already being signed in.
@@ -90,6 +96,19 @@ export default function LoginPage() {
       toast.error(error.message || "Google authentication failed")
       setIsLoading(false)
     }
+  }
+
+  if (way === undefined) return <div className="min-h-screen bg-white" />
+  if (way) {
+    return (
+      <InstallGuide
+        way={way}
+        onSkip={() => {
+          skipInstall()
+          setWay(null)
+        }}
+      />
+    )
   }
 
   return (

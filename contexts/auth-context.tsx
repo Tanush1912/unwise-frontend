@@ -6,6 +6,8 @@ import { toast } from "sonner"
 import { hasStoredSession, oauthReturn, supabase } from "@/lib/supabase"
 import { useRouter, usePathname } from "next/navigation"
 import { getQueryClient } from "@/components/providers/query-provider"
+// Here because every page loads this, and the event it waits for comes early.
+import "@/lib/install"
 import { isDemoMode, DEMO_USER } from "@/lib/demo-mode"
 
 interface AuthContextType {

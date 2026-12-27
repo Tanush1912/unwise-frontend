@@ -4,7 +4,7 @@ import { useEffect, useId, useState } from "react"
 import { motion, Transition, useReducedMotion } from "framer-motion"
 import { cn } from "@/lib/utils"
 
-export type OwlMood = "idle" | "dizzy" | "watching" | "sure" | "dancing"
+export type OwlMood = "idle" | "dizzy" | "watching" | "sure" | "dancing" | "pointing"
 
 interface Direction {
   x: number
@@ -80,8 +80,10 @@ const useIdle = (isIdle: boolean) => {
 
 interface OwlProps {
   mood?: OwlMood
-  /** Where to look when watching or sure. */
+  /** Where to look when watching, sure or pointing. */
   look?: Direction
+  /** Points with the wing on the left instead of the right. */
+  pointsLeft?: boolean
   /** A black owl for white backgrounds. */
   isBlack?: boolean
   /** With wings and feet, and moving its whole body. */
@@ -91,12 +93,12 @@ interface OwlProps {
   className?: string
 }
 
-export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAwake = true, className }: OwlProps) => {
+export const Owl = ({ mood = "idle", look, pointsLeft = false, isBlack = false, isFull = false, isAwake = true, className }: OwlProps) => {
   const clipId = useId()
   const isStill = !!useReducedMotion()
   const isSure = mood === "sure"
   const isDancing = mood === "dancing" && !isStill
-  const { glance, isBlinking, twitch } = useIdle((mood === "idle" || isSure) && isAwake && !isStill)
+  const { glance, isBlinking, twitch } = useIdle((mood === "idle" || mood === "pointing" || isSure) && isAwake && !isStill)
   const moves = isFull && !isStill
 
   const body = isBlack ? "fill-black stroke-black" : "fill-white stroke-white"
@@ -110,6 +112,7 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
     idle: { rotate: tilt, x: 0, scaleX: 1, scaleY: 1 },
     dizzy: { rotate: [0, -7, 7, -7, 0], x: 0, scaleX: 1, scaleY: 1 },
     dancing: { rotate: [-11, 11, -11], x: [-9, 9, -9], scaleX: [1.06, 0.97, 1.06], scaleY: [0.92, 1.05, 0.92] },
+    pointing: { rotate: pointsLeft ? -6 : 6, x: pointsLeft ? -5 : 5, scaleX: 1, scaleY: 1 },
     watching: { rotate: lean * -10, x: lean * 9, scaleX: 1.02, scaleY: 0.97 },
     sure: { rotate: 0, x: 0, scaleX: [1, 1.13, 0.92, 1.12, 0.98, 1], scaleY: [1, 0.8, 1.1, 0.84, 1.04, 1] },
   }[mood]
@@ -117,6 +120,7 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
     idle: { type: "spring", stiffness: 170, damping: 14 } as Transition,
     dizzy: { duration: 0.5, repeat: Infinity, ease: "easeInOut" } as Transition,
     dancing: { ...sway(), scaleX: sway(BEAT), scaleY: sway(BEAT) } as Transition,
+    pointing: FOLLOW,
     watching: FOLLOW,
     sure: { ...jumpTransition, rotate: FOLLOW, x: FOLLOW } as Transition,
   }[mood]
@@ -145,10 +149,11 @@ export const Owl = ({ mood = "idle", look, isBlack = false, isFull = false, isAw
           style={{ originX: side === 1 ? 0.72 : 0.28, originY: 0.04 }}
           animate={!moves ? {} : isSure
             ? { rotate: [0, -6, 96, 38, 88, 0].map((angle) => angle * side) }
+            : mood === "pointing" && moves && (side === 1) === pointsLeft ? { rotate: [58 * side, 78 * side, 58 * side] }
             // One wing goes up as the other comes down.
             : isDancing ? { rotate: (side === 1 ? [92, 14, 92] : [14, 92, 14]).map((angle) => angle * side) }
             : { rotate: mood === "dizzy" ? 26 * side : mood === "watching" ? 5 * side : glance && !isSure && twitch % 3 === 1 ? 22 * side : 0 }}
-          transition={isSure ? { duration: JUMP, times: [0, 0.16, 0.34, 0.48, 0.62, 1], ease: "easeInOut" } : isDancing ? sway() : FOLLOW}
+          transition={isSure ? { duration: JUMP, times: [0, 0.16, 0.34, 0.48, 0.62, 1], ease: "easeInOut" } : isDancing ? sway() : mood === "pointing" ? sway(0.7) : FOLLOW}
         />
       ))}
 
