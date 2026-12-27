@@ -37,11 +37,13 @@ export const workOutBill = (items: ReceiptItem[], adjustments: Adjustment[]) => 
 }
 
 /**
- * Some bills have prices with tax and then list that tax again. Whichever reading comes closest to
+ * Some bills have prices with tax or after a discount, and then list that again. Whichever reading comes closest to
  * the printed total is the right one, and what is in the prices already is left out.
  */
 export const withoutIncluded = (items: ReceiptItem[], adjustments: Adjustment[], total: number) => {
-  const readings = [adjustments, adjustments.filter((a) => a.kind !== "tax"), adjustments.filter((a) => a.kind === "discount")]
+  const only = (...kinds: Adjustment["kind"][]) => adjustments.filter((a) => kinds.includes(a.kind))
+  // The last two are for bills that only mention a discount, such as "You saved 50".
+  const readings = [adjustments, only("discount", "charge"), only("discount"), only("charge", "tax"), []]
   const distance = (reading: Adjustment[]) => Math.abs(workOutBill(items, reading).sum - total)
   return readings.reduce((best, other) => (distance(other) < distance(best) - 0.005 ? other : best))
 }
