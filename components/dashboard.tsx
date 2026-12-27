@@ -22,7 +22,7 @@ import { QrCode, Search,
 } from "lucide-react"
 import { formatDistanceToNow, format, parseISO } from "date-fns"
 import { cn } from "@/lib/utils"
-import { useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
+import { isComing, useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
 import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
@@ -68,7 +68,7 @@ const getCategoryIcon = (description: string, type: string) => {
 export const Dashboard = () => {
   const router = useRouter()
   const { user, loading: authLoading } = useAuth()
-  const { data, isLoading, isError, error, refetch } = useDashboard()
+  const { data, isPending, isPaused, isError, error, refetch } = useDashboard()
   const [isCodeOpen, setIsCodeOpen] = useState(false)
 
   useAllGroupsOnPhone(data?.groups)
@@ -77,7 +77,7 @@ export const Dashboard = () => {
   const owe = sumByCurrency(data?.metrics.balances_owe ?? [])
   const owed = sumByCurrency(data?.metrics.balances_owed ?? [])
 
-  if (authLoading || isLoading) {
+  if (authLoading || isComing({ isPending, isPaused })) {
     return <DashboardLoading />
   }
 

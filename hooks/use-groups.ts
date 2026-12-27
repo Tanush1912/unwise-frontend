@@ -755,6 +755,12 @@ const knownExpense = (queryClient: QueryClient, expenseId?: string) => {
     }
 }
 
+/**
+ * An answer that is still on its way. The library says "not loading" before a question is asked, which is
+ * so on the server and while the phone's own data is read, and pages then showed an error for a moment.
+ */
+export const isComing = ({ isPending, isPaused }: { isPending: boolean; isPaused: boolean }) => isPending && !isPaused
+
 export const useExpenseDetails = (expenseId?: string) => {
     const { user } = useAuth()
     const queryClient = useQueryClient()
@@ -773,7 +779,7 @@ export const useExpenseDetails = (expenseId?: string) => {
     const known = query.data ?? knownExpense(queryClient, expenseId)
     const members = item && queryClient.getQueryData<{ group: GroupDetails }>(["group", item.groupId, user?.id])?.group.members
     const data = item?.body ? waitingExpense(fromBody(item.body, item.expenseId, item.base), members ?? [], user?.id) : known
-    return { ...query, data, isLoading: query.isLoading && !data }
+    return { ...query, data, isLoading: isComing(query) && !data }
 }
 
 const FRESH_FOR = 60 * 60 * 1000

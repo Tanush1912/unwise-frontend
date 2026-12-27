@@ -7,7 +7,7 @@ import { ChevronDown, Users, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { NotOnPhone } from "@/components/connection"
 import { useAuth } from "@/contexts/auth-context"
-import { useAllGroupsOnPhone, useGroupDetails, useGroups, Group, useDashboard } from "@/hooks/use-groups"
+import { isComing, useAllGroupsOnPhone, useGroupDetails, useGroups, Group, useDashboard } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { BalanceHeader } from "./balance-header"
 import { BalanceBadge, BalanceBox } from "./balance-box"
@@ -28,7 +28,7 @@ const NO_GROUPS: Group[] = []
 
 export const GroupsView = () => {
   const router = useRouter()
-  const { data: loadedGroups, isLoading: groupsLoading, refetch } = useGroups()
+  const { data: loadedGroups, isPending, isPaused, refetch } = useGroups()
   const groupsData = loadedGroups ?? NO_GROUPS
   const { data: dashboardData, isLoading: dashboardLoading } = useDashboard()
 
@@ -55,7 +55,7 @@ export const GroupsView = () => {
   const owed = sumByCurrency(dashboardData?.metrics.balances_owed ?? [])
   const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
 
-  if (groupsLoading || dashboardLoading) {
+  if (isComing({ isPending, isPaused }) || dashboardLoading) {
     return <DashboardLoading />
   }
   if (!loadedGroups) return <NotOnPhone onRetry={refetch} />

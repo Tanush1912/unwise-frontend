@@ -8,7 +8,8 @@ let globalQueryClient: QueryClient | null = null
 export function getQueryClient(): QueryClient {
     if (!globalQueryClient) {
         // It assumes a connection until it hears otherwise, but the app can be opened without one.
-        if (typeof navigator !== "undefined") onlineManager.setOnline(navigator.onLine)
+        // The server has a navigator too, one that knows nothing about a connection.
+        if (typeof window !== "undefined") onlineManager.setOnline(navigator.onLine)
         globalQueryClient = new QueryClient({
             defaultOptions: {
                 queries: {

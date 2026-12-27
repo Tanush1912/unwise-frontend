@@ -6,7 +6,7 @@ import { categoryLabel, Few, SpendBar } from "@/components/spending"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spending, useSpending } from "@/hooks/use-categories"
-import { useGroups } from "@/hooks/use-groups"
+import { isComing, useGroups } from "@/hooks/use-groups"
 import { formatMoney } from "@/lib/currency"
 import { add, CATEGORIES, columnLimit, daysBetween, daysFrom, isLong, monthOf, monthsFrom, rank } from "@/lib/trends"
 import { cn } from "@/lib/utils"
@@ -63,10 +63,10 @@ const GroupStrip = ({ name, bills, money, onClick }: GroupStripProps) => {
 /** What someone spent in all of their groups. */
 export const MySpending = () => {
   const router = useRouter()
-  const { data: spending, isLoading, isError, refetch } = useSpending()
+  const { data: spending, isPending, isPaused, isError, refetch } = useSpending()
   const { data: groups = [] } = useGroups()
 
-  if (isLoading) return <div className="space-y-4 px-5"><Skeleton className="h-20" /><Skeleton className="h-40" /></div>
+  if (isComing({ isPending, isPaused })) return <div className="space-y-4 px-5"><Skeleton className="h-20" /><Skeleton className="h-40" /></div>
   const failed = isError && (
     <div className="px-5 pb-4">
       <p className="font-bold">{spending ? "This may be out of date" : "Could not load your spending"}</p>
@@ -75,7 +75,7 @@ export const MySpending = () => {
   )
   if (!spending) return failed || null
   const { bills } = spending
-  if (bills.length === 0) return null
+  if (bills.length === 0) return failed || null
 
   const { currency, people } = spending
   // Nobody needs the cents of a year.
