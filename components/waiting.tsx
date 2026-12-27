@@ -49,9 +49,12 @@ const Decision = ({ item, members, onClose }: { item: Waiting; members: Member[]
   const pick = async (useMine: boolean) => {
     setBusy(useMine ? "mine" : "theirs")
     try {
-      await decide(item, useMine)
+      const { left, refused } = await decide(item, useMine)
+      refused.forEach((message) => toast.error(message))
       await invalidateBalances(queryClient)
-      onClose()
+      // It was changed again in the meantime, so there is a new version to look at first.
+      if (left) toast(questionOf(left))
+      else onClose()
     } catch (error) {
       toast.error((error as Error).message)
     } finally {

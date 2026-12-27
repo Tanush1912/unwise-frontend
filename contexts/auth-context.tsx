@@ -55,28 +55,33 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
 
     let isActive = true
     let stopKeeping = () => {}
-    let keptUserId: string | undefined
-    const keep = (userId?: string) => {
-      if (userId === keptUserId) return
-      stopKeeping()
-      keptUserId = userId
-      stopKeeping = userId ? keepData(getQueryClient(), userId) : () => {}
-    }
-    const apply = async (session: Session | null) => {
-      if (keptUserId && session?.user.id !== keptUserId) {
-        // The next person on this phone must not see anything of the one before.
-        const previous = keptUserId
-        keep(undefined)
-        getQueryClient().clear()
-        await forgetData(previous)
-      }
-      if (session && session.user.id !== keptUserId) await restoreData(getQueryClient(), session.user.id)
+    let shownUserId: string | undefined
+    const known = storedUser()
+    /** Whose data can still be on this phone. */
+    let previousId = known?.id
+    // One after the other: reading what is stored takes a moment, and in between someone else can
+    // have signed in.
+    let queue = Promise.resolve()
+    const show = (next: User | null, session: Session | null) => (queue = queue.then(async () => {
       if (!isActive) return
-      keep(session?.user.id)
+      if (!next || next.id !== shownUserId) {
+        const client = getQueryClient()
+        stopKeeping()
+        stopKeeping = () => {}
+        // The next person on this phone must not see anything of the one before.
+        if (shownUserId) client.clear()
+        shownUserId = undefined
+        if (previousId && previousId !== next?.id) await forgetData(previousId)
+        if (next) await restoreData(client, next.id)
+        if (!isActive) return
+        previousId = shownUserId = next?.id
+        if (next) stopKeeping = keepData(client, next.id)
+      }
       setSession(session)
-      setUser(session?.user ?? null)
+      setUser(next)
       setLoading(false)
-    }
+    }))
+    const apply = (session: Session | null) => show(session?.user ?? null, session)
 
     // An installed app is often opened before the phone is back online. As long as this device
     // has a session, that means waiting for the network, not signing in again.
@@ -99,7 +104,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           apply(session)
           return
         }
-        if (attempt === 3 && !keptUserId) toast.loading("Waiting for a connection", { id: "reconnecting" })
+        if (attempt === 3 && !shownUserId) toast.loading("Waiting for a connection", { id: "reconnecting" })
         await new Promise((resolve) => {
           window.addEventListener("online", resolve, { once: true })
           setTimeout(resolve, Math.min(attempt * 1000, 5000))
@@ -108,14 +113,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     }
     const start = async () => {
       // Shows what this phone knows at once. Whether the session is still good turns out later.
-      const known = storedUser()
-      if (known) {
-        await restoreData(getQueryClient(), known.id)
-        if (!isActive) return
-        keep(known.id)
-        setUser((current) => current ?? known)
-        setLoading(false)
-      }
+      // Not when someone just comes back from Google, because that can be another person.
+      if (known && !oauthReturn.isPending) await show(known, null)
       await restoreSession()
     }
     start()

@@ -361,7 +361,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const saveForLater = async (wasSent = false) => {
       await wait({
         expenseId: expenseId ?? newId, userId: user!.id, groupId: internalGroupId, kind: expenseId ? "edit" : "add", body, base: savedExpense,
-        ...(wasSent && { tried: [body] }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }),
+        ...(wasSent && { tried: [body] }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }), ...(suggestion && { isSuggestion: true }),
       })
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
       if (savedExpense?.recurring_id && looksDifferent && (!recurring || recurring.some((r) => r.id === savedExpense.recurring_id))) return setIsAskingNext(true)
