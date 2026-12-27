@@ -29,19 +29,18 @@ interface SpendBarProps {
   amount: number
   /** The longest bar of the list. */
   most: number
-  currency: string
-  decimals?: number
+  money: (amount: number) => string
   isOn?: boolean
   onClick?: () => void
 }
 
-export const SpendBar = ({ name, amount, most, currency, decimals, isOn, onClick }: SpendBarProps) => {
+export const SpendBar = ({ name, amount, most, money, isOn, onClick }: SpendBarProps) => {
   const Tag = onClick ? "button" : "div"
   return (
     <Tag {...(onClick && { onClick })} {...(isOn !== undefined && { "aria-expanded": isOn })} className={cn("block w-full px-5 py-2.5 text-left", onClick && "active:bg-black/5 transition-colors")}>
       <span className="mb-1.5 flex items-baseline justify-between gap-3 font-bold">
         <span className="min-w-0 truncate">{name}</span>
-        <span className="shrink-0 tabular-nums">{formatMoney(amount, currency, decimals)}</span>
+        <span className="shrink-0 tabular-nums">{money(amount)}</span>
       </span>
       <span
         className={cn("block h-3 min-w-[3px] rounded-r bg-black transition-[width] duration-300 ease-out motion-reduce:transition-none", isOn && "bg-[#FFD60A] ring-2 ring-inset ring-black")}

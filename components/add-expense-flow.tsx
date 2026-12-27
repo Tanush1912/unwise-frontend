@@ -202,6 +202,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     setReceipt({
       receiptImageUrl: savedExpense.receipt_image_url ?? null,
       receiptItems: hasAssignments ? items : [],
+      isSaved: true,
       totalAmount: savedExpense.total_amount,
       tax: savedExpense.tax,
       cgst: savedExpense.cgst,
@@ -220,6 +221,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     setSplit(loadedSplitRef.current)
     setIsLoaded(true)
   }, [savedExpense, isLoaded, setReceipt])
+
+  // Someone may have joined, or changed how the group splits, a moment ago.
+  useEffect(() => {
+    if (internalGroupId && !expenseId) queryClient.invalidateQueries({ queryKey: ["group", internalGroupId] })
+  }, [internalGroupId, expenseId, queryClient])
 
   useEffect(() => {
     if (internalGroupId && !expenseId) descriptionRef.current?.focus()
@@ -256,11 +262,13 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const recentIds = useMemo(
     () => (expenseId || suggestion ? null : lastPeople(detailsData?.expenses ?? [], user?.id, (detailsData?.group.members ?? []).map((m) => m.id))),
     [expenseId, suggestion, detailsData, user?.id])
-  const suggested = suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentIds }
-  // Decided once: what others add in the meantime must not change a bill that someone is writing.
-  const suggestedRef = useRef<{ groupId: string; split: Split } | null>(null)
-  if (internalGroupId && detailsData && suggestedRef.current?.groupId !== internalGroupId) suggestedRef.current = { groupId: internalGroupId, split: suggested }
-  const split = pickedSplit ?? suggestedRef.current?.split ?? suggested
+  // Decided once: what others add in the meantime must not change a bill that someone is writing. The group's own
+  // split is not kept, because the phone may have an old one until the group is loaded.
+  const recentRef = useRef<{ groupId: string; ids: string[] | null } | null>(null)
+  if (internalGroupId && detailsData && (recentRef.current?.groupId !== internalGroupId || !(recentRef.current.ids ?? []).every(isMember))) {
+    recentRef.current = { groupId: internalGroupId, ids: recentIds }
+  }
+  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentRef.current?.ids ?? null })
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
   const isReady = isLoaded && members.length > 0
 
@@ -352,6 +360,13 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
       openSplit()
+      return
+    }
+
+    if (!isUntouched && smallestUnit(total, currency) === 1 && [...Object.values(paid), ...Object.values(shares)].some((amount) => !Number.isInteger(amount))) {
+      toast.error(`Use whole amounts, like ${formatMoney(Math.ceil(total / 2), currency)}`)
+      if (Object.values(shares).every(Number.isInteger)) setIsPaidByOpen(true)
+      else openSplit()
       return
     }
 

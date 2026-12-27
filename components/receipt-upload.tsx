@@ -93,13 +93,16 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
       if (receiptItems.length === 0) throw new Error("No items found")
       const everything = workOutBill(receiptItems, scannedAdjustments).sum
       const finish = (total: number) => {
+        const rounding = total === data.total ? data.rounding ?? 0 : 0
         setReceipt({
           receiptItems,
-          adjustments: withoutIncluded(receiptItems, scannedAdjustments, total),
+          // Rounding of the size of a small tax must not hide it.
+          adjustments: withoutIncluded(receiptItems, scannedAdjustments, total - rounding),
           totalAmount: total,
-          rounding: total === data.total ? data.rounding ?? 0 : 0,
+          rounding,
           receiptImageUrl: data.receipt_image_url || null,
           place: data.place ?? "",
+          isSaved: false,
           ...taxes,
         })
         onUploaded(data.currency || undefined)

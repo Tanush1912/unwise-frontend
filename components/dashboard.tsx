@@ -327,6 +327,7 @@ export const Dashboard = () => {
 
       <Button
         onClick={() => router.push("/expenses/add")}
+        aria-label="Add a bill"
         className="fixed bottom-28 right-4 h-14 w-14 rounded-full bg-black text-white border-2 border-black shadow-lg z-40 hover:bg-gray-800 transition-colors"
         size="icon"
       >

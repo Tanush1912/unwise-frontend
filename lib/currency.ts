@@ -193,6 +193,9 @@ export const formatMoney = (amount: number, code: string, decimals = 2) => {
   })
 }
 
+/** For totals of many bills, where nobody needs the cents. Small ones keep them, or 0.49 would be nothing. */
+export const formatRound = (amount: number, code: string) => formatMoney(amount, code, Math.abs(amount) < 100 ? 2 : 0)
+
 /** For receipt lines, where a discount is negative. */
 export const formatSigned = (amount: number, code: string) => (amount < 0 ? "-" : "") + formatMoney(amount, code)
 

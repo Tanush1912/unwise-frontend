@@ -30,7 +30,7 @@ export const GroupsView = () => {
   const router = useRouter()
   const { data: loadedGroups, isPending, isPaused, refetch } = useGroups()
   const groupsData = loadedGroups ?? NO_GROUPS
-  const { data: dashboardData, isLoading: dashboardLoading } = useDashboard()
+  const { data: dashboardData, ...dashboard } = useDashboard()
 
   useAllGroupsOnPhone(dashboardData?.groups)
 
@@ -39,7 +39,7 @@ export const GroupsView = () => {
       const dashGroup = dashboardData?.groups.find((dg: any) => dg.id === group.id)
       return {
         ...group,
-        balances: sumByCurrency(dashGroup?.balances ?? []),
+        balances: dashGroup && sumByCurrency(dashGroup.balances ?? []),
         isSettled: dashGroup?.is_settled ?? false,
         avatar_url: dashGroup?.avatar_url || group.avatar_url
       }
@@ -55,7 +55,7 @@ export const GroupsView = () => {
   const owed = sumByCurrency(dashboardData?.metrics.balances_owed ?? [])
   const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
 
-  if (isComing({ isPending, isPaused }) || dashboardLoading) {
+  if (isComing({ isPending, isPaused }) || isComing(dashboard)) {
     return <DashboardLoading />
   }
   if (!loadedGroups) return <NotOnPhone onRetry={refetch} />
@@ -71,7 +71,8 @@ export const GroupsView = () => {
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Groups</h1>
             </div>
           </div>
-          <BalanceHeader net={net} owe={owe} owed={owed} emptyCurrency={emptyCurrency} />
+          {/* Without an answer, "nothing owed" would be a guess. */}
+          {dashboardData && <BalanceHeader net={net} owe={owe} owed={owed} emptyCurrency={emptyCurrency} />}
         </div>
       </div>
 
@@ -141,7 +142,7 @@ export const GroupsView = () => {
   )
 }
 
-const GroupCard = ({ group, index, onClick }: { group: Group & { balances: CurrencyAmount[] }; index: number; onClick: () => void }) => {
+const GroupCard = ({ group, index, onClick }: { group: Group & { balances?: CurrencyAmount[] }; index: number; onClick: () => void }) => {
   const { user } = useAuth()
   const accentColor = useMemo(() => getAccentColor(group.name), [group.name])
   const rotation = index % 2 === 0 ? "hover:rotate-1" : "hover:-rotate-1"
@@ -201,7 +202,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group & { balances: Curre
                 {group.memberCount}
               </div>
 
-              <BalanceBadge balances={group.balances} />
+              {group.balances && <BalanceBadge balances={group.balances} />}
             </div>
 
             {/* Breakdown Tree (Pairwise Balances) */}
@@ -248,7 +249,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group & { balances: Curre
           </div>
         </div>
 
-        <BalanceBox balances={group.balances} emptyCurrency={group.currency} />
+        {group.balances && <BalanceBox balances={group.balances} emptyCurrency={group.currency} />}
       </div>
 
       {/* Brand Bar */}
