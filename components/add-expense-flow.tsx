@@ -231,7 +231,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const list = current.map((m, i) => ({
       id: m.id,
       name: !isRepeated(m.name) ? m.name :
-        m.is_placeholder ? `${m.name} (guest ${i + 1})` : `${m.name} (${m.email})`,
+        m.is_placeholder ? `${m.name} (guest ${i + 1})` : m.id === user?.id ? `${m.name} (you)` : `${m.name} (${i + 1})`,
     }))
     // People who left the group stay on the expenses they were part of.
     const involved = [...(savedExpense?.payers ?? []), ...(savedExpense?.splits ?? [])].map((p) => p.user_id)

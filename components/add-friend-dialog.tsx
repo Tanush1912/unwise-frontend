@@ -91,12 +91,11 @@ export const AddFriendDialog = ({ isOpen, onClose }: AddFriendDialogProps) => {
                                         </Avatar>
                                         <div className="min-w-0">
                                             <p className="font-bold text-sm truncate">{user.name}</p>
-                                            <p className="text-xs text-muted-foreground truncate">{user.email}</p>
                                         </div>
                                     </div>
                                     <Button
                                         size="sm"
-                                        onClick={() => handleAddFriend(user.email)}
+                                        onClick={() => handleAddFriend(searchQuery.includes("@") ? searchQuery.trim().toLowerCase() : user.id)}
                                         disabled={isAdding}
                                         className="h-9 w-9 p-0 rounded-lg border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-y-[1px] active:shadow-none hover:bg-blue-50"
                                     >

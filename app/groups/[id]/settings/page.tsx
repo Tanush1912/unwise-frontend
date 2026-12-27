@@ -491,15 +491,6 @@ export default function GroupSettingsPage() {
                                                 </span>
                                             )}
                                         </div>
-                                        {member.is_placeholder ? (
-                                            <p className="text-[#a0a0a0] font-bold text-sm truncate italic">
-                                                Virtual user
-                                            </p>
-                                        ) : (
-                                            <p className="text-[#757575] font-bold text-sm truncate">
-                                                {member.email}
-                                            </p>
-                                        )}
                                     </div>
 
                                     <div className="text-right shrink-0 flex flex-col items-end gap-1">

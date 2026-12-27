@@ -19,7 +19,6 @@ import { memoriesQuery } from "@/hooks/use-memories"
 interface BackendMember {
     id: string
     name?: string
-    email?: string
     avatar_url?: string
     avatar?: string
     is_placeholder?: boolean
@@ -45,7 +44,6 @@ interface BackendTransaction {
     paid_by_user?: {
         id: string
         name?: string
-        email?: string
     }
     date: string
     time?: string
@@ -60,13 +58,11 @@ interface BackendTransaction {
     splits?: Array<{
         user_id: string
         user_name?: string
-        user_email?: string
         amount: number
     }>
     payers?: Array<{
         user_id: string
         user_name?: string
-        user_email?: string
         amount_paid: number
     }>
     receipt_image_url?: string
@@ -93,7 +89,6 @@ interface BackendTransaction {
 export interface Member {
     id: string
     name: string
-    email: string
     avatar_url?: string
     is_placeholder?: boolean
     claimed_by?: string | null
@@ -211,8 +206,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
 
     const members = (groupData.members || []).map((m) => ({
         id: m.id,
-        name: m.name || m.email,
-        email: m.email || "",
+        name: m.name,
         avatar_url: m.avatar_url,
         is_placeholder: m.is_placeholder,
     }))
@@ -232,7 +226,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             currency: tx.currency || DEFAULT_CURRENCY,
             paidBy: {
                 id: tx.paid_by_user?.id || "unknown",
-                name: tx.paid_by_user?.name || tx.paid_by_user?.email || "Unknown",
+                name: tx.paid_by_user?.name || "Unknown",
             },
             date: tx.date,
             time: tx.time,
@@ -247,7 +241,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             explanation: tx.explanation,
             splits: (tx.splits || []).map((split) => ({
                 userId: split.user_id,
-                userName: split.user_name || split.user_email || "Unknown",
+                userName: split.user_name || "Unknown",
                 amount: split.amount,
             })),
             receiptImage: (() => {
@@ -261,7 +255,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             service_charge: tx.service_charge,
             payers: (tx.payers || []).map((p) => ({
                 userId: p.user_id,
-                userName: p.user_name || p.user_email || "Unknown",
+                userName: p.user_name || "Unknown",
                 amount: p.amount_paid,
             })),
             created_at: tx.created_at,
@@ -679,7 +673,7 @@ export const fetchExpenseDetails = async (expenseId: string) => {
                 const groupData = await groupRes.json() as BackendGroup
                 if (groupData.members) {
                     groupData.members.forEach((m) => {
-                        memberMap.set(m.id, m.name || m.email || "Unknown Member")
+                        memberMap.set(m.id, m.name || "Unknown Member")
                     })
                 }
             }
@@ -688,10 +682,10 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         }
     }
 
-    const getName = (userId: string, fallbackUserObj?: { name?: string; email?: string; user_name?: string; user_email?: string }) => {
+    const getName = (userId: string, fallbackUserObj?: { name?: string; user_name?: string }) => {
         if (memberMap.has(userId)) return memberMap.get(userId)!
         if (fallbackUserObj) {
-            return fallbackUserObj.name || fallbackUserObj.user_name || fallbackUserObj.email || fallbackUserObj.user_email || "Unknown"
+            return fallbackUserObj.name || fallbackUserObj.user_name || "Unknown"
         }
         return "Unknown"
     }

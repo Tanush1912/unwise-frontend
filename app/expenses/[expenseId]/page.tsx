@@ -100,7 +100,7 @@ export default function ExpensePage() {
                 const recipientId = expenseData.splits[0].user_id
                 const members: GroupMember[] = (groupData.members ?? []).map((m: any) => ({
                     id: m.id,
-                    name: m.name || m.email,
+                    name: m.name,
                     avatar_url: m.avatar_url
                 }))
                 for (const id of [payerId, recipientId]) {
