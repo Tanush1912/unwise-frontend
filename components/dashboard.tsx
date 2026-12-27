@@ -22,6 +22,7 @@ import { QrCode, Search,
 } from "lucide-react"
 import { formatDistanceToNow, format, parseISO } from "date-fns"
 import { cn } from "@/lib/utils"
+import { useReadyPages } from "@/hooks/use-ready-pages"
 import { isComing, useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
@@ -72,6 +73,7 @@ export const Dashboard = () => {
   const [isCodeOpen, setIsCodeOpen] = useState(false)
 
   useAllGroupsOnPhone(data?.groups)
+  useReadyPages(data ? [...data.groups.slice(0, 4).map((group) => `/groups/${group.id}`), "/expenses/add"] : [])
 
   const net = sumByCurrency(data?.metrics.total_balances ?? [])
   const owe = sumByCurrency(data?.metrics.balances_owe ?? [])

@@ -50,6 +50,7 @@ import { WrappedBar } from "@/components/wrapped-entry"
 import { WrappedStory } from "@/components/wrapped-story"
 import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
 import { useAuth } from "@/contexts/auth-context"
+import { useReadyPages } from "@/hooks/use-ready-pages"
 import { isComing, useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
 import { PageTransition } from "@/components/page-transition"
 import { CurrencyTabs } from "@/components/currency-tabs"
@@ -70,6 +71,9 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const isLoading = isComing({ isPending, isPaused })
   const group = data?.group
   const expenses = data?.expenses || []
+
+  const lastBill = expenses.find((e) => e.type === "expense")
+  useReadyPages(groupId && group ? [`/expenses/add?groupId=${groupId}`, ...(lastBill ? [`/expenses/${lastBill.id}`] : [])] : [])
 
   const [isSettleUpOpen, setIsSettleUpOpen] = useState(false)
   const [debtToSettle, setDebtToSettle] = useState<Debt | undefined>()
