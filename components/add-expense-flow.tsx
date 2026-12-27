@@ -350,7 +350,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           })),
           ...(isItemized && {
             receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
-            adjustments: saveAdjustments(adjustments, receiptItems, workOutBill(receiptItems, adjustments).amounts),
+            // Opening and saving an older bill should not count as a change.
+            ...(!(isUntouched && !savedExpense.adjustments) && { adjustments: saveAdjustments(adjustments, receiptItems, workOutBill(receiptItems, adjustments).amounts) }),
           }),
         }),
       })

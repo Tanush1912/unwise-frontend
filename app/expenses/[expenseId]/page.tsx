@@ -118,10 +118,10 @@ export default function ExpensePage() {
             toast.success("Expense deleted", {
                 action: {
                     label: "Undo",
-                    onClick: () => restore.mutate(expenseId, {
-                        onSuccess: () => toast.success("It's back"),
-                        onError: (error) => toast.error(error.message),
-                    }),
+                    // This page is closed by then, and would not hear about the result otherwise.
+                    onClick: () => {
+                        restore.mutateAsync(expenseId).then(() => toast.success("It's back"), (error) => toast.error(error.message))
+                    },
                 },
             })
             router.back()
