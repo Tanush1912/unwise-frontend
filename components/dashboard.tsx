@@ -23,8 +23,11 @@ import { cn } from "@/lib/utils"
 import { useDashboard, DashboardResponse, fetchGroups, fetchGroupDetails, fetchExpenseDetails } from "@/hooks/use-groups"
 import { fetchFriends } from "@/hooks/use-friends"
 import { DashboardLoading } from "./dashboard-loading"
-import { useEffect, useMemo } from "react"
+import { MoneyStack } from "./money-stack"
+import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
+import { useEffect } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { Owl } from "@/components/owl"
 
 const getTimeAgo = (dateString: string): string => {
   try {
@@ -124,20 +127,9 @@ export const Dashboard = () => {
     }
   }, [user?.id, queryClient, data?.recent_activity])
 
-  const { totalOwe, totalOwed, netBalance } = useMemo(() => {
-    const groups = data?.groups || []
-    let owe = 0
-    let owed = 0
-    groups.forEach(g => {
-      if (g.my_balance_in_group > 0) owed += g.my_balance_in_group
-      else if (g.my_balance_in_group < 0) owe += Math.abs(g.my_balance_in_group)
-    })
-    return {
-      totalOwe: owe,
-      totalOwed: owed,
-      netBalance: owed - owe
-    }
-  }, [data?.groups])
+  const net = sumByCurrency(data?.metrics.total_balances ?? [])
+  const owe = sumByCurrency(data?.metrics.balances_owe ?? [])
+  const owed = sumByCurrency(data?.metrics.balances_owed ?? [])
 
   if (authLoading || isLoading) {
     return <DashboardLoading />
@@ -172,6 +164,8 @@ export const Dashboard = () => {
       .slice(0, 2)
   }
 
+  const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
+
   const isEverythingEmpty = groups.length === 0 && recent_activity.length === 0
 
   if (isEverythingEmpty) {
@@ -180,13 +174,7 @@ export const Dashboard = () => {
         <div className="px-4 pt-6 pb-8">
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-black border-2 border-black rounded-xl flex items-center justify-center shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-                <div className="w-5 h-5 text-white fill-white">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                  </svg>
-                </div>
-              </div>
+              <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
             </div>
             <Avatar className="h-10 w-10 border-2 border-black cursor-pointer" onClick={() => router.push('/profile')}>
@@ -224,13 +212,7 @@ export const Dashboard = () => {
       <div className="px-4 pt-6 pb-8">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 bg-black border-2 border-black rounded-xl flex items-center justify-center shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-              <div className="w-5 h-5 text-white fill-white">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                </svg>
-              </div>
-            </div>
+            <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
           </div>
           <div className="flex items-center gap-2">
@@ -249,17 +231,20 @@ export const Dashboard = () => {
         >
           <div className="text-center">
             <p className="text-sm font-semibold text-muted-foreground mb-2">Total Balance</p>
-            <p className="text-5xl font-bold text-black mb-6">
-              {netBalance >= 0 ? "+" : ""}₹{(Number(netBalance) || 0).toFixed(2)}
+            <p className={cn("font-bold text-black", net.length > 1 ? "text-3xl" : "text-5xl")}>
+              <MoneyStack amounts={net} emptyCurrency={emptyCurrency} signed />
             </p>
-            <div className="flex items-center justify-center gap-4">
-              <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
-                You owe: ₹{(Number(totalOwe) || 0).toFixed(2)}
-              </span>
-              <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
-                Owed: ₹{(Number(totalOwed) || 0).toFixed(2)}
-              </span>
-            </div>
+            {/* With several currencies the signed amounts above already say this. */}
+            {net.length <= 1 && (
+              <div className="flex flex-wrap items-center justify-center gap-4 mt-6">
+                <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
+                  You owe: {joinMoney(owe, emptyCurrency)}
+                </span>
+                <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
+                  Owed: {joinMoney(owed, emptyCurrency)}
+                </span>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -358,7 +343,7 @@ export const Dashboard = () => {
                     <p className="font-bold text-base mb-1 truncate text-black">{activity.description}</p>
                     <div className="flex items-center gap-2">
                       <p className="text-xs text-muted-foreground">
-                        {(activity?.action_text || "").replace(/\$/g, "₹")}
+                        {activity.action_text}
                       </p>
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -370,7 +355,7 @@ export const Dashboard = () => {
 
                   <div className="text-right shrink-0">
                     <p className="font-bold text-lg text-black">
-                      {isExpense ? "-" : "+"}₹{(Number(activity?.amount) || 0).toFixed(2)}
+                      {isExpense ? "-" : "+"}{formatMoney(activity.amount, activity.currency)}
                     </p>
                   </div>
                 </div>

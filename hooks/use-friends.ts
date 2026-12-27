@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { authFetch } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
+import { CurrencyAmount } from "@/lib/currency"
 
 export interface Friend {
     id: string
@@ -8,15 +9,18 @@ export interface Friend {
     email: string
     avatar?: string | null
     avatar_url?: string | null
-    net_balance: number
+    /** Missing when settled up in every currency. */
+    balances?: CurrencyAmount[]
     groups: {
         id: string
         name: string
         avatar_url: string | null
+        currency: string
     }[]
     group_balances: {
         group_id: string
         group_name: string
+        currency: string
         amount: number
     }[]
 }

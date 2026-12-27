@@ -8,6 +8,9 @@ import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { authFetch } from "@/lib/auth-fetch"
 import { useSearchUsers, useFriends } from "@/hooks/use-friends"
+import { useGroups } from "@/hooks/use-groups"
+import { DEFAULT_CURRENCY } from "@/lib/currency"
+import { CurrencySelect } from "@/components/currency-select"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
 type GroupType = "home" | "trip" | "couple" | "other"
@@ -26,7 +29,11 @@ export const CreateGroupPage = () => {
 
   const [groupName, setGroupName] = useState("")
   const [groupType, setGroupType] = useState<GroupType>("home")
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
+
+  const { data: groups } = useGroups()
+  const currency = pickedCurrency ?? groups?.[0]?.currency ?? DEFAULT_CURRENCY
 
   const [memberEmails, setMemberEmails] = useState<string[]>([])
   const [searchQuery, setSearchQuery] = useState("")
@@ -76,6 +83,7 @@ export const CreateGroupPage = () => {
         body: JSON.stringify({
           name: groupName.trim(),
           type: groupType.toUpperCase(),
+          currency,
           member_emails: memberEmails,
         }),
       })
@@ -179,6 +187,13 @@ export const CreateGroupPage = () => {
               )
             })}
           </div>
+        </div>
+
+        <div className="space-y-4">
+          <label htmlFor="currency" className="text-sm font-bold text-gray-500 uppercase tracking-wider block">
+            Default currency
+          </label>
+          <CurrencySelect id="currency" value={currency} onChange={setPickedCurrency} className="h-12 text-lg font-bold" />
         </div>
 
         {/* Invite Members Section */}

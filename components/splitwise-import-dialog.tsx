@@ -10,6 +10,7 @@ import {
     DialogDescription,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { CurrencyAmount, joinMoney } from "@/lib/currency"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
     Select,
@@ -21,6 +22,7 @@ import {
 import { Upload, FileSpreadsheet, ArrowRight, Check, AlertCircle, Loader2, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
+import { invalidateBalances } from "@/hooks/use-groups"
 import { cn } from "@/lib/utils"
 
 interface Member {
@@ -37,7 +39,7 @@ interface PreviewResponse {
     suggested_mappings: Record<string, string | null>
     expense_count: number
     payment_count: number
-    total_amount: number
+    totals: CurrencyAmount[]
 }
 
 interface ImportResponse {
@@ -50,6 +52,7 @@ interface ImportResponse {
 
 interface SplitwiseImportDialogProps {
     groupId: string
+    currency: string
     members: Member[]
     isOpen: boolean
     onClose: () => void
@@ -59,6 +62,7 @@ type Step = "upload" | "preview" | "mapping" | "importing" | "success"
 
 export const SplitwiseImportDialog = ({
     groupId,
+    currency,
     members,
     isOpen,
     onClose,
@@ -152,9 +156,7 @@ export const SplitwiseImportDialog = ({
             setStep("success")
 
             // Refresh group data
-            queryClient.invalidateQueries({ queryKey: ["group", groupId] })
-            queryClient.invalidateQueries({ queryKey: ["groups"] })
-            queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+            invalidateBalances(queryClient)
         } catch (error) {
             console.error("Import error:", error)
             toast.error(error instanceof Error ? error.message : "Failed to import CSV")
@@ -289,7 +291,7 @@ export const SplitwiseImportDialog = ({
                     <p className="text-[10px] font-bold text-muted-foreground uppercase">Payments</p>
                 </div>
                 <div className="flex-1 bg-gray-100 border-2 border-black rounded-lg p-2 text-center min-w-0 overflow-hidden">
-                    <p className="text-lg font-black truncate">₹{(previewData?.total_amount || 0).toFixed(0)}</p>
+                    <p className="text-lg font-black truncate">{joinMoney(previewData?.totals ?? [], currency, 0)}</p>
                     <p className="text-[10px] font-bold text-muted-foreground uppercase">Total</p>
                 </div>
             </div>

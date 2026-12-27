@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Send, Smile, Trash2 } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
+import type { RealtimeChannel } from "@supabase/supabase-js"
 import { supabase } from "@/lib/supabase"
 import { authFetch } from "@/lib/auth-fetch"
 import { useAuth } from "@/contexts/auth-context"
@@ -60,6 +61,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
     const [isTyping, setIsTyping] = useState(false)
     const [typingUsers, setTypingUsers] = useState<Set<string>>(new Set())
     const [activeCommentId, setActiveCommentId] = useState<string | null>(null)
+    const channelRef = useRef<RealtimeChannel | null>(null)
     const messagesEndRef = useRef<HTMLDivElement>(null)
     const typingTimeoutRef = useRef<NodeJS.Timeout | undefined>(undefined)
     const { data: comments = [], isLoading } = useQuery({
@@ -74,29 +76,11 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
     useEffect(() => {
         const channel = supabase
             .channel(`expense-${expenseId}`)
-            .on(
-                "postgres_changes",
-                {
-                    event: "*",
-                    schema: "public",
-                    table: "comments",
-                    filter: `expense_id=eq.${expenseId}`,
-                },
-                () => {
-                    queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
-                }
-            )
-            .on(
-                "postgres_changes",
-                {
-                    event: "*",
-                    schema: "public",
-                    table: "comment_reactions",
-                },
-                () => {
-                    queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
-                }
-            )
+            // Other people's changes arrive as a nudge to reload through the API. The tables
+            // themselves are closed to the browser.
+            .on("broadcast", { event: "changed" }, () => {
+                queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
+            })
             .on("broadcast", { event: "typing" }, ({ payload }) => {
                 if (payload.userId !== currentUserId) {
                     setTypingUsers((prev) => {
@@ -115,8 +99,10 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
                 }
             })
             .subscribe()
+        channelRef.current = channel
 
         return () => {
+            channelRef.current = null
             supabase.removeChannel(channel)
         }
     }, [expenseId, queryClient, currentUserId])
@@ -124,6 +110,11 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" })
     }, [comments])
+    const refreshEverywhere = () => {
+        queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
+        channelRef.current?.send({ type: "broadcast", event: "changed", payload: {} })
+    }
+
     const sendMessageMutation = useMutation({
         mutationFn: async (content: string) => {
             const res = await authFetch(`/api/expenses/${expenseId}/comments`, {
@@ -164,7 +155,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
             toast.error("Failed to send message")
         },
         onSettled: () => {
-            queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
+            refreshEverywhere()
         },
     })
 
@@ -176,7 +167,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
             if (!res.ok) throw new Error("Failed to delete message")
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
+            refreshEverywhere()
             toast.success("Message deleted")
         },
     })
@@ -191,7 +182,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
             if (!res.ok) throw new Error("Failed to add reaction")
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
+            refreshEverywhere()
         },
     })
 
@@ -203,7 +194,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
             if (!res.ok) throw new Error("Failed to remove reaction")
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ["comments", expenseId] })
+            refreshEverywhere()
         },
     })
 
@@ -212,7 +203,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
 
         if (!isTyping) {
             setIsTyping(true)
-            supabase.channel(`expense-${expenseId}`).send({
+            channelRef.current?.send({
                 type: "broadcast",
                 event: "typing",
                 payload: { userId: currentUserId, userName: user?.email?.split("@")[0] || "Someone" },

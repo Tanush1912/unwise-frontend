@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, useAddPlaceholderMember } from "@/hooks/use-groups"
+import { invalidateBalances, useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, useUpdateGroupCurrency, useAddPlaceholderMember } from "@/hooks/use-groups"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -40,6 +40,9 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
+import { balancesFromDebts } from "@/lib/currency"
+import { MoneyStack } from "@/components/money-stack"
+import { CurrencySelect } from "@/components/currency-select"
 import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { AddGroupMemberDialog } from "@/components/add-group-member-dialog"
@@ -61,6 +64,7 @@ export default function GroupSettingsPage() {
     const removeMemberAction = useRemoveMember(groupId)
     const deleteGroupAction = useDeleteGroup()
     const updateGroupAction = useUpdateGroup(groupId)
+    const updateCurrencyAction = useUpdateGroupCurrency(groupId)
     const handleError = useApiErrorHandler()
     const { uploadAvatar, isUploading: isUploadingAvatar } = useAvatarUpload()
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -168,8 +172,7 @@ export default function GroupSettingsPage() {
 
             toast.success("Account claimed successfully! All expenses have been transferred.")
 
-            await queryClient.invalidateQueries({ queryKey: ["group", groupId] })
-            await queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+            await invalidateBalances(queryClient)
         } catch (error) {
             console.error("Error claiming placeholder:", error)
             toast.error(error instanceof Error ? error.message : "Failed to claim account")
@@ -234,8 +237,7 @@ export default function GroupSettingsPage() {
             return
         }
 
-        const currentUserMember = group.members.find(member => member.id === user.id)
-        if (currentUserMember && currentUserMember.balance !== 0) {
+        if (balancesFromDebts(group.debts, user.id).length > 0) {
             toast.error("You cannot leave the group with an outstanding balance. Settle up first!")
             return
         }
@@ -364,6 +366,16 @@ export default function GroupSettingsPage() {
                     </Button>
                 </div>
 
+                <div className="bg-white border-4 border-black rounded-3xl p-5 space-y-3 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                    <label htmlFor="currency" className="text-lg font-bold block">Default currency</label>
+                    <CurrencySelect
+                        id="currency"
+                        value={updateCurrencyAction.isPending ? updateCurrencyAction.variables : group.currency}
+                        onChange={(currency) => updateCurrencyAction.mutate(currency, { onError: (error) => handleError(error) })}
+                        className="font-bold"
+                    />
+                </div>
+
                 {/* Group Members Section */}
                 <div className="space-y-4">
                     <h3 className="text-xl font-black text-[#424242]">Group members</h3>
@@ -393,8 +405,9 @@ export default function GroupSettingsPage() {
 
                         {/* Members List */}
                         {group.members.map((member) => {
-                            const owes = member.balance < 0
-                            const owed = member.balance > 0
+                            const balances = balancesFromDebts(group.debts, member.id)
+                            const owes = balances.some(b => b.amount < 0)
+                            const owed = balances.some(b => b.amount > 0)
                             return (
                                 <div key={member.id} className="flex items-center gap-4 p-5">
                                     <Avatar className="h-14 w-14 border-4 border-black shrink-0">
@@ -426,18 +439,19 @@ export default function GroupSettingsPage() {
 
                                     <div className="text-right shrink-0 flex flex-col items-end gap-1">
                                         <div>
-                                            <p className={cn(
-                                                "text-xs font-black uppercase tracking-wider",
-                                                owed ? "text-[#3E7C61]" : owes ? "text-[#E53935]" : "text-[#757575]"
-                                            )}>
-                                                {owed ? "gets back" : owes ? "owes" : "owes"}
-                                            </p>
-                                            <p className={cn(
-                                                "text-xl font-black",
-                                                owed ? "text-[#3E7C61]" : owes ? "text-[#E53935]" : "text-black"
-                                            )}>
-                                                ₹{Math.abs(member.balance).toFixed(2)}
-                                            </p>
+                                            {!(owes && owed) && (
+                                                <p className={cn(
+                                                    "text-xs font-black uppercase tracking-wider",
+                                                    owed ? "text-green-600" : owes ? "text-orange-600" : "text-[#757575]"
+                                                )}>
+                                                    {owed ? "gets back" : owes ? "owes" : "settled up"}
+                                                </p>
+                                            )}
+                                            {balances.length > 0 && (
+                                                <p className={cn("font-black", balances.length > 1 ? "text-base" : "text-xl")}>
+                                                    <MoneyStack amounts={balances} emptyCurrency={group.currency} signed={owes && owed} colored />
+                                                </p>
+                                            )}
                                         </div>
                                         {member.is_placeholder && (
                                             <div className="flex flex-col items-end gap-1">
@@ -734,6 +748,7 @@ export default function GroupSettingsPage() {
 
             {/* Splitwise Import Dialog */}
             <SplitwiseImportDialog
+                currency={group.currency}
                 groupId={groupId}
                 members={group.members}
                 isOpen={isImportDialogOpen}

@@ -7,9 +7,13 @@ import { Users, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useGroups, Group, useDashboard, fetchGroupDetails, useGroupDetails, fetchExpenseDetails } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
+import { BalanceHeader } from "./balance-header"
+import { BalanceBadge, BalanceBox } from "./balance-box"
+import { CurrencyAmount, DEFAULT_CURRENCY, formatMoney, sumByCurrency } from "@/lib/currency"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/contexts/auth-context"
+import { Owl } from "@/components/owl"
 
 const getAccentColor = (name: string) => {
   let hash = 0
@@ -58,25 +62,16 @@ export const GroupsView = () => {
       const dashGroup = dashboardData?.groups.find((dg: any) => dg.id === group.id)
       return {
         ...group,
-        totalBalance: dashGroup ? dashGroup.my_balance_in_group : group.totalBalance,
+        balances: sumByCurrency(dashGroup?.balances ?? []),
         avatar_url: dashGroup?.avatar_url || group.avatar_url
       }
     })
   }, [groupsData, dashboardData])
 
-  const { totalOwe, totalOwed, netBalance } = useMemo(() => {
-    let owe = 0
-    let owed = 0
-    groups.forEach(g => {
-      if (g.totalBalance > 0) owed += g.totalBalance
-      else if (g.totalBalance < 0) owe += Math.abs(g.totalBalance)
-    })
-    return {
-      totalOwe: owe,
-      totalOwed: owed,
-      netBalance: owed - owe
-    }
-  }, [groups])
+  const net = sumByCurrency(dashboardData?.metrics.total_balances ?? [])
+  const owe = sumByCurrency(dashboardData?.metrics.balances_owe ?? [])
+  const owed = sumByCurrency(dashboardData?.metrics.balances_owed ?? [])
+  const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
 
   if (groupsLoading || dashboardLoading) {
     return <DashboardLoading />
@@ -89,36 +84,11 @@ export const GroupsView = () => {
         <div className="max-w-2xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-black border-2 border-black rounded-xl flex items-center justify-center shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]">
-                <div className="w-5 h-5 text-white fill-white">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z" />
-                  </svg>
-                </div>
-              </div>
+              <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Groups</h1>
             </div>
           </div>
-          <div className="flex items-center gap-6 overflow-hidden">
-            <div className="flex-1">
-              <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Net Balance</p>
-              <p className={cn(
-                "text-2xl font-black leading-none",
-                netBalance > 0 ? "text-green-600" : netBalance < 0 ? "text-orange-600" : "text-black"
-              )}>
-                {netBalance >= 0 ? "+" : "-"}₹{Math.abs(netBalance).toFixed(2)}
-              </p>
-            </div>
-            <div className="h-8 w-px bg-black opacity-10 shrink-0" />
-            <div className="shrink-0">
-              <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Owe</p>
-              <p className="text-xl font-bold text-orange-600 leading-none">₹{totalOwe.toFixed(2)}</p>
-            </div>
-            <div className="shrink-0">
-              <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Owed</p>
-              <p className="text-xl font-bold text-green-600 leading-none">₹{totalOwed.toFixed(2)}</p>
-            </div>
-          </div>
+          <BalanceHeader net={net} owe={owe} owed={owed} emptyCurrency={emptyCurrency} />
         </div>
       </div>
 
@@ -164,7 +134,7 @@ export const GroupsView = () => {
   )
 }
 
-const GroupCard = ({ group, index, onClick }: { group: Group; index: number; onClick: () => void }) => {
+const GroupCard = ({ group, index, onClick }: { group: Group & { balances: CurrencyAmount[] }; index: number; onClick: () => void }) => {
   const { user } = useAuth()
   const accentColor = useMemo(() => getAccentColor(group.name), [group.name])
   const rotation = index % 2 === 0 ? "hover:rotate-1" : "hover:-rotate-1"
@@ -172,10 +142,13 @@ const GroupCard = ({ group, index, onClick }: { group: Group; index: number; onC
 
   const relevantDebts = useMemo(() => {
     if (!details?.group?.debts || !user?.id) return []
-    return (details.group.debts as any[]).filter((d: any) =>
+    return details.group.debts.filter((d) =>
       d.from_user.id === user.id || d.to_user.id === user.id
     )
   }, [details, user?.id])
+
+  // The balance box already lists these, and there is no room for both.
+  const hasSeveralCurrencies = new Set(relevantDebts.map((d) => d.currency)).size > 1
 
   return (
     <div
@@ -218,34 +191,24 @@ const GroupCard = ({ group, index, onClick }: { group: Group; index: number; onC
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1 px-2 py-1 rounded-md border-2 border-black/5 bg-gray-50 text-[10px] font-black text-gray-500 uppercase tracking-widest shrink-0">
                 <Users className="h-3 w-3" strokeWidth={3} />
-                {group.members.length + 1}
+                {group.memberCount}
               </div>
 
-              {/* Status Badge */}
-              <div className={cn(
-                "h-6 flex items-center px-2 rounded-md border-2 border-black text-[9px] font-black uppercase tracking-widest shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] shrink-0",
-                group.totalBalance > 0 ? "bg-green-100 text-green-800" :
-                  group.totalBalance < 0 ? "bg-orange-100 text-orange-800" :
-                    "bg-gray-100 text-gray-400 opacity-60"
-              )}>
-                {group.totalBalance > 0 ? "Owed to you" :
-                  group.totalBalance < 0 ? "You owe" :
-                    "Settled"}
-              </div>
+              <BalanceBadge balances={group.balances} />
             </div>
 
             {/* Breakdown Tree (Pairwise Balances) */}
-            {relevantDebts.length > 0 && (
+            {relevantDebts.length > 0 && !hasSeveralCurrencies && (
               <div className="mt-3 space-y-2 relative pl-4 pb-1">
                 {/* Tree Backbone */}
                 <div className="absolute left-0 top-0 bottom-4 w-px bg-black/10" />
 
-                {relevantDebts.map((debt: any) => {
+                {relevantDebts.map((debt) => {
                   const isOwed = debt.to_user.id === user?.id
                   const counterParty = isOwed ? debt.from_user : debt.to_user
 
                   return (
-                    <div key={`${debt.from_user.id}-${debt.to_user.id}`} className="relative pl-3">
+                    <div key={`${counterParty.id}-${debt.currency}`} className="relative pl-3">
                       {/* Branch Connector */}
                       <div className="absolute left-[-16px] top-1/2 -translate-y-1/2 w-4 h-[1px] bg-black/10" />
 
@@ -267,7 +230,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group; index: number; onC
                           "text-[11px] font-black tabular-nums border-b-2 border-black/10 transition-colors group-hover:border-black/30",
                           isOwed ? "text-green-600" : "text-orange-600"
                         )}>
-                          ₹{debt.amount.toFixed(2)}
+                          {formatMoney(debt.amount, debt.currency)}
                         </span>
                       </div>
                     </div>
@@ -278,23 +241,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group; index: number; onC
           </div>
         </div>
 
-        {/* Balance Area */}
-        <div
-          className="text-right shrink-0 px-3 py-2.5 sm:px-4 sm:py-3 rounded-xl border-2 border-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] transition-all group-hover:shadow-[5px_5px_0px_0px_rgba(0,0,0,1)] bg-white min-w-[100px] mt-1"
-        >
-          <p className={cn(
-            "text-[9px] font-black uppercase tracking-[0.1em] mb-1 opacity-50 text-center",
-            group.totalBalance > 0 ? "text-green-700" : group.totalBalance < 0 ? "text-orange-700" : "text-gray-500"
-          )}>
-            Balance
-          </p>
-          <p className={cn(
-            "text-lg sm:text-xl font-black tabular-nums leading-none tracking-tighter text-center",
-            group.totalBalance > 0 ? "text-green-600" : group.totalBalance < 0 ? "text-orange-600" : "text-black"
-          )}>
-            ₹{Math.abs(group.totalBalance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-          </p>
-        </div>
+        <BalanceBox balances={group.balances} emptyCurrency={group.currency} />
       </div>
 
       {/* Brand Bar */}

@@ -49,3 +49,6 @@ yarn-error.log*
 next-env.d.ts
 
 /deploy.sh
+# cloudflare
+/.open-next/
+/.wrangler/

@@ -19,6 +19,7 @@ export const metadata: Metadata = {
   title: "Unwise",
   description: "A mobile-first expense splitting app",
   manifest: "/manifest.json",
+  appleWebApp: { capable: true, title: "Unwise" },
 };
 
 export const viewport: Viewport = {

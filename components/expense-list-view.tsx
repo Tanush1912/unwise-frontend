@@ -6,6 +6,7 @@ import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { Pizza, Beer, Coffee, UtensilsCrossed, Car, ShoppingBag, Banknote, Home, ArrowDownWideNarrow, ArrowUpNarrowWide } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { formatMoney } from "@/lib/currency"
 
 interface ExpenseListViewProps {
   expenses: Expense[]
@@ -198,7 +199,7 @@ function ExpenseListItem({
               {recipientName}
             </span>
             <span className="text-gray-500"> </span>
-            <span className="font-bold text-black">₹{paymentAmount.toFixed(2)}</span>
+            <span className="font-bold text-black">{formatMoney(paymentAmount, expense.currency)}</span>
           </p>
         </div>
 
@@ -209,7 +210,7 @@ function ExpenseListItem({
               "text-sm font-bold",
               isRecipient ? "text-green-600" : "text-orange-600"
             )}>
-              {isRecipient ? `+₹${Math.abs(amount).toFixed(0)}` : `-₹${Math.abs(amount).toFixed(0)}`}
+              {isRecipient ? "+" : "-"}{formatMoney(amount, expense.currency, 0)}
             </p>
           </div>
         )}
@@ -261,7 +262,7 @@ function ExpenseListItem({
                 isOwed ? "text-green-600" : "text-orange-600"
               )}
             >
-              {isOwed ? "+" : "-"}₹{Math.abs(amount).toFixed(2)}
+              {isOwed ? "+" : "-"}{formatMoney(amount, expense.currency)}
             </p>
           </>
         )}

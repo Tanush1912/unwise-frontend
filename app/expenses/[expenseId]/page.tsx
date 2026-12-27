@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { useQueryClient } from "@tanstack/react-query"
 import { useExpenseDetails, useDeleteExpense } from "@/hooks/use-groups"
+import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
 import { ExpenseChat } from "@/components/expense-chat"
@@ -28,14 +29,12 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { toast } from "sonner"
-import { useExpenseStore } from "@/store/expense-store"
 import { format, parseISO } from "date-fns"
 import { PageTransition } from "@/components/page-transition"
 
 interface GroupMember {
     id: string
     name: string
-    balance: number
     avatar_url?: string
 }
 
@@ -50,10 +49,10 @@ export default function ExpensePage() {
     const [showReceiptLightbox, setShowReceiptLightbox] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-    const [showSettleDialog, setShowSettleDialog] = useState(false)
+    /** The payment being edited, as loaded when Edit was tapped. */
+    const [payment, setPayment] = useState<Pick<React.ComponentProps<typeof SettleUpDialog>, "prefill" | "editing"> | null>(null)
     const [groupMembers, setGroupMembers] = useState<GroupMember[]>([])
     const [groupId, setGroupId] = useState<string>("")
-    const { setTotalAmount, setDescription, setExpenseId, setDate: setStoreDate, setPaidBy } = useExpenseStore()
 
     useEffect(() => {
         if (isError) {
@@ -78,21 +77,24 @@ export default function ExpensePage() {
                 const groupData = await groupRes.json()
 
                 setGroupId(expenseData.group_id)
-                setGroupMembers(groupData.members?.map((m: any) => ({
+                const payerId = expenseData.payers[0].user_id
+                const recipientId = expenseData.splits[0].user_id
+                const members: GroupMember[] = (groupData.members ?? []).map((m: any) => ({
                     id: m.id,
                     name: m.name || m.email,
-                    balance: 0,
                     avatar_url: m.avatar_url
-                })) || [])
-                setShowSettleDialog(true)
+                }))
+                for (const id of [payerId, recipientId]) {
+                    if (!members.some((m) => m.id === id)) members.push({ id, name: "Someone who left" })
+                }
+                setGroupMembers(members)
+                setPayment({
+                    prefill: { payerId, recipientId, amount: expenseData.total_amount, currency: expenseData.currency },
+                    editing: { id: expense.id, version: expenseData.updated_at, description: expenseData.description },
+                })
                 return
             }
 
-            setExpenseId(expense.id)
-            setDescription(expense.description)
-            setTotalAmount(expense.amount)
-            setStoreDate(expense.full_date || expense.date)
-            setPaidBy(expense.paidBy.id)
             router.push(`/expenses/edit?expenseId=${expense.id}&groupId=${expenseData.group_id}`)
         } catch (error) {
             console.error("Error preparing edit:", error)
@@ -193,9 +195,13 @@ export default function ExpensePage() {
                                 <span className="text-2xl">🧾</span>
                             </div>
                             <h2 className="text-2xl font-bold leading-tight">{expense.description}</h2>
-                            <p className="text-4xl font-black">₹{expense.amount.toFixed(2)}</p>
+                            <p className="text-4xl font-black">{formatMoney(expense.amount, expense.currency)}</p>
                             <div className="inline-block px-3 py-1 bg-gray-100 border border-black rounded-full text-sm font-medium">
-                                Paid by <span className="font-bold">{expense.paidBy.name}</span>
+                                Paid by <span className="font-bold">
+                                    {expense.payers.length > 1
+                                        ? expense.payers.map((p) => `${p.userName} (${formatMoney(p.amount, expense.currency)})`).join(", ")
+                                        : expense.paidBy.name}
+                                </span>
                             </div>
                         </div>
 
@@ -219,7 +225,7 @@ export default function ExpensePage() {
                                             </div>
                                             <span className="font-bold">{split.userName}</span>
                                         </div>
-                                        <span className="font-bold">₹{split.amount.toFixed(2)}</span>
+                                        <span className="font-bold">{formatMoney(split.amount, expense.currency)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -274,19 +280,17 @@ export default function ExpensePage() {
                 )}
 
                 {/* Settle Up Dialog for editing repayments */}
-                {expense && showSettleDialog && (
+                {payment && (
                     <SettleUpDialog
                         groupId={groupId}
                         members={groupMembers}
-                        isOpen={showSettleDialog}
+                        currency={expense.currency}
+                        isOpen
                         onClose={() => {
-                            setShowSettleDialog(false)
+                            setPayment(null)
                             refetch()
                         }}
-                        prefillPayerId={expense.paidBy.id}
-                        prefillRecipientId={expense.splits[0]?.userId}
-                        prefillAmount={expense.amount}
-                        editingExpenseId={expense.id}
+                        {...payment}
                     />
                 )}
 

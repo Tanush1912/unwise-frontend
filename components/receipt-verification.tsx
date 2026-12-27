@@ -2,6 +2,9 @@
 
 import { useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
+import { CurrencySelect } from "@/components/currency-select"
+import { VoiceAssignButton } from "@/components/voice-assign-button"
+import { formatMoney, formatSigned, MAX_AMOUNT } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -13,12 +16,17 @@ import { toast } from "sonner"
 
 interface ReceiptVerificationProps {
   onComplete: () => void
+  groupId: string
   groupMembers?: Array<{ id: string; name: string }>
+  currency: string
+  onCurrencyChange: (code: string) => void
+  recentCurrencies: string[]
 }
 
-export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVerificationProps) => {
+export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], currency, onCurrencyChange, recentCurrencies }: ReceiptVerificationProps) => {
   const {
     receiptItems,
+    setReceiptItems,
     updateReceiptItem,
     assignUserToItem,
     unassignUserFromItem,
@@ -47,10 +55,9 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
 
   const handleEditSave = (itemId: string) => {
     const price = parseFloat(editPrice)
-    const MAX_AMOUNT = 10000000
     if (!isNaN(price) && price > 0 && editName.trim()) {
       if (price > MAX_AMOUNT) {
-        toast.error(`Amount exceeds maximum limit of ₹${MAX_AMOUNT.toLocaleString()}`)
+        toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
         return
       }
       updateReceiptItem(itemId, {
@@ -77,6 +84,18 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
     }
   }
 
+  const handleVoiceAssigned = (assignments: Record<string, string[]>) => {
+    const previous = useExpenseStore.getState().receiptItems
+    const next = previous.map((item) => ({ ...item, assignedUsers: assignments[item.id] ?? item.assignedUsers }))
+    const unassigned = next.filter((item) => item.assignedUsers.length === 0)
+    setReceiptItems(next)
+    setUnassignedItemIds(new Set(unassigned.map((item) => item.id)))
+    toast.success(
+      unassigned.length === 0 ? "All items assigned" : `${next.length - unassigned.length} of ${next.length} items assigned`,
+      { action: { label: "Undo", onClick: () => setReceiptItems(previous) } }
+    )
+  }
+
   const calculateSplit = (item: typeof receiptItems[0]) => {
     if (item.assignedUsers.length === 0) return 0
     return item.price / item.assignedUsers.length
@@ -86,14 +105,13 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
     return sum + (item.assignedUsers.length > 0 ? item.price : 0)
   }, 0)
 
-  const allParticipants = Array.from(new Set(receiptItems.flatMap(i => i.assignedUsers)))
-  const extraCharges = pricesIncludeTax ? 0 : ((cgst + sgst + serviceCharge) || tax)
-  const extraPerPerson = allParticipants.length > 0 ? extraCharges / allParticipants.length : 0
 
   const assigningItem = receiptItems.find(i => i.id === assigningItemId)
 
   return (
     <div className="space-y-4">
+      <VoiceAssignButton groupId={groupId} items={receiptItems} onAssigned={handleVoiceAssigned} />
+
       <div className="space-y-3">
         {receiptItems.map((item) => {
           const isEditing = editingItemId === item.id
@@ -138,7 +156,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <h3 className="font-semibold text-lg">{item.name}</h3>
-                        <p className="text-2xl font-bold">₹{item.price.toFixed(2)}</p>
+                        <p className="text-2xl font-bold">{formatSigned(item.price, currency)}</p>
                       </div>
                       <Button
                         variant="ghost"
@@ -162,8 +180,8 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
                       {item.assignedUsers.length === 0 ? (
                         <span>Tap to assign users</span>
                       ) : (
-                        <span>
-                          {item.assignedUsers.length} user{item.assignedUsers.length > 1 ? "s" : ""} assigned
+                        <span className="truncate">
+                          {item.assignedUsers.map((id) => groupMembers.find((m) => m.id === id)?.name ?? "Someone").join(", ")}
                         </span>
                       )}
                     </Button>
@@ -171,7 +189,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
                     {isAssigned && (
                       <div className="pt-3 border-t-2 border-black">
                         <p className="text-sm font-medium text-muted-foreground">
-                          ₹{splitAmount.toFixed(2)} per person ({item.assignedUsers.length} {item.assignedUsers.length === 1 ? "person" : "people"})
+                          {formatSigned(splitAmount, currency)} per person ({item.assignedUsers.length} {item.assignedUsers.length === 1 ? "person" : "people"})
                         </p>
                       </div>
                     )}
@@ -217,7 +235,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
                   </div>
                   {isAssigned && assigningItem && (
                     <span className="text-sm font-semibold text-primary">
-                      ₹{calculateSplit(assigningItem).toFixed(2)}
+                      {formatMoney(calculateSplit(assigningItem), currency)}
                     </span>
                   )}
                 </div>
@@ -234,9 +252,13 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
 
       <Card className="bg-muted/30 border-2 border-black">
         <CardContent className="p-4 space-y-2">
+          <div className="flex justify-between items-center">
+            <span className="font-bold">Currency</span>
+            <CurrencySelect value={currency} onChange={onCurrencyChange} recent={recentCurrencies} className="w-auto font-bold bg-white" />
+          </div>
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Items Base Total:</span>
-            <span className="font-semibold">₹{totalAssigned.toFixed(2)}</span>
+            <span className="font-semibold">{formatMoney(totalAssigned, currency)}</span>
           </div>
 
           {(cgst > 0 || sgst > 0 || serviceCharge > 0 || tax > 0) && (
@@ -258,30 +280,25 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
               {cgst > 0 && (
                 <div className="flex justify-between text-xs">
                   <span>CGST:</span>
-                  <span>₹{cgst.toFixed(2)}</span>
+                  <span>{formatMoney(cgst, currency)}</span>
                 </div>
               )}
               {sgst > 0 && (
                 <div className="flex justify-between text-xs">
                   <span>SGST:</span>
-                  <span>₹{sgst.toFixed(2)}</span>
+                  <span>{formatMoney(sgst, currency)}</span>
                 </div>
               )}
               {serviceCharge > 0 && (
                 <div className="flex justify-between text-xs">
                   <span>Service Charge:</span>
-                  <span>₹{serviceCharge.toFixed(2)}</span>
+                  <span>{formatMoney(serviceCharge, currency)}</span>
                 </div>
               )}
               {tax > 0 && cgst === 0 && sgst === 0 && (
                 <div className="flex justify-between text-xs">
                   <span>Tax:</span>
-                  <span>₹{tax.toFixed(2)}</span>
-                </div>
-              )}
-              {allParticipants.length > 0 && !pricesIncludeTax && (
-                <div className="pt-1 text-[10px] text-muted-foreground text-center italic">
-                  +₹{extraPerPerson.toFixed(2)} tax/service burden added per participant
+                  <span>{formatMoney(tax, currency)}</span>
                 </div>
               )}
             </div>
@@ -289,7 +306,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
 
           <div className="flex justify-between items-center pt-1">
             <span className="font-bold text-lg">Total Amount:</span>
-            <span className="text-2xl font-black">₹{totalAmount.toFixed(2)}</span>
+            <span className="text-2xl font-black">{formatMoney(totalAmount, currency)}</span>
           </div>
         </CardContent>
       </Card>

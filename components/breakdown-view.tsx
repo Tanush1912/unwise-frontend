@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Expense, GroupDetails } from "@/hooks/use-groups"
+import { formatMoney } from "@/lib/currency"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { cn } from "@/lib/utils"
 import { PieChart, Wallet } from "lucide-react"
@@ -10,9 +11,10 @@ interface BreakdownViewProps {
     expenses: Expense[]
     members: GroupDetails["members"]
     totalSpend: number
+    currency: string
 }
 
-export const BreakdownView = ({ expenses, members, totalSpend }: BreakdownViewProps) => {
+export const BreakdownView = ({ expenses, members, totalSpend, currency }: BreakdownViewProps) => {
     const [viewMode, setViewMode] = useState<"spending" | "lending">("spending")
 
     const spendingByMember = expenses
@@ -70,7 +72,7 @@ export const BreakdownView = ({ expenses, members, totalSpend }: BreakdownViewPr
                 <p className="text-xs font-black uppercase tracking-[0.2em] mb-2 text-[#757575]">
                     Total Group Spending
                 </p>
-                <p className="text-6xl font-black tracking-tighter text-black italic uppercase">₹{totalSpend.toFixed(2)}</p>
+                <p className="text-6xl font-black tracking-tighter text-black italic uppercase">{formatMoney(totalSpend, currency)}</p>
             </div>
 
             {/* View Mode Control Bar */}
@@ -121,7 +123,7 @@ export const BreakdownView = ({ expenses, members, totalSpend }: BreakdownViewPr
                                     <span className="font-bold text-base truncate max-w-[140px]">{item.name}</span>
                                 </div>
                                 <div className="text-right">
-                                    <p className="font-black text-lg leading-none">₹{item.value.toFixed(2)}</p>
+                                    <p className="font-black text-lg leading-none">{formatMoney(item.value, currency)}</p>
                                     <p className="text-[10px] font-bold text-muted-foreground uppercase mt-1">
                                         {item.percentage.toFixed(1)}% of total
                                     </p>

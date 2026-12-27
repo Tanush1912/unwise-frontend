@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,7 @@ import {
   PieChart,
   BarChart3,
   Sparkles,
+  Coffee,
   Search,
   X
 } from "lucide-react"
@@ -26,10 +27,16 @@ import { BreakdownView } from "@/components/breakdown-view"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
 import { GroupChartsView } from "@/components/group-charts-view"
 import { ExpenseInsightsView } from "@/components/expense-insights-view"
+import { TeaView } from "@/components/tea-view"
+import { OwlBar, OwlButton, WhoseTurn } from "@/components/whose-turn"
 import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
 import { PageTransition } from "@/components/page-transition"
+import { CurrencyTabs } from "@/components/currency-tabs"
+import { Debt, DEFAULT_CURRENCY } from "@/lib/currency"
+
+const OWL_BAR_HIDDEN = "unwise-owl-bar-hidden"
 
 export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const router = useRouter()
@@ -39,15 +46,9 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const { data, isLoading, isFetching } = useGroupDetails(groupId)
   const group = data?.group
   const expenses = data?.expenses || []
-  const balancesData = data?.balancesData
 
   const [isSettleUpOpen, setIsSettleUpOpen] = useState(false)
-  const [settleUpPrefill, setSettleUpPrefill] = useState<{
-    payerId?: string
-    recipientId?: string
-    amount?: number
-    editingExpenseId?: string
-  }>({})
+  const [debtToSettle, setDebtToSettle] = useState<Debt | undefined>()
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
 
@@ -61,9 +62,37 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
     )
   })
 
-  const filteredTotalSpend = filteredExpenses.reduce((sum, e) => sum + (e.type === 'expense' ? e.amount : 0), 0)
+  // Spending in different currencies cannot be added up, so the stats show one at a time.
+  const spendCurrencies = Array.from(new Set(expenses.filter(e => e.type === "expense").map(e => e.currency))).sort()
+  const [pickedStatsCurrency, setPickedStatsCurrency] = useState<string | null>(null)
+  const statsCurrency = [pickedStatsCurrency, group?.currency].find(c => c && spendCurrencies.includes(c)) ?? spendCurrencies[0] ?? DEFAULT_CURRENCY
+  const statsExpenses = filteredExpenses.filter(e => e.currency === statsCurrency)
+  const statsTotalSpend = statsExpenses.reduce((sum, e) => sum + (e.type === 'expense' ? e.amount : 0), 0)
+  const currencyTabs = spendCurrencies.length > 1 && (
+    <CurrencyTabs currencies={spendCurrencies} value={statsCurrency} onChange={setPickedStatsCurrency} />
+  )
   const currentUserId = user?.id || ""
   const [activeTab, setActiveTab] = useState("list")
+  const [isOwlOpen, setIsOwlOpen] = useState(false)
+  const [isOwlBarHidden, setIsOwlBarHidden] = useState(false)
+  const hasOwl = (group?.members.length ?? 0) > 1
+
+  useEffect(() => {
+    try {
+      setIsOwlBarHidden(localStorage.getItem(OWL_BAR_HIDDEN) === "1")
+    } catch {
+      // Private windows can refuse storage. The bar is shown.
+    }
+  }, [])
+
+  const hideOwlBar = () => {
+    setIsOwlBarHidden(true)
+    try {
+      localStorage.setItem(OWL_BAR_HIDDEN, "1")
+    } catch {
+      // It stays hidden until the page is opened again.
+    }
+  }
 
   if (!groupId || (isLoading && !group)) {
     return <GroupSkeleton />
@@ -130,6 +159,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
             )}
 
             <div className="flex items-center gap-2 shrink-0 ml-2">
+              {hasOwl && isOwlBarHidden && !isSearchOpen && <OwlButton onOpen={() => setIsOwlOpen(true)} />}
               <Button
                 variant="ghost"
                 size="icon"
@@ -161,6 +191,17 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           </div>
         </header>
 
+        {hasOwl && (
+          <OwlBar
+            members={group.members}
+            expenses={expenses}
+            currentUserId={currentUserId}
+            isHidden={isOwlBarHidden}
+            onOpen={() => setIsOwlOpen(true)}
+            onHide={hideOwlBar}
+          />
+        )}
+
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
           <div className="sticky top-[56px] z-30 bg-white border-b-2 border-black h-[48px] flex-shrink-0">
             <TabsList className="h-full overflow-x-auto flex-nowrap">
@@ -188,6 +229,10 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
                 <Sparkles className="h-4 w-4 mr-1.5" />
                 Insights
               </TabsTrigger>
+              <TabsTrigger value="tea" className="py-3 shrink-0">
+                <Coffee className="h-4 w-4 mr-1.5" />
+                The Tea
+              </TabsTrigger>
             </TabsList>
           </div>
 
@@ -207,40 +252,44 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
           <TabsContent value="balances" className="mt-0">
             <BalancesView
+              groupId={groupId}
               members={group.members}
               currentUserId={currentUserId}
-              debts={group.debts || []}
-              summary={balancesData?.summary}
+              currency={group.currency}
+              debts={group.debts}
               isRefreshing={isFetching}
-              onSettleUp={(payer, recipient, amount) => {
-                setSettleUpPrefill({
-                  payerId: payer.id,
-                  recipientId: recipient.id,
-                  amount,
-                })
+              onSettleUp={(debt) => {
+                setDebtToSettle(debt)
                 setIsSettleUpOpen(true)
               }}
               onRecordPayment={() => {
-                setSettleUpPrefill({})
+                setDebtToSettle(undefined)
                 setIsSettleUpOpen(true)
               }}
             />
           </TabsContent>
 
           <TabsContent value="breakdown" className="mt-0">
+            {currencyTabs}
             <BreakdownView
-              expenses={filteredExpenses}
+              expenses={statsExpenses}
               members={group.members}
-              totalSpend={filteredTotalSpend}
+              totalSpend={statsTotalSpend}
+              currency={statsCurrency}
             />
           </TabsContent>
 
           <TabsContent value="trends" className="mt-0">
-            {activeTab === "trends" && <GroupChartsView expenses={filteredExpenses} />}
+            {currencyTabs}
+            {activeTab === "trends" && <GroupChartsView expenses={statsExpenses} currency={statsCurrency} />}
           </TabsContent>
 
           <TabsContent value="insights" className="mt-0">
             <ExpenseInsightsView expenses={filteredExpenses} members={group.members} />
+          </TabsContent>
+
+          <TabsContent value="tea" className="mt-0">
+            <TeaView groupId={groupId} members={group.members} currentUserId={currentUserId} />
           </TabsContent>
         </Tabs>
 
@@ -254,19 +303,30 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           <Plus className="h-6 w-6" />
         </Button>
 
+        <WhoseTurn
+          group={group}
+          expenses={expenses}
+          currentUserId={currentUserId}
+          isOpen={isOwlOpen}
+          onOpenChange={setIsOwlOpen}
+        />
+
         <SettleUpDialog
           groupId={groupId}
           members={group.members}
+          currency={group.currency}
           isOpen={isSettleUpOpen}
           onClose={() => {
             setIsSettleUpOpen(false)
-            setSettleUpPrefill({})
             handleRefresh()
           }}
-          prefillPayerId={settleUpPrefill.payerId}
-          prefillRecipientId={settleUpPrefill.recipientId}
-          prefillAmount={settleUpPrefill.amount}
-          editingExpenseId={settleUpPrefill.editingExpenseId}
+          debts={group.debts}
+          prefill={debtToSettle && {
+            payerId: debtToSettle.from_user.id,
+            recipientId: debtToSettle.to_user.id,
+            amount: debtToSettle.amount,
+            currency: debtToSettle.currency,
+          }}
         />
       </div>
     </PageTransition>

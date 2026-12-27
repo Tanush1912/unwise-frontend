@@ -1,14 +1,16 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
 import { Button } from "@/components/ui/button"
 import { Camera, X } from "lucide-react"
 import { Card } from "@/components/ui/card"
+import { toast } from "sonner"
 import { apiRequestFormData } from "@/lib/api-client"
 
 interface ReceiptUploadProps {
-  onUploaded: () => void
+  /** The currency is missing when the receipt does not make it clear. */
+  onUploaded: (currency?: string) => void
 }
 
 interface ScanReceiptResponse {
@@ -21,6 +23,7 @@ interface ScanReceiptResponse {
   service_charge: number
   receipt_image_url?: string
   prices_include_tax?: boolean
+  currency?: string
 }
 
 const detectTaxInclusive = (data: ScanReceiptResponse): boolean => {
@@ -39,7 +42,13 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
-  const { setReceiptImage, setIsScanning } = useExpenseStore()
+  const { setReceipt } = useExpenseStore()
+  const isMountedRef = useRef(true)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => { isMountedRef.current = false }
+  }, [])
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -50,15 +59,15 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
     }
     reader.readAsDataURL(file)
 
-    setReceiptImage(file)
     setIsUploading(true)
-    setIsScanning(true)
 
     try {
       const formData = new FormData()
       formData.append("image", file)
 
       const data = await apiRequestFormData("/scan-receipt", formData) as ScanReceiptResponse
+      // Closed or moved on to another expense: this receipt no longer belongs anywhere.
+      if (!isMountedRef.current) return
       const detectedTaxInclusive = detectTaxInclusive(data)
       const transformedItems = (data.items || []).map((item, index) => ({
         id: `item-${index}`,
@@ -67,12 +76,15 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         assignedUsers: [],
       }))
 
-      const store = useExpenseStore.getState()
-      store.setReceiptItems(transformedItems)
-      store.setTotalAmount(data.total || 0)
-      store.setReceiptImageUrl(data.receipt_image_url || null)
-      store.setTaxDetails({
-        subtotal: data.subtotal || 0,
+      if (transformedItems.length === 0) throw new Error("No items found")
+      setReceipt({
+        receiptItems: transformedItems,
+        // Some receipts have no readable total.
+        totalAmount: data.total || Math.round((
+          transformedItems.reduce((sum, item) => sum + item.price, 0) +
+          (detectedTaxInclusive ? 0 : (data.tax || (data.cgst || 0) + (data.sgst || 0)) + (data.service_charge || 0))
+        ) * 100) / 100,
+        receiptImageUrl: data.receipt_image_url || null,
         tax: data.tax || 0,
         cgst: data.cgst || 0,
         sgst: data.sgst || 0,
@@ -80,33 +92,19 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         pricesIncludeTax: detectedTaxInclusive,
       })
 
-      onUploaded()
+      onUploaded(data.currency || undefined)
     } catch (error) {
       console.error("Error scanning receipt:", error)
-      const mockItems = [
-        { id: "1", name: "Item 1", price: 25.50, assignedUsers: [] },
-        { id: "2", name: "Item 2", price: 15.75, assignedUsers: [] },
-      ]
-      const store = useExpenseStore.getState()
-      store.setReceiptItems(mockItems)
-      store.setTotalAmount(41.25)
-      store.setTaxDetails({
-        subtotal: 41.25,
-        tax: 0,
-        cgst: 0,
-        sgst: 0,
-        serviceCharge: 0,
-      })
-      onUploaded()
+      if (!isMountedRef.current) return
+      toast.error("Could not read this receipt. Please try again.")
+      handleRemove()
     } finally {
       setIsUploading(false)
-      setIsScanning(false)
     }
   }
 
   const handleRemove = () => {
     setPreview(null)
-    setReceiptImage(null)
     if (fileInputRef.current) {
       fileInputRef.current.value = ""
     }

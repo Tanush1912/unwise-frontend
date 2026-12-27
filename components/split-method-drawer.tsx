@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
+import { currencySymbol, formatMoney } from "@/lib/currency"
+import { Amounts, Split, SplitMethod, splitShares, sumAmounts } from "@/lib/split"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { X } from "lucide-react"
@@ -12,146 +14,84 @@ interface SplitMethodDrawerProps {
   isOpen: boolean
   onClose: () => void
   totalAmount: number
-  members: string[]
-  selectedMethod: "equally" | "exact" | "percentage"
-  onMethodChange: (method: "equally" | "exact" | "percentage") => void
-  onSplitChange: (splits: Record<string, number>) => void
-  initialSplits?: Record<string, number>
+  currency: string
+  members: Array<{ id: string; name: string }>
+  split: Split
+  onSplitChange: (split: Split) => void
+}
+
+const toText = (amounts: Amounts) =>
+  Object.fromEntries(Object.entries(amounts).map(([id, amount]) => [id, String(amount)]))
+
+const toNumbers = (texts: Record<string, string>): Amounts =>
+  Object.fromEntries(Object.entries(texts).map(([id, text]) => [id, parseFloat(text) || 0] as const).filter(([, n]) => n > 0))
+
+/** Null when the text is not a number with at most two decimals. */
+const cleanDecimal = (text: string) => {
+  const cleaned = text.replace(/[^0-9.]/g, "")
+  return /^\d*\.?\d{0,2}$/.test(cleaned) ? cleaned : null
 }
 
 export const SplitMethodDrawer = ({
   isOpen,
   onClose,
   totalAmount,
+  currency,
   members,
-  selectedMethod,
-  onMethodChange,
+  split,
   onSplitChange,
-  initialSplits,
 }: SplitMethodDrawerProps) => {
-  const [equalSelected, setEqualSelected] = useState<string[]>(members)
+  const [method, setMethod] = useState<SplitMethod>("equally")
+  const [equalIds, setEqualIds] = useState<string[]>([])
   const [exactAmounts, setExactAmounts] = useState<Record<string, string>>({})
   const [percentages, setPercentages] = useState<Record<string, string>>({})
 
+  // The drawer stays mounted while closed, so it picks up the current split on opening.
   useEffect(() => {
-    if (initialSplits && Object.keys(initialSplits).length > 0) {
-      if (selectedMethod === "equally") {
-        setEqualSelected(Object.keys(initialSplits))
-      } else if (selectedMethod === "exact") {
-        const amounts: Record<string, string> = {}
-        Object.entries(initialSplits).forEach(([member, amount]) => {
-          amounts[member] = amount.toFixed(2)
-        })
-        setExactAmounts(amounts)
-      } else if (selectedMethod === "percentage") {
-        const percents: Record<string, string> = {}
-        Object.entries(initialSplits).forEach(([member, amount]) => {
-          percents[member] = ((amount / totalAmount) * 100).toFixed(2)
-        })
-        setPercentages(percents)
-      }
-    } else if (selectedMethod === "equally") {
-      setEqualSelected(members)
-    }
-  }, [initialSplits, selectedMethod, totalAmount, members])
+    if (!isOpen) return
+    setMethod(split.method)
+    setEqualIds(split.ids ?? members.map((m) => m.id))
+    setExactAmounts(toText(split.amounts))
+    setPercentages(toText(split.percentages))
+  }, [isOpen])
 
-  const calculateExactTotal = () => {
-    return Object.values(exactAmounts).reduce((sum, val) => {
-      const num = parseFloat(val) || 0
-      return sum + num
-    }, 0)
+  const exactTotal = sumAmounts(toNumbers(exactAmounts))
+  const exactRemaining = Math.round((totalAmount - exactTotal) * 100) / 100
+  const percentageTotal = sumAmounts(toNumbers(percentages))
+  const percentageRemaining = Math.round((100 - percentageTotal) * 100) / 100
+
+  const draft: Split = { method, ids: equalIds, amounts: toNumbers(exactAmounts), percentages: toNumbers(percentages) }
+  const shares = splitShares(draft, totalAmount, [])
+
+  const handleEqualChange = (id: string, checked: boolean) =>
+    setEqualIds(checked ? [...equalIds, id] : equalIds.filter((other) => other !== id))
+
+  const handleExactAmountChange = (id: string, value: string) => {
+    const cleaned = cleanDecimal(value)
+    if (cleaned !== null) setExactAmounts({ ...exactAmounts, [id]: cleaned })
   }
 
-  const calculatePercentageTotal = () => {
-    return Object.values(percentages).reduce((sum, val) => {
-      const num = parseFloat(val) || 0
-      return sum + num
-    }, 0)
-  }
-
-  const exactTotal = calculateExactTotal()
-  const exactRemaining = totalAmount - exactTotal
-  const percentageTotal = calculatePercentageTotal()
-  const percentageRemaining = 100 - percentageTotal
-
-  const handleEqualChange = (member: string, checked: boolean) => {
-    if (checked) {
-      setEqualSelected([...equalSelected, member])
-    } else {
-      setEqualSelected(equalSelected.filter((m) => m !== member))
-    }
-  }
-
-  const handleExactAmountChange = (member: string, value: string) => {
-    const sanitized = value.replace(/[^0-9.]/g, "")
-    const parts = sanitized.split(".")
-    if (parts.length > 2) return
-    if (parts[1] && parts[1].length > 2) return
-
-    setExactAmounts({ ...exactAmounts, [member]: sanitized })
-  }
-
-  const handlePercentageChange = (member: string, value: string) => {
-    const sanitized = value.replace(/[^0-9.]/g, "")
-    const num = parseFloat(sanitized) || 0
-    if (num > 100) return
-
-    const parts = sanitized.split(".")
-    if (parts.length > 2) return
-    if (parts[1] && parts[1].length > 2) return
-
-    setPercentages({ ...percentages, [member]: sanitized })
+  const handlePercentageChange = (id: string, value: string) => {
+    const cleaned = cleanDecimal(value)
+    if (cleaned !== null && (parseFloat(cleaned) || 0) <= 100) setPercentages({ ...percentages, [id]: cleaned })
   }
 
   const handleReset = () => {
-    setEqualSelected(members)
+    setEqualIds(members.map((m) => m.id))
     setExactAmounts({})
     setPercentages({})
   }
 
   const handleSave = () => {
-    const splits: Record<string, number> = {}
-
-    if (selectedMethod === "equally") {
-      const count = equalSelected.length
-      const perPersonRaw = totalAmount / count
-      const perPersonBase = Math.floor(perPersonRaw * 100) / 100
-      const baseTotal = perPersonBase * count
-      const residue = Math.round((totalAmount - baseTotal) * 100)
-
-      equalSelected.forEach((member, index) => {
-        if (index < residue) {
-          splits[member] = perPersonBase + 0.01
-        } else {
-          splits[member] = perPersonBase
-        }
-      })
-    } else if (selectedMethod === "exact") {
-      Object.entries(exactAmounts).forEach(([member, amount]) => {
-        const num = parseFloat(amount) || 0
-        if (num > 0) {
-          splits[member] = num
-        }
-      })
-    } else if (selectedMethod === "percentage") {
-      Object.entries(percentages).forEach(([member, percent]) => {
-        const num = parseFloat(percent) || 0
-        if (num > 0) {
-          splits[member] = (totalAmount * num) / 100
-        }
-      })
-    }
-
-    onSplitChange(splits)
+    // Null keeps meaning "everyone", so the split still fits if the group changes.
+    onSplitChange(equalIds.length === members.length ? { ...draft, ids: null } : draft)
     onClose()
   }
 
   const canSave =
-    selectedMethod === "equally"
-      ? equalSelected.length > 0
-      : selectedMethod === "exact"
-        ? Math.abs(exactRemaining) < 0.01
-        : Math.abs(percentageRemaining) < 0.01
+    method === "equally" ? equalIds.length > 0 :
+      method === "exact" ? exactRemaining === 0 && exactTotal > 0 :
+        percentageRemaining === 0
 
   if (!isOpen) return null
 
@@ -170,28 +110,28 @@ export const SplitMethodDrawer = ({
 
         <div className="flex border-b-2 border-black bg-white z-10 shrink-0">
           <button
-            onClick={() => onMethodChange("equally")}
+            onClick={() => setMethod("equally")}
             className={cn(
               "flex-1 py-3 font-black text-xl border-r-2 border-black transition-all",
-              selectedMethod === "equally" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
+              method === "equally" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
             )}
           >
             =
           </button>
           <button
-            onClick={() => onMethodChange("exact")}
+            onClick={() => setMethod("exact")}
             className={cn(
               "flex-1 py-3 font-black text-xl border-r-2 border-black transition-all",
-              selectedMethod === "exact" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
+              method === "exact" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
             )}
           >
             1.23
           </button>
           <button
-            onClick={() => onMethodChange("percentage")}
+            onClick={() => setMethod("percentage")}
             className={cn(
               "flex-1 py-3 font-black text-xl transition-all",
-              selectedMethod === "percentage" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
+              method === "percentage" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
             )}
           >
             %
@@ -200,59 +140,53 @@ export const SplitMethodDrawer = ({
 
         <ScrollArea className="flex-1 min-h-0">
           <div className="p-4 space-y-4">
-            {selectedMethod === "equally" && (
+            {method === "equally" && (
               <div className="space-y-3">
                 {members.map((member) => (
                   <div
-                    key={member}
-                    onClick={() => handleEqualChange(member, !equalSelected.includes(member))}
+                    key={member.id}
+                    onClick={() => handleEqualChange(member.id, !equalIds.includes(member.id))}
                     className={cn(
                       "flex items-center gap-4 p-4 rounded-xl border-2 border-black cursor-pointer transition-all shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
-                      equalSelected.includes(member) ? "bg-gray-50" : "bg-white"
+                      equalIds.includes(member.id) ? "bg-gray-50" : "bg-white"
                     )}
                   >
                     <Checkbox
-                      id={`equal-${member}`}
-                      checked={equalSelected.includes(member)}
-                      onCheckedChange={(checked) => handleEqualChange(member, checked as boolean)}
+                      aria-label={member.name}
+                      checked={equalIds.includes(member.id)}
+                      onCheckedChange={(checked) => handleEqualChange(member.id, checked as boolean)}
                       className="h-6 w-6 border-2 border-black data-[state=checked]:bg-black"
                     />
-                    <label htmlFor={`equal-${member}`} className="flex-1 font-bold text-lg cursor-pointer">
-                      {member}
-                    </label>
-                    {equalSelected.includes(member) && equalSelected.length > 0 && (() => {
-                      const count = equalSelected.length
-                      const memberIndex = equalSelected.indexOf(member)
-                      const perPersonBase = Math.floor((totalAmount / count) * 100) / 100
-                      const baseTotal = perPersonBase * count
-                      const residue = Math.round((totalAmount - baseTotal) * 100)
-                      const amount = memberIndex < residue ? perPersonBase + 0.01 : perPersonBase
-                      return <span className="font-black text-black">₹{amount.toFixed(2)}</span>
-                    })()}
+                    <span className="flex-1 font-bold text-lg">
+                      {member.name}
+                    </span>
+                    {equalIds.includes(member.id) && (
+                      <span className="font-black text-black">{formatMoney(shares[member.id] ?? 0, currency)}</span>
+                    )}
                   </div>
                 ))}
               </div>
             )}
 
-            {selectedMethod === "exact" && (
+            {method === "exact" && (
               <div className="space-y-4">
                 {members.map((member) => (
                   <div
-                    key={member}
+                    key={member.id}
                     className="flex items-center gap-4 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
                   >
-                    <label className="font-bold text-lg flex-1 truncate">{member}</label>
+                    <label className="font-bold text-lg flex-1 truncate">{member.name}</label>
                     <div className="relative w-48 shrink-0">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">
-                        ₹
+                        {currencySymbol(currency).trim()}
                       </span>
                       <Input
                         type="text"
                         inputMode="decimal"
-                        value={exactAmounts[member] || ""}
-                        onChange={(e) => handleExactAmountChange(member, e.target.value)}
+                        value={exactAmounts[member.id] || ""}
+                        onChange={(e) => handleExactAmountChange(member.id, e.target.value)}
                         placeholder="0.00"
-                        className="pl-8 py-3 border-2 border-black text-lg font-bold rounded-lg focus-visible:ring-black w-full h-12"
+                        className="pl-16 py-3 border-2 border-black text-lg font-bold rounded-lg focus-visible:ring-black w-full h-12"
                       />
                     </div>
                   </div>
@@ -261,7 +195,7 @@ export const SplitMethodDrawer = ({
                   <div className="flex justify-between items-center mb-2">
                     <span className="font-bold opacity-80">Total split:</span>
                     <span className="font-black text-2xl">
-                      ₹{exactTotal.toFixed(2)} / ₹{totalAmount.toFixed(2)}
+                      {formatMoney(exactTotal, currency)} / {formatMoney(totalAmount, currency)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center">
@@ -272,27 +206,27 @@ export const SplitMethodDrawer = ({
                         Math.abs(exactRemaining) < 0.01 ? "text-green-400" : "text-orange-400"
                       )}
                     >
-                      ₹{exactRemaining.toFixed(2)}
+                      {exactRemaining < 0 && "-"}{formatMoney(exactRemaining, currency)}
                     </span>
                   </div>
                 </div>
               </div>
             )}
 
-            {selectedMethod === "percentage" && (
+            {method === "percentage" && (
               <div className="space-y-4">
                 {members.map((member) => (
                   <div
-                    key={member}
+                    key={member.id}
                     className="flex items-center gap-2 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
                   >
-                    <label className="font-bold text-base flex-1 truncate min-w-0">{member}</label>
+                    <label className="font-bold text-base flex-1 truncate min-w-0">{member.name}</label>
                     <div className="relative w-24 shrink-0">
                       <Input
                         type="text"
                         inputMode="decimal"
-                        value={percentages[member] || ""}
-                        onChange={(e) => handlePercentageChange(member, e.target.value)}
+                        value={percentages[member.id] || ""}
+                        onChange={(e) => handlePercentageChange(member.id, e.target.value)}
                         placeholder="0"
                         className="pr-8 py-2 border-2 border-black text-base font-bold rounded-lg focus-visible:ring-black text-right w-full h-10"
                       />
@@ -302,7 +236,7 @@ export const SplitMethodDrawer = ({
                     </div>
                     <div className="w-20 shrink-0 text-right">
                       <span className="font-black text-black text-sm">
-                        ₹{((totalAmount * (parseFloat(percentages[member]) || 0)) / 100).toFixed(2)}
+                        {formatMoney(shares[member.id] ?? 0, currency)}
                       </span>
                     </div>
                   </div>

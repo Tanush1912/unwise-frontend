@@ -1,10 +1,10 @@
 "use client"
 
-import { useState } from "react"
 import { Sparkles, Loader2, MessageSquareText, RefreshCcw } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 import { authFetch } from "@/lib/auth-fetch"
 import { Expense } from "@/hooks/use-groups"
+import { Debt, formatMoney } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
@@ -29,7 +29,7 @@ export const ExpenseInsightsView = ({ expenses, members }: ExpenseInsightsViewPr
                         <h2 className="font-black text-lg text-purple-900">AI Debt Narrative</h2>
                     </div>
                     <p className="text-sm font-medium text-purple-900/70">
-                        See how each transaction simplified your group's debts and who shifted their balance.
+                        Pick a bill or payment to see how it changed who pays whom.
                     </p>
                 </div>
 
@@ -50,16 +50,25 @@ export const ExpenseInsightsView = ({ expenses, members }: ExpenseInsightsViewPr
     )
 }
 
+/** Who pays whom, for every pair whose amount changed. */
+const debtChanges = (before: Debt[], after: Debt[]) => {
+    const amountIn = (debts: Debt[], { from_user, to_user }: Debt) =>
+        debts.find((d) => d.from_user.id === from_user.id && d.to_user.id === to_user.id)?.amount ?? 0
+    const added = after.filter((d) => amountIn(before, d) === 0)
+    return [...before, ...added]
+        .map((d) => ({ from: d.from_user, to: d.to_user, was: amountIn(before, d), now: amountIn(after, d) }))
+        .filter(({ was, now }) => was !== now)
+}
+
 function InsightCard({ expense, members }: { expense: Expense; members: Member[] }) {
     const payer = members.find(m => m.id === expense.paidBy.id)
     const isRepayment = expense.type === "repayment"
-    const [isRequested, setIsRequested] = useState(false)
 
     const recipient = isRepayment
         ? members.find(m => m.id === expense.splits[0]?.userId)
         : null
 
-    const { data: explanation, isLoading: loading, isError: error, refetch } = useQuery({
+    const { data, isFetching: loading, isError: error, refetch } = useQuery({
         queryKey: ["expense-explanation", expense.id],
         queryFn: async () => {
             const response = await authFetch("/api/expenses/explain", {
@@ -67,21 +76,17 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                 body: JSON.stringify({ transaction_id: expense.id }),
             })
             if (!response.ok) throw new Error("Failed to fetch explanation")
-            const data = await response.json()
-            return data.explanation as string
+            return await response.json() as { explanation: string; before: Debt[]; after: Debt[] }
         },
         enabled: false,
-        initialData: expense.explanation,
         staleTime: Infinity,
         gcTime: 1000 * 60 * 60,
     })
 
-    const handleFetch = () => {
-        setIsRequested(true)
-        refetch()
-    }
+    const explanation = data?.explanation
+    const changes = data ? debtChanges(data.before, data.after) : []
 
-    const showExplanation = explanation || (isRequested && loading) || error
+    const showExplanation = explanation || loading || error
 
     return (
         <div className="border-4 border-black rounded-2xl overflow-hidden shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white transition-all">
@@ -105,13 +110,13 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                                 ? `${payer?.name || "Someone"} paid ${recipient?.name || "someone"}`
                                 : expense.description}
                         </h3>
-                        <p className="text-xs font-bold text-gray-500">₹{expense.amount.toFixed(2)}</p>
+                        <p className="text-xs font-bold text-gray-500">{formatMoney(expense.amount, expense.currency)}</p>
                     </div>
                 </div>
 
-                {!explanation && !isRequested && (
+                {!explanation && !loading && !error && (
                     <button
-                        onClick={handleFetch}
+                        onClick={() => refetch()}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white rounded-xl border-2 border-black text-xs font-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:translate-y-[-2px] hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-y-0 active:shadow-none transition-all whitespace-nowrap"
                     >
                         <Sparkles className="h-3.5 w-3.5" />
@@ -119,7 +124,7 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                     </button>
                 )}
 
-                {isRequested && loading && !explanation && (
+                {loading && !explanation && (
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 rounded-xl border-2 border-black border-dashed">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         <span className="text-[10px] font-black uppercase">Thinking...</span>
@@ -151,9 +156,23 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                                 <div className="h-3 w-2/3 bg-purple-200/50 animate-pulse rounded" />
                             </div>
                         ) : (
-                            <p className="text-sm font-medium leading-relaxed text-purple-900 italic pt-1">
-                                "{explanation}"
-                            </p>
+                            <div className="space-y-3 pt-1">
+                                <p className="text-base font-medium leading-relaxed text-purple-950">{explanation}</p>
+                                {changes.length > 0 && (
+                                    <ul className="space-y-1.5 pt-3 border-t-2 border-dashed border-purple-300 text-sm font-bold text-black">
+                                        {changes.map(({ from, to, was, now }) => (
+                                            <li key={`${from.id}-${to.id}`} className="flex items-baseline justify-between gap-3">
+                                                <span className="min-w-0 truncate">{from.name.split(" ")[0]} <span className="font-medium text-gray-500">pays</span> {to.name.split(" ")[0]}</span>
+                                                <span className="shrink-0 tabular-nums">
+                                                    {was > 0 && <s className="font-medium text-red-600">{formatMoney(was, expense.currency)}</s>}
+                                                    {" "}
+                                                    {now > 0 && <span className="text-green-700">{formatMoney(now, expense.currency)}</span>}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </div>
                         )}
                     </div>
                 </div>

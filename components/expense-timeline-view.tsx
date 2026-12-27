@@ -5,6 +5,7 @@ import { Pizza, Beer, UtensilsCrossed, Banknote, Car, ShoppingBag, Coffee, Home,
 import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { cn } from "@/lib/utils"
+import { formatMoney } from "@/lib/currency"
 
 function formatTime(time: string): string {
   if (!time) return ""
@@ -269,7 +270,7 @@ function TimelineItem({
               {isRepayment ? (
                 <>
                   <h3 className="font-bold text-lg mb-1">
-                    {expense.paidBy.name} paid {isRecipient ? "you" : expense.splits.find((s: { userId: string; userName: string }) => s.userId !== expense.paidBy.id)?.userName || "someone"} ₹{expense.amount.toFixed(2)}
+                    {expense.paidBy.name} paid {isRecipient ? "you" : expense.splits.find((s: { userId: string; userName: string }) => s.userId !== expense.paidBy.id)?.userName || "someone"} {formatMoney(expense.amount, expense.currency)}
                   </h3>
                   <p className="text-sm text-muted-foreground">
                     Payment recorded
@@ -287,7 +288,7 @@ function TimelineItem({
             <div className="text-right ml-4">
               {isGroupView ? (
                 <p className="font-bold text-xl text-black">
-                  ₹{expense.amount.toFixed(2)}
+                  {formatMoney(expense.amount, expense.currency)}
                 </p>
               ) : (
                 <>
@@ -316,7 +317,7 @@ function TimelineItem({
                             : ""
                         : isOwed
                           ? "+"
-                          : "-"}₹{Math.abs(amount).toFixed(2)}
+                          : "-"}{formatMoney(amount, expense.currency)}
                     </p>
                   )}
                 </>
@@ -331,7 +332,7 @@ function TimelineItem({
               </p>
               <p className="text-sm font-medium">
                 {expense.splits
-                  .map((s: { userName: string; amount: number }) => `${s.userName}: ₹${s.amount.toFixed(2)}`)
+                  .map((s: { userName: string; amount: number }) => `${s.userName}: ${formatMoney(s.amount, expense.currency)}`)
                   .join(", ")}
               </p>
             </div>
