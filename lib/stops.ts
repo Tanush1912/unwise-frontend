@@ -15,7 +15,7 @@ export const stopsOf = (expenses: Expense[], memories: Memories, from: string, t
   const stops: Stop[] = []
   expenses
     .filter((e) => e.type === "expense" && e.date >= from && e.date <= to)
-    .sort((a, b) => a.full_date.localeCompare(b.full_date) || a.created_at.localeCompare(b.created_at))
+    .sort((a, b) => new Date(a.full_date).getTime() - new Date(b.full_date).getTime() || a.created_at.localeCompare(b.created_at))
     .forEach((expense) => {
       const memory = memories[expense.id]
       if (!memory || (!memory.place && memory.photos.length === 0)) return
