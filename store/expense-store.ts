@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { Adjustment, workOutBill } from "@/lib/bill"
+import { Adjustment, ROUNDING, workOutBill } from "@/lib/bill"
 
 export interface ReceiptItem {
   id: string
@@ -51,9 +51,10 @@ type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount">
  * correction of what was read, and the printed total stays.
  */
 const changeBill = (bill: Bill, change: Partial<Bill>): Partial<Bill> => {
-  if (workOutBill(bill.receiptItems, bill.adjustments).sum !== Math.round(bill.totalAmount * 100) / 100) return change
+  const rounding = bill.totalAmount - workOutBill(bill.receiptItems, bill.adjustments).sum
+  if (Math.abs(rounding) > ROUNDING) return change
   const next = { ...bill, ...change }
-  return { ...change, totalAmount: workOutBill(next.receiptItems, next.adjustments).sum }
+  return { ...change, totalAmount: Math.max(0, Math.round((workOutBill(next.receiptItems, next.adjustments).sum + rounding) * 100) / 100) }
 }
 
 export const useExpenseStore = create<ExpenseState>((set) => {

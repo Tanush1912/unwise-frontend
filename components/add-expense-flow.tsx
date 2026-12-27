@@ -582,11 +582,13 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         <div className="flex items-center gap-1">
           <button
             onClick={() => setIsReceiptOpen(true)}
+            aria-label="Scan a receipt"
             className="p-2.5 rounded-full text-black hover:bg-gray-100 transition-all active:scale-90"
           >
             <Camera className="h-6 w-6" />
           </button>
           <button
+            aria-label="Change the split"
             className="p-2.5 rounded-full text-black hover:bg-gray-100 transition-all active:scale-90"
             onClick={openSplit}
           >

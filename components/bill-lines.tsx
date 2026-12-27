@@ -1,10 +1,7 @@
 import { ChevronRight } from "lucide-react"
-import { Adjustment, workOutBill } from "@/lib/bill"
+import { Adjustment, ROUNDING, workOutBill } from "@/lib/bill"
 import { formatMoney, formatSigned } from "@/lib/currency"
 import { useExpenseStore } from "@/store/expense-store"
-
-/** Up to this much, printed bills just round the total. */
-const ROUNDING = 1
 
 /** How the items of the bill become its total. */
 export const BillLines = ({ currency, onEdit }: { currency: string; onEdit?: (adjustment: Adjustment) => void }) => {

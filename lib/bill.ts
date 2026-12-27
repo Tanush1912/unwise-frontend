@@ -12,6 +12,9 @@ export interface Adjustment {
   itemIds: string[] | null
 }
 
+/** Up to this much, printed bills just round the total. */
+export const ROUNDING = 1
+
 /** The order in which a bill is worked out: tax is charged on what is left after a discount. */
 const ORDER = ["discount", "charge", "tax"] as const
 
