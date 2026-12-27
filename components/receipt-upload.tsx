@@ -42,7 +42,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
-  const { setReceiptImage, setIsScanning } = useExpenseStore()
+  const { setReceipt } = useExpenseStore()
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -53,9 +53,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
     }
     reader.readAsDataURL(file)
 
-    setReceiptImage(file)
     setIsUploading(true)
-    setIsScanning(true)
 
     try {
       const formData = new FormData()
@@ -70,12 +68,12 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         assignedUsers: [],
       }))
 
-      const store = useExpenseStore.getState()
-      store.setReceiptItems(transformedItems)
-      store.setTotalAmount(data.total || 0)
-      store.setReceiptImageUrl(data.receipt_image_url || null)
-      store.setTaxDetails({
-        subtotal: data.subtotal || 0,
+      if (transformedItems.length === 0) throw new Error("No items found")
+      setReceipt({
+        receiptItems: transformedItems,
+        // Some receipts have no readable total.
+        totalAmount: data.total || transformedItems.reduce((sum, item) => sum + item.price, 0),
+        receiptImageUrl: data.receipt_image_url || null,
         tax: data.tax || 0,
         cgst: data.cgst || 0,
         sgst: data.sgst || 0,
@@ -90,13 +88,11 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
       handleRemove()
     } finally {
       setIsUploading(false)
-      setIsScanning(false)
     }
   }
 
   const handleRemove = () => {
     setPreview(null)
-    setReceiptImage(null)
     if (fileInputRef.current) {
       fileInputRef.current.value = ""
     }

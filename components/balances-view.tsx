@@ -79,7 +79,10 @@ export const BalancesView = ({
         toast.success("Settled up!")
         setSettling(null)
       },
-      onError: (error) => toast.error(error.message),
+      onError: (error) => {
+        toast.error(error.message)
+        setSettling(null)
+      },
     })
   }
 

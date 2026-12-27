@@ -32,7 +32,8 @@ interface BackendTransaction {
     description: string
     total_amount: number
     currency?: string
-    paid_by_user: {
+    /** Missing when nobody is recorded as the payer. */
+    paid_by_user?: {
         id: string
         name?: string
         email?: string
@@ -213,8 +214,8 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             amount: tx.total_amount,
             currency: tx.currency || DEFAULT_CURRENCY,
             paidBy: {
-                id: tx.paid_by_user.id,
-                name: tx.paid_by_user.name || tx.paid_by_user.email || "Unknown",
+                id: tx.paid_by_user?.id || "unknown",
+                name: tx.paid_by_user?.name || tx.paid_by_user?.email || "Unknown",
             },
             date: tx.date,
             time: tx.time,
@@ -513,8 +514,8 @@ export const useUpdateGroup = (groupId: string) => {
 }
 
 // Returned by onSuccess so a mutation stays pending until fresh balances have loaded.
-const invalidateBalances = (queryClient: QueryClient) => Promise.all(
-    ["group", "groups", "dashboard", "friends"].map((key) =>
+export const invalidateBalances = (queryClient: QueryClient) => Promise.all(
+    ["group", "groups", "dashboard", "friends", "expense", "expense-explanation"].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] })
     )
 )
@@ -549,7 +550,8 @@ export const useSettleDebt = (groupId: string) => {
             }
             return response.json()
         },
-        onSuccess: () => invalidateBalances(queryClient),
+        // Also after an error: the usual one is that someone else settled it first.
+        onSettled: () => invalidateBalances(queryClient),
     })
 }
 
@@ -679,19 +681,6 @@ export const useDeleteExpense = () => {
             }
             return response.json()
         },
-        onSuccess: (data, { groupId }) => {
-            if (groupId) {
-                queryClient.invalidateQueries({ queryKey: ["group", groupId] })
-            }
-            queryClient.invalidateQueries({ queryKey: ["groups"] })
-            queryClient.invalidateQueries({ queryKey: ["dashboard"] })
-        },
-        onSettled: (data, error, { groupId }) => {
-            if (groupId) {
-                queryClient.invalidateQueries({ queryKey: ["group", groupId] })
-            }
-            queryClient.invalidateQueries({ queryKey: ["groups"] })
-            queryClient.invalidateQueries({ queryKey: ["dashboard"] })
-        }
+        onSuccess: () => invalidateBalances(queryClient),
     })
 }

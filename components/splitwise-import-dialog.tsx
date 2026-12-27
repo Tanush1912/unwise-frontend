@@ -22,6 +22,7 @@ import {
 import { Upload, FileSpreadsheet, ArrowRight, Check, AlertCircle, Loader2, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
+import { invalidateBalances } from "@/hooks/use-groups"
 import { cn } from "@/lib/utils"
 
 interface Member {
@@ -155,9 +156,7 @@ export const SplitwiseImportDialog = ({
             setStep("success")
 
             // Refresh group data
-            queryClient.invalidateQueries({ queryKey: ["group", groupId] })
-            queryClient.invalidateQueries({ queryKey: ["groups"] })
-            queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+            invalidateBalances(queryClient)
         } catch (error) {
             console.error("Import error:", error)
             toast.error(error instanceof Error ? error.message : "Failed to import CSV")

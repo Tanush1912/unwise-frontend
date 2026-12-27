@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
-import { useQueryClient } from "@tanstack/react-query"
+import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import {
@@ -19,609 +19,311 @@ import { Tag, Users, X, Calendar as CalendarIcon, Camera, LayoutList } from "luc
 import { format, parseISO } from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { CurrencySelect } from "@/components/currency-select"
 import { ReceiptUpload } from "@/components/receipt-upload"
 import { ReceiptVerification } from "@/components/receipt-verification"
 import { ExpenseReview } from "@/components/expense-review"
 import { PaidByDrawer } from "@/components/paid-by-drawer"
 import { SplitMethodDrawer } from "@/components/split-method-drawer"
 import { useExpenseStore } from "@/store/expense-store"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion } from "framer-motion"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
-import { CurrencySelect } from "@/components/currency-select"
+import { parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
+import { Amounts, EQUAL_SPLIT, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
-import { useGroups, useGroupDetails } from "@/hooks/use-groups"
+import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
 
-type SplitMethod = "equally" | "exact" | "percentage"
+interface SavedExpense {
+  description: string
+  total_amount: number
+  currency: string
+  date: string
+  split_method: "EQUAL" | "EXACT_AMOUNT" | "PERCENTAGE" | "ITEMIZED"
+  tax: number
+  cgst: number
+  sgst: number
+  service_charge: number
+  receipt_image_url?: string
+  payers?: Array<{ user_id: string; amount_paid: number }>
+  splits?: Array<{ user_id: string; amount: number; percentage?: number }>
+  receipt_items?: Array<{ id: string; name: string; price: number; assignments?: Array<{ user_id: string }> }>
+}
+
+const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE" } as const
+
+const loadSplit = (expense: SavedExpense): Split => {
+  const splits = (expense.splits ?? []).filter((s) => s.amount > 0)
+  const amounts = Object.fromEntries(splits.map((s) => [s.user_id, s.amount]))
+  if (expense.split_method === "PERCENTAGE" && Math.abs(splits.reduce((sum, s) => sum + (s.percentage ?? 0), 0) - 100) < 0.005) {
+    return { ...EQUAL_SPLIT, method: "percentage", percentages: Object.fromEntries(splits.map((s) => [s.user_id, s.percentage!])) }
+  }
+  // Claiming a placeholder can leave an "equal" split uneven, so the amounts decide.
+  const values = Object.values(amounts)
+  if (expense.split_method === "EQUAL" && Math.max(...values) - Math.min(...values) < 0.015) {
+    return { ...EQUAL_SPLIT, ids: splits.map((s) => s.user_id) }
+  }
+  return { ...EQUAL_SPLIT, method: "exact", amounts }
+}
+
+/**
+ * The currency this person last picked in a group, so that a week in Thailand does not mean
+ * picking baht every time. Forgotten once the group's default changes.
+ */
+const lastCurrency = {
+  key: (groupId: string) => `unwise-currency:${groupId}`,
+  get: (groupId: string, groupDefault: string) => {
+    try {
+      const [code, savedDefault] = (localStorage.getItem(lastCurrency.key(groupId)) ?? "").split("|")
+      return code && savedDefault === groupDefault ? code : null
+    } catch {
+      return null
+    }
+  },
+  set: (groupId: string, code: string, groupDefault: string) => {
+    try {
+      localStorage.setItem(lastCurrency.key(groupId), `${code}|${groupDefault}`)
+    } catch {
+      // Private windows can refuse storage. The default is used instead.
+    }
+  },
+}
 
 export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId?: string; expenseId?: string }) => {
   const router = useRouter()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const descriptionRef = useRef<HTMLInputElement>(null)
-  const amountRef = useRef<HTMLInputElement>(null)
 
+  const [internalGroupId, setInternalGroupId] = useState<string | undefined>(initialGroupId)
   const [description, setDescription] = useState("")
   const [amount, setAmount] = useState("")
-  const [paidBy, setPaidBy] = useState<string | string[]>("You")
-  const [payerAmounts, setPayerAmounts] = useState<Record<string, number>>({})
-  const [splitMethod, setSplitMethod] = useState<SplitMethod>("equally")
-  const [splits, setSplits] = useState<Record<string, number>>({})
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
+  const [pickedPayer, setPickedPayer] = useState<string | Amounts | null>(null)
+  const [split, setSplit] = useState<Split>(EQUAL_SPLIT)
+  /** Null until picked, so that editing something else keeps the original time of day. */
+  const [pickedDate, setPickedDate] = useState<Date | null>(null)
+  /** The split comes from who had which receipt item, instead of from `split`. */
+  const [isItemized, setIsItemized] = useState(false)
+
   const [isPaidByOpen, setIsPaidByOpen] = useState(false)
   const [isSplitMethodOpen, setIsSplitMethodOpen] = useState(false)
   const [isReceiptOpen, setIsReceiptOpen] = useState(false)
   const [receiptStep, setReceiptStep] = useState<"upload" | "verify" | "review">("upload")
-  const [internalGroupId, setInternalGroupId] = useState<string | undefined>(initialGroupId)
   const [isSaving, setIsSaving] = useState(false)
+  // State updates too late to stop the second tap of a double tap.
+  const isSavingRef = useRef(false)
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
-  const [expenseDate, setExpenseDate] = useState<Date>(new Date())
 
-  const {
-    receiptItems,
-    resetExpense,
-    setReceiptImageUrl,
-    setReceiptItems,
-    setTaxDetails,
-    setTotalAmount,
-    expenseId: storeExpenseId,
-    description: storeDescription,
-    totalAmount: storeTotalAmount,
-    date: storeDate,
-    paidBy: storePaidById,
-    setDate: setStoreDate,
-    setDescription: setStoreDescription
-  } = useExpenseStore()
-  const [fetchedExpense, setFetchedExpense] = useState<any>(null)
-
+  const { receiptItems, setReceipt, resetReceipt } = useExpenseStore()
   const { data: groups = [] } = useGroups()
-  const availableGroups = useMemo(() => groups.map(g => ({ id: g.id, name: g.name })), [groups])
-
   const { data: detailsData } = useGroupDetails(internalGroupId)
-  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
+
+  // Always loaded fresh: saving sends the whole expense, so starting from an old copy would undo
+  // someone else's changes.
+  const { data: savedExpense, isError, refetch } = useQuery({
+    queryKey: ["expense-edit", expenseId],
+    queryFn: async () => {
+      const response = await authFetch(`/api/expenses/${expenseId}`)
+      if (!response.ok) throw await parseApiError(response)
+      return await response.json() as SavedExpense
+    },
+    enabled: !!expenseId && !!user,
+    retry: 1,
+    staleTime: Infinity,
+    gcTime: 0,
+  })
+  const [isLoaded, setIsLoaded] = useState(!expenseId)
+
+  useEffect(() => resetReceipt, [resetReceipt])
+
+  useEffect(() => {
+    if (!savedExpense || isLoaded) return
+    setDescription(savedExpense.description)
+    setAmount(String(savedExpense.total_amount))
+    setPickedCurrency(savedExpense.currency)
+    const payers = savedExpense.payers ?? []
+    setPickedPayer(payers.length === 1 ? payers[0].user_id : Object.fromEntries(payers.map((p) => [p.user_id, p.amount_paid])))
+
+    const items = (savedExpense.receipt_items ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      price: item.price,
+      assignedUsers: (item.assignments ?? []).map((a) => a.user_id),
+    }))
+    // Receipts saved before assignments were stored can only be edited by amount.
+    const hasAssignments = items.length > 0 && items.every((item) => item.assignedUsers.length > 0)
+    setReceipt({
+      receiptImageUrl: savedExpense.receipt_image_url ?? null,
+      receiptItems: hasAssignments ? items : [],
+      totalAmount: savedExpense.total_amount,
+      tax: savedExpense.tax,
+      cgst: savedExpense.cgst,
+      sgst: savedExpense.sgst,
+      serviceCharge: savedExpense.service_charge,
+      pricesIncludeTax: items.reduce((sum, item) => sum + item.price, 0) >= savedExpense.total_amount - 0.005,
+    })
+    if (savedExpense.split_method === "ITEMIZED" && hasAssignments) {
+      setIsItemized(true)
+      setReceiptStep("verify")
+    }
+    setSplit(loadSplit(savedExpense))
+    setIsLoaded(true)
+  }, [savedExpense, isLoaded, setReceipt])
+
+  useEffect(() => {
+    if (internalGroupId && !expenseId) descriptionRef.current?.focus()
+  }, [internalGroupId, expenseId])
+
+  const members = useMemo(() => {
+    const current = detailsData?.group.members ?? []
+    const isRepeated = (name: string) => current.filter((m) => m.name === name).length > 1
+    const list = current.map((m) => ({
+      id: m.id,
+      name: isRepeated(m.name) ? `${m.name} (${m.is_placeholder ? "guest" : m.email})` : m.name,
+    }))
+    // People who left the group stay on the expenses they were part of.
+    const involved = [...(savedExpense?.payers ?? []), ...(savedExpense?.splits ?? [])].map((p) => p.user_id)
+    const left = Array.from(new Set(involved)).filter((id) => !current.some((m) => m.id === id))
+    return [...list, ...left.map((id) => ({ id, name: "Someone who left" }))]
+  }, [detailsData, savedExpense])
+  const currentMemberIds = useMemo(() => detailsData?.group.members.map((m) => m.id) ?? [], [detailsData])
+
   const defaultCurrency = detailsData?.group.currency ?? DEFAULT_CURRENCY
-  // Newest first. On a trip, the next expense is usually in the same currency as the last.
-  const recentCurrencies = useMemo(() => Array.from(new Set([
-    ...[...(detailsData?.expenses ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(e => e.currency),
-    defaultCurrency,
-  ])), [detailsData, defaultCurrency])
-  const currency = pickedCurrency ?? fetchedExpense?.currency ?? recentCurrencies[0]
+  const currency = pickedCurrency ?? (internalGroupId && lastCurrency.get(internalGroupId, defaultCurrency)) ?? defaultCurrency
+  const usedCurrencies = useMemo(() =>
+    Array.from(new Set([defaultCurrency, ...(detailsData?.expenses ?? []).map((e) => e.currency)])),
+    [detailsData, defaultCurrency])
 
-  useEffect(() => {
-    return () => {
-      resetExpense()
-    }
-  }, [])
-  const groupMembers = useMemo(() => detailsData?.group.members.map(m => ({ id: m.id, name: m.name })) || [], [detailsData])
-  const selectedGroup = useMemo(() => detailsData?.group ? { id: detailsData.group.id, name: detailsData.group.name } : null, [detailsData])
-  const hasLoadedRef = useRef(false)
+  const payer = pickedPayer ?? user?.id ?? ""
+  const total = Math.round((parseFloat(amount) || 0) * 100) / 100
+  const isReady = isLoaded && members.length > 0
 
-  const [currentUserMember, setCurrentUserMember] = useState<{ id: string; name: string } | null>(null)
-
-  useEffect(() => {
-    if (internalGroupId) {
-      descriptionRef.current?.focus()
-    }
-  }, [internalGroupId])
-
-  useEffect(() => {
-    if (groupMembers.length > 0 && user?.id) {
-      const currentUser = groupMembers.find((m: { id: string }) => m.id === user.id)
-      if (currentUser && currentUser.id !== currentUserMember?.id) {
-        setCurrentUserMember(currentUser)
-      }
-    }
-  }, [groupMembers, user?.id, currentUserMember?.id])
-
-  useEffect(() => {
-    if (expenseId && storeExpenseId === expenseId) {
-      if (storeDescription) setDescription(storeDescription)
-      if (storeTotalAmount > 0) setAmount(storeTotalAmount.toString())
-      if (storeDate) setExpenseDate(parseISO(storeDate))
-      if (storePaidById && groupMembers.length > 0) {
-        const member = groupMembers.find(m => m.id === storePaidById)
-        if (member) {
-          const displayName = member.id === user?.id ? "You" : member.name
-          setPaidBy(displayName)
-        }
-      }
-
-      if (receiptItems.length > 0) {
-        setIsReceiptOpen(true)
-        setReceiptStep("verify")
-      }
-    }
-  }, [expenseId, storeExpenseId, groupMembers, user?.id, storeDescription, storeTotalAmount, storeDate, storePaidById])
-
-  useEffect(() => {
-    // Always load it: the store has no splits or payers, and saving without them would
-    // re-split the expense equally between everyone in the group.
-    if (expenseId) {
-      authFetch(`/api/expenses/${expenseId}`)
-        .then(res => res.json())
-        .then(data => {
-          setFetchedExpense(data)
-          if (storeExpenseId !== expenseId) {
-            setDescription(data.description)
-            setAmount(data.total_amount.toString())
-            if (data.date) {
-              setExpenseDate(parseISO(data.date))
-            }
-          }
-        })
-        .catch(err => console.error('Error fetching expense:', err))
-    }
-  }, [expenseId])
-
-  useEffect(() => {
-    if (fetchedExpense && groupMembers.length > 0 && !hasLoadedRef.current) {
-      const data = fetchedExpense
-      hasLoadedRef.current = true
-
-      if (data.payers && data.payers.length > 0) {
-        const payerNames = data.payers.map((p: any) => {
-          const member = groupMembers.find(m => m.id === p.user_id)
-          return member ? member.name : "Unknown"
-        })
-        setPaidBy(payerNames.length === 1 ? payerNames[0] : payerNames)
-        if (payerNames.length > 1) {
-          setPayerAmounts(Object.fromEntries(data.payers.map((p: any, i: number) => [payerNames[i], p.amount_paid])))
-        }
-      }
-
-      const methodMap: Record<string, SplitMethod> = {
-        'EQUAL': 'equally',
-        'EXACT_AMOUNT': 'exact',
-        'PERCENTAGE': 'percentage',
-        'ITEMIZED': 'exact'
-      }
-      const mappedMethod = methodMap[data.split_method] || 'equally'
-      setSplitMethod(mappedMethod)
-
-      if (data.splits && data.splits.length > 0) {
-        const splitMap: Record<string, number> = {}
-        data.splits.forEach((s: any) => {
-          const member = groupMembers.find(m => m.id === s.user_id)
-          if (member) {
-            splitMap[member.name] = s.amount
-          }
-        })
-        setSplits(splitMap)
-      }
-
-      if (data.split_method === 'ITEMIZED' || data.type === 'ITEMIZED') {
-        const currentReceiptUrl = useExpenseStore.getState().receiptImageUrl
-        if (data.receipt_image_url) {
-          setReceiptImageUrl(data.receipt_image_url)
-        } else if (!currentReceiptUrl) {
-          setReceiptImageUrl(null)
-          setReceiptImageUrl(null)
-        }
-        setTotalAmount(data.total_amount)
-
-        const itemsSum = (data.receipt_items || []).reduce((sum: number, item: any) => sum + (item.price || 0), 0)
-        const totalAmount = data.total_amount || 0
-        const tax = data.tax || 0
-        const cgst = data.cgst || 0
-        const sgst = data.sgst || 0
-        const serviceCharge = data.service_charge || 0
-        const calculatedSubtotal = totalAmount - ((cgst + sgst + serviceCharge) || tax)
-        const diffToTotal = Math.abs(itemsSum - totalAmount)
-        const diffToSubtotal = Math.abs(itemsSum - calculatedSubtotal)
-        const detectedPricesIncludeTax = diffToTotal < diffToSubtotal
-
-        setTaxDetails({
-          subtotal: calculatedSubtotal,
-          tax: tax,
-          cgst: cgst,
-          sgst: sgst,
-          serviceCharge: serviceCharge,
-          pricesIncludeTax: detectedPricesIncludeTax
-        })
-        if (data.receipt_items && data.receipt_items.length > 0) {
-          const items = data.receipt_items.map((item: any) => ({
-            id: item.id || Math.random().toString(),
-            name: item.name,
-            price: item.price,
-            assignedUsers: (item.assignments || []).map((a: any) =>
-              typeof a === 'string' ? a : a.user_id
-            )
-          }))
-          setReceiptItems(items)
-        } else if (!data.items || data.items.length === 0) {
-          const pseudoItems = data.splits.filter((s: any) => s.amount > 0).map((s: any) => {
-            const member = groupMembers.find(m => m.id === s.user_id)
-            return {
-              id: `pseudo-${s.user_id}`,
-              name: `Split for ${member?.name || 'User'}`,
-              price: s.amount,
-              assignedUsers: [s.user_id]
-            }
-          })
-          setReceiptItems(pseudoItems)
-        } else {
-          setReceiptItems(data.items.map((item: any) => ({
-            id: item.id || Math.random().toString(),
-            name: item.name,
-            price: item.price,
-            assignedUsers: item.assigned_users || []
-          })))
-        }
-
-        setIsReceiptOpen(true)
-        setReceiptStep("verify")
-      }
-    }
-  }, [fetchedExpense, groupMembers])
-
-  useEffect(() => {
-    if (currentUserMember) {
-      if (paidBy === "You") {
-        setPaidBy(currentUserMember.name)
-      } else if (Array.isArray(paidBy) && paidBy.length === 1 && paidBy[0] === "You") {
-        setPaidBy([currentUserMember.name])
-      }
-    }
-  }, [currentUserMember])
-
-  const mockMembers = useMemo(() => groupMembers.length > 0
-    ? groupMembers.map(m => m.name)
-    : ["You"], [groupMembers])
-
-  const replaceYouWithUserName = (name: string): string => {
-    if (name === "You" && currentUserMember) {
-      return currentUserMember.name
-    }
-    return name
-  }
-
-  const getSplitMethodLabel = () => {
-    if (splitMethod === "equally") return "Equally"
-    if (splitMethod === "exact") return "Exact Amount"
-    if (splitMethod === "percentage") return "Percentage"
-    return "Equally"
-  }
-
+  const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "..."
   const getPaidByLabel = () => {
-    if (Array.isArray(paidBy)) {
-      if (paidBy.length === 0) return "Select"
-      if (paidBy.length === 1) return paidBy[0]
-      return `${paidBy.length} people`
-    }
-    return paidBy
+    if (typeof payer === "string") return nameOf(payer)
+    const ids = Object.keys(payer)
+    return ids.length === 1 ? nameOf(ids[0]) : `${ids.length} people`
   }
+  const getSplitMethodLabel = () =>
+    isItemized ? "By receipt" : { equally: "Equally", exact: "Exact Amount", percentage: "Percentage" }[split.method]
+
+  const handleAmountChange = (value: string) => {
+    setAmount(value)
+    if (isItemized) setReceipt({ totalAmount: parseFloat(value) || 0 })
+  }
+
+  const openSplit = () => (isItemized ? setIsReceiptOpen(true) : setIsSplitMethodOpen(true))
 
   const handleReceiptUploaded = (receiptCurrency?: string) => {
     if (receiptCurrency) setPickedCurrency(receiptCurrency)
-    if (description.trim()) {
-      setStoreDescription(description.trim())
-    }
+    setAmount(String(useExpenseStore.getState().totalAmount))
+    setIsItemized(true)
     setReceiptStep("verify")
   }
 
-  const handleReceiptVerified = () => {
-    setReceiptStep("review")
+  const discardReceipt = () => {
+    setShowCloseConfirm(false)
+    setIsReceiptOpen(false)
+    setReceiptStep("upload")
+    setIsItemized(false)
+    resetReceipt()
   }
 
-  const handleReceiptReviewed = async () => {
-    if (isSaving) return
-
-    setIsSaving(true)
-    try {
-      const {
-        receiptItems,
-        description: receiptDescription,
-        paidBy: receiptPaidBy,
-        tax,
-        cgst,
-        sgst,
-        serviceCharge,
-        totalAmount,
-        receiptImageUrl,
-        pricesIncludeTax
-      } = useExpenseStore.getState()
-
-      const userSplits: Record<string, number> = {}
-      receiptItems.forEach(item => {
-        if (item.assignedUsers && item.assignedUsers.length > 0) {
-          const count = item.assignedUsers.length
-          const perPersonBase = Math.floor((item.price / count) * 100) / 100
-          const baseTotal = perPersonBase * count
-          const residueCents = Math.round((item.price - baseTotal) * 100)
-
-          item.assignedUsers.forEach((userId, index) => {
-            const amount = index < residueCents ? perPersonBase + 0.01 : perPersonBase
-            userSplits[userId] = (userSplits[userId] || 0) + amount
-          })
-        }
-      })
-
-      const participants = Object.keys(userSplits)
-
-      if (participants.length === 0) {
-        toast.error("Please assign items to users before submitting")
-        return
-      }
-
-      const extraCharges = pricesIncludeTax ? 0 : ((cgst + sgst + serviceCharge) || tax)
-      if (participants.length > 0 && extraCharges > 0) {
-        const extraPerPersonBase = Math.floor((extraCharges / participants.length) * 100) / 100
-        const extraBaseTotal = extraPerPersonBase * participants.length
-        const extraResidueCents = Math.round((extraCharges - extraBaseTotal) * 100)
-
-        participants.forEach((userId, index) => {
-          const extraAmount = index < extraResidueCents ? extraPerPersonBase + 0.01 : extraPerPersonBase
-          userSplits[userId] = (userSplits[userId] || 0) + extraAmount
-        })
-      }
-
-      if (totalAmount > MAX_AMOUNT) {
-        toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
-        return
-      }
-
-      const expenseSplits = Object.entries(userSplits).map(([userId, amount]) => ({
-        user_id: userId,
-        amount: Number(amount.toFixed(2)),
-      }))
-
-      const splitTotal = expenseSplits.reduce((sum, s) => sum + s.amount, 0)
-      if (Math.abs(splitTotal - totalAmount) > 0.01) {
-        const diff = totalAmount - splitTotal
-        expenseSplits[0].amount = Number((expenseSplits[0].amount + diff).toFixed(2))
-      }
-
-      const payerId = receiptPaidBy || user?.id
-      if (!payerId) {
-        toast.error("Payer not specified")
-        return
-      }
-
-      const receiptItemsPayload = receiptItems.map(item => ({
-        name: item.name,
-        price: item.price,
-        assignments: item.assignedUsers.map(userId => ({ user_id: userId }))
-      }))
-
-      const expenseData = {
-        group_id: internalGroupId,
-        total_amount: totalAmount,
-        currency,
-        description: receiptDescription || "Scanned receipt",
-        date: format(expenseDate, "yyyy-MM-dd'T'HH:mm:ssXXX"),
-        split_method: "ITEMIZED",
-        type: "EXPENSE",
-        tax,
-        cgst,
-        sgst,
-        service_charge: serviceCharge,
-        receipt_image_url: receiptImageUrl,
-        payers: [{
-          user_id: payerId,
-          amount_paid: totalAmount,
-        }],
-        splits: expenseSplits,
-        receipt_items: receiptItemsPayload,
-      }
-
-      const url = expenseId ? `/api/expenses/${expenseId}` : "/api/expenses"
-      const method = expenseId ? "PUT" : "POST"
-
-      const response = await authFetch(url, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(expenseData),
-      })
-
-      if (response.ok) {
-        toast.success(expenseId ? "Expense updated successfully!" : "Expense added successfully!")
-
-        const invalidationPromises = [
-          queryClient.invalidateQueries({ queryKey: ["groups"] }),
-          queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-          queryClient.invalidateQueries({ queryKey: ["friends"] })
-        ]
-
-        if (internalGroupId) {
-          invalidationPromises.push(
-            queryClient.invalidateQueries({ queryKey: ["group", internalGroupId] })
-          )
-        }
-
-        if (user?.id) {
-          invalidationPromises.push(
-            queryClient.invalidateQueries({ queryKey: ["groups", user.id] }),
-            queryClient.invalidateQueries({ queryKey: ["dashboard", user.id] })
-          )
-          if (internalGroupId) {
-            invalidationPromises.push(
-              queryClient.invalidateQueries({ queryKey: ["group", internalGroupId, user.id] })
-            )
-          }
-        }
-
-        if (expenseId) {
-          invalidationPromises.push(
-            queryClient.invalidateQueries({ queryKey: ["expense", expenseId] })
-          )
-        }
-
-        await Promise.all(invalidationPromises)
-        setIsReceiptOpen(false)
-        setReceiptStep("upload")
-        resetExpense()
-        router.push(`/groups/${internalGroupId}`)
-      } else {
-        const error = await response.json().catch(() => ({ error: 'Failed to add expense' }))
-        toast.error(error.error || "Failed to add expense")
-      }
-    } catch (error) {
-      console.error("Error saving receipt expense:", error)
-      toast.error("Failed to add expense")
-    } finally {
-      setIsSaving(false)
-    }
-  }
-
-  const handleSave = async () => {
-    if (isSaving) return
-
-    const numAmount = parseFloat(amount)
-
-    if (!description.trim() || !amount || numAmount <= 0) {
+  const save = async () => {
+    if (isSavingRef.current || !isReady || !internalGroupId) return
+    const name = description.trim() || (isItemized ? "Scanned receipt" : "")
+    if (!name || total <= 0) {
       toast.error("Please fill in all required fields")
       return
     }
-
-    if (numAmount > MAX_AMOUNT) {
+    if (total > MAX_AMOUNT) {
       toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
       return
     }
 
-    // The total can still change after the amounts were entered.
-    if (Array.isArray(paidBy)) {
-      const totalPaid = Object.values(payerAmounts).reduce((sum, paid) => sum + paid, 0)
-      if (Math.abs(totalPaid - numAmount) >= 0.005) {
-        toast.error(`The amounts paid add up to ${formatMoney(totalPaid, currency)}, not ${formatMoney(numAmount, currency)}`)
-        setIsPaidByOpen(true)
-        return
-      }
+    const paid = typeof payer === "string" ? { [payer]: total } : payer
+    if (sumAmounts(paid) !== total) {
+      toast.error(`The amounts paid add up to ${formatMoney(sumAmounts(paid), currency)}, not ${formatMoney(total, currency)}`)
+      setIsReceiptOpen(false)
+      setIsPaidByOpen(true)
+      return
     }
 
+    if (isItemized && receiptItems.some((item) => item.assignedUsers.length === 0)) {
+      toast.error("Some receipt items have nobody assigned")
+      setReceiptStep("verify")
+      setIsReceiptOpen(true)
+      return
+    }
+    const shares = isItemized ? receiptShares(receiptItems, total) : splitShares(split, total, currentMemberIds)
+    if (sumAmounts(shares) !== total) {
+      toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
+      openSplit()
+      return
+    }
+
+    const { tax, cgst, sgst, serviceCharge, receiptImageUrl } = useExpenseStore.getState()
+    // An old receipt without assignments stays a receipt as long as its amounts are untouched.
+    const isOldReceipt = savedExpense?.split_method === "ITEMIZED" && !isItemized && total === savedExpense.total_amount
+    const keepsReceipt = isItemized || isOldReceipt
+    const date = pickedDate ?? (expenseId ? null : new Date())
+
+    isSavingRef.current = true
     setIsSaving(true)
     try {
-
-      const totalAmount = parseFloat(amount)
-      const paidByArray = Array.isArray(paidBy) ? paidBy : [paidBy]
-      const payers = paidByArray.map((payerName: string) => {
-        const actualName = replaceYouWithUserName(payerName)
-        const member = groupMembers.find(m => m.name === actualName)
-        if (!member) throw new Error(`Member "${actualName}" not found in group`)
-        return {
-          user_id: member.id,
-          amount_paid: Array.isArray(paidBy) ? payerAmounts[payerName] : totalAmount,
-        }
+      const response = await authFetch(expenseId ? `/api/expenses/${expenseId}` : "/api/expenses", {
+        method: expenseId ? "PUT" : "POST",
+        body: JSON.stringify({
+          group_id: internalGroupId,
+          total_amount: total,
+          currency,
+          description: name,
+          ...(date && { date: format(date, "yyyy-MM-dd'T'HH:mm:ssXXX") }),
+          split_method: keepsReceipt ? "ITEMIZED" : METHODS[split.method],
+          type: "EXPENSE",
+          ...(keepsReceipt && { tax, cgst, sgst, service_charge: serviceCharge }),
+          receipt_image_url: receiptImageUrl,
+          payers: Object.entries(paid).map(([user_id, amount_paid]) => ({ user_id, amount_paid })),
+          splits: Object.entries(shares).map(([user_id, share]) => ({
+            user_id,
+            amount: share,
+            ...(!keepsReceipt && split.method === "percentage" && { percentage: split.percentages[user_id] }),
+          })),
+          ...(isItemized && {
+            receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
+          }),
+        }),
       })
+      if (!response.ok) throw await parseApiError(response)
 
-      let expenseSplits: Array<{ user_id: string; amount: number; percentage?: number }> = []
-
-      if (splitMethod === "equally") {
-        const involvedMemberNames = Object.keys(splits).length > 0
-          ? Object.keys(splits)
-          : mockMembers;
-
-        const count = involvedMemberNames.length
-        const perPersonBase = Math.floor((totalAmount / count) * 100) / 100
-        const baseTotal = perPersonBase * count
-        const residueCents = Math.round((totalAmount - baseTotal) * 100)
-
-        expenseSplits = involvedMemberNames.map((memberName: string, index: number) => {
-          const actualName = replaceYouWithUserName(memberName)
-          const member = groupMembers.find(m => m.name === actualName)
-          if (!member) throw new Error(`Member "${actualName}" not found in group`)
-          const amount = index < residueCents ? perPersonBase + 0.01 : perPersonBase
-          return {
-            user_id: member.id,
-            amount: Number(amount.toFixed(2)),
-          }
-        })
-      } else if (splitMethod === "exact" || splitMethod === "percentage") {
-        expenseSplits = Object.entries(splits).map(([memberName, amount]) => {
-          const actualName = replaceYouWithUserName(memberName)
-          const member = groupMembers.find(m => m.name === actualName)
-          if (!member) throw new Error(`Member "${actualName}" not found in group`)
-          return {
-            user_id: member.id,
-            amount: amount as number,
-            ...(splitMethod === "percentage" && { percentage: ((amount as number) / totalAmount) * 100 }),
-          }
-        })
-      }
-
-      const { receiptImageUrl } = useExpenseStore.getState()
-      const expenseData = {
-        group_id: internalGroupId,
-        total_amount: totalAmount,
-        currency,
-        description: description.trim(),
-        date: format(expenseDate, "yyyy-MM-dd'T'HH:mm:ssXXX"),
-        split_method: splitMethod === "equally" ? "EQUAL" : splitMethod === "exact" ? "EXACT_AMOUNT" : splitMethod === "percentage" ? "PERCENTAGE" : "EQUAL",
-        type: "EXPENSE",
-        receipt_image_url: receiptImageUrl,
-        payers,
-        splits: expenseSplits,
-      }
-
-      const url = expenseId ? `/api/expenses/${expenseId}` : "/api/expenses"
-      const method = expenseId ? "PUT" : "POST"
-
-      const saveAction = async () => {
-        const response = await authFetch(url, {
-          method,
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(expenseData),
-        })
-
-        if (!response.ok) {
-          const error = await response.json().catch(() => ({ error: `Failed to ${expenseId ? 'update' : 'add'} expense` }))
-          throw new Error(error.error || `Failed to ${expenseId ? 'update' : 'add'} expense`)
-        }
-
-        const invalidationPromises = [
-          queryClient.invalidateQueries({ queryKey: ["groups"] }),
-          queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-          queryClient.invalidateQueries({ queryKey: ["friends"] })
-        ]
-
-        if (internalGroupId) {
-          invalidationPromises.push(
-            queryClient.invalidateQueries({ queryKey: ["group", internalGroupId] })
-          )
-        }
-
-        if (user?.id) {
-          invalidationPromises.push(
-            queryClient.invalidateQueries({ queryKey: ["groups", user.id] }),
-            queryClient.invalidateQueries({ queryKey: ["dashboard", user.id] })
-          )
-          if (internalGroupId) {
-            invalidationPromises.push(
-              queryClient.invalidateQueries({ queryKey: ["group", internalGroupId, user.id] })
-            )
-          }
-        }
-
-        if (expenseId) {
-          invalidationPromises.push(
-            queryClient.invalidateQueries({ queryKey: ["expense", expenseId] })
-          )
-        }
-
-        await Promise.all(invalidationPromises)
-
-        router.back()
-        return response
-      }
-
-      toast.promise(saveAction(), {
-        loading: expenseId ? "Updating expense..." : "Adding expense...",
-        success: expenseId ? "Expense updated!" : "Expense added!",
-        error: (err) => err.message
-      })
-
-    } catch (error: any) {
-      console.error("Error saving expense:", error)
-    } finally {
+      lastCurrency.set(internalGroupId, currency, defaultCurrency)
+      toast.success(expenseId ? "Expense updated!" : "Expense added!")
+      await invalidateBalances(queryClient)
+      if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
+      else router.back()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not save this expense")
+      isSavingRef.current = false
       setIsSaving(false)
     }
   }
 
+  const shownDate = pickedDate ?? (savedExpense ? parseISO(savedExpense.date) : new Date())
+  const isValid = isReady && total > 0 && (description.trim() || isItemized)
 
-  const isValid = description.trim() && amount && parseFloat(amount) > 0
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-white flex flex-col items-center justify-center gap-6 p-6 text-center">
+        <h1 className="text-2xl font-black">Could not load this expense</h1>
+        <div className="flex gap-3">
+          <Button variant="outline" onClick={() => router.back()} className="border-2 border-black h-12">Go back</Button>
+          <Button onClick={() => refetch()} className="h-12">Try again</Button>
+        </div>
+      </div>
+    )
+  }
 
   if (!internalGroupId) {
     return (
@@ -657,10 +359,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
         <div className="p-4 space-y-4">
           <p className="text-muted-foreground font-medium">Choose a group</p>
           <div className="space-y-2">
-            {availableGroups.length === 0 ? (
+            {groups.length === 0 ? (
               <p>No groups found. Create one first!</p>
             ) : (
-              availableGroups.map((group) => (
+              groups.map((group) => (
                 <button
                   key={group.id}
                   onClick={() => setInternalGroupId(group.id)}
@@ -714,13 +416,21 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             <div className="flex items-center gap-2 px-4 py-1.5 border-2 border-black rounded-full bg-white text-sm font-medium">
               <span className="text-muted-foreground">With you and:</span>
               <button
-                onClick={() => setInternalGroupId(undefined)}
+                disabled={!!expenseId}
+                onClick={() => {
+                  // Everyone and everything picked so far belongs to the other group.
+                  setPickedPayer(null)
+                  setPickedCurrency(null)
+                  setSplit(EQUAL_SPLIT)
+                  discardReceipt()
+                  setInternalGroupId(undefined)
+                }}
                 className="flex items-center gap-1.5 hover:opacity-70 transition-opacity"
               >
                 <div className="h-5 w-5 rounded-md bg-green-900 flex items-center justify-center">
                   <Users className="h-3 w-3 text-white" />
                 </div>
-                <span className="font-bold">{selectedGroup?.name || "..."}</span>
+                <span className="font-bold">{detailsData?.group.name || "..."}</span>
               </button>
             </div>
           </div>
@@ -751,16 +461,15 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             compact
             value={currency}
             onChange={setPickedCurrency}
-            recent={recentCurrencies}
+            recent={usedCurrencies}
             className="data-[size=default]:h-12 w-auto min-w-12 px-2 gap-1 text-xl font-black bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] shrink-0"
           />
           <div className="flex-1 border-b-2 border-black pb-1 group focus-within:border-green-600 transition-colors">
             <input
-              ref={amountRef}
               type="number"
               placeholder="0.00"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => handleAmountChange(e.target.value)}
               step="0.01"
               min="0"
               className="w-full bg-transparent border-0 focus:outline-none focus:ring-0 text-2xl font-black placeholder:text-gray-300"
@@ -780,7 +489,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             </button>
             <span>and split</span>
             <button
-              onClick={() => setIsSplitMethodOpen(true)}
+              onClick={openSplit}
               className="px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
             >
               {getSplitMethodLabel()}
@@ -796,22 +505,17 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             <button className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-transparent hover:border-black/10 hover:bg-gray-50 transition-all active:scale-95">
               <CalendarIcon className="h-5 w-5 text-black" />
               <span className="text-sm font-bold text-black">
-                {format(expenseDate, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd")
+                {format(shownDate, "yyyy-MM-dd") === format(new Date(), "yyyy-MM-dd")
                   ? "Today"
-                  : format(expenseDate, "MMM d, yyyy")}
+                  : format(shownDate, "MMM d, yyyy")}
               </span>
             </button>
           </PopoverTrigger>
           <PopoverContent className="w-auto p-0 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]" align="start">
             <Calendar
               mode="single"
-              selected={expenseDate}
-              onSelect={(d) => {
-                if (d) {
-                  setExpenseDate(d)
-                  setStoreDate(d.toISOString())
-                }
-              }}
+              selected={shownDate}
+              onSelect={(d) => d && setPickedDate(d)}
               initialFocus
             />
           </PopoverContent>
@@ -819,19 +523,14 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
 
         <div className="flex items-center gap-1">
           <button
-            onClick={() => {
-              if (description.trim()) {
-                setStoreDescription(description.trim())
-              }
-              setIsReceiptOpen(true)
-            }}
+            onClick={() => setIsReceiptOpen(true)}
             className="p-2.5 rounded-full text-black hover:bg-gray-100 transition-all active:scale-90"
           >
             <Camera className="h-6 w-6" />
           </button>
           <button
             className="p-2.5 rounded-full text-black hover:bg-gray-100 transition-all active:scale-90"
-            onClick={() => setIsSplitMethodOpen(true)}
+            onClick={openSplit}
           >
             <LayoutList className="h-6 w-6" />
           </button>
@@ -840,43 +539,33 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
 
       <div className="fixed bottom-24 left-0 right-0 px-4 pb-4 space-y-3 z-30">
         <Button
-          onClick={handleSave}
-          disabled={!isValid || isSaving || (!!expenseId && !fetchedExpense)}
+          onClick={save}
+          disabled={!isValid || isSaving}
           className="w-full h-14 text-lg font-semibold shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
         >
           {isSaving ? "Saving..." : "Save"}
         </Button>
       </div>
 
-      {mockMembers.length > 0 && (
-        <>
-          <PaidByDrawer
-            isOpen={isPaidByOpen}
-            onClose={() => setIsPaidByOpen(false)}
-            members={mockMembers}
-            currency={currency}
-            totalAmount={parseFloat(amount) || 0}
-            selectedPayer={paidBy}
-            payerAmounts={payerAmounts}
-            onPayerChange={(payer, amounts = {}) => {
-              setPaidBy(payer)
-              setPayerAmounts(amounts)
-            }}
-          />
+      <PaidByDrawer
+        isOpen={isPaidByOpen}
+        onClose={() => setIsPaidByOpen(false)}
+        members={members}
+        currency={currency}
+        totalAmount={total}
+        payer={payer}
+        onPayerChange={setPickedPayer}
+      />
 
-          <SplitMethodDrawer
-            isOpen={isSplitMethodOpen}
-            onClose={() => setIsSplitMethodOpen(false)}
-            totalAmount={parseFloat(amount) || 0}
-            members={mockMembers}
-            currency={currency}
-            selectedMethod={splitMethod}
-            onMethodChange={setSplitMethod}
-            onSplitChange={setSplits}
-            initialSplits={splits}
-          />
-        </>
-      )}
+      <SplitMethodDrawer
+        isOpen={isSplitMethodOpen}
+        onClose={() => setIsSplitMethodOpen(false)}
+        totalAmount={total}
+        members={members}
+        currency={currency}
+        split={split}
+        onSplitChange={setSplit}
+      />
 
       <Drawer
         open={isReceiptOpen}
@@ -904,20 +593,25 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             )}
             {receiptStep === "verify" && (
               <ReceiptVerification
-                onComplete={handleReceiptVerified}
+                onComplete={() => setReceiptStep("review")}
+                groupId={internalGroupId}
                 onCurrencyChange={setPickedCurrency}
-                recentCurrencies={recentCurrencies}
-                groupMembers={groupMembers}
+                recentCurrencies={usedCurrencies}
+                groupMembers={members}
                 currency={currency}
               />
             )}
             {receiptStep === "review" && (
               <ExpenseReview
-                onSubmit={handleReceiptReviewed}
+                onSubmit={save}
                 onBack={() => setReceiptStep("verify")}
-                groupMembers={groupMembers}
+                members={members}
                 currency={currency}
-                currentUserId={user?.id}
+                description={description}
+                onDescriptionChange={setDescription}
+                payer={payer}
+                onPayerChange={setPickedPayer}
+                isSubmitting={isSaving}
               />
             )}
           </div>
@@ -936,12 +630,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
           <AlertDialogFooter>
             <AlertDialogCancel className="border-2 border-black">Keep editing</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => {
-                setShowCloseConfirm(false)
-                setIsReceiptOpen(false)
-                setReceiptStep("upload")
-                resetExpense()
-              }}
+              onClick={discardReceipt}
               className="bg-red-600 hover:bg-red-700 border-2 border-black"
             >
               Discard

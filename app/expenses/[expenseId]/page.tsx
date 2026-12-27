@@ -29,7 +29,6 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { toast } from "sonner"
-import { useExpenseStore } from "@/store/expense-store"
 import { format, parseISO } from "date-fns"
 import { PageTransition } from "@/components/page-transition"
 
@@ -53,7 +52,6 @@ export default function ExpensePage() {
     const [showSettleDialog, setShowSettleDialog] = useState(false)
     const [groupMembers, setGroupMembers] = useState<GroupMember[]>([])
     const [groupId, setGroupId] = useState<string>("")
-    const { setTotalAmount, setDescription, setExpenseId, setDate: setStoreDate, setPaidBy } = useExpenseStore()
 
     useEffect(() => {
         if (isError) {
@@ -87,11 +85,6 @@ export default function ExpensePage() {
                 return
             }
 
-            setExpenseId(expense.id)
-            setDescription(expense.description)
-            setTotalAmount(expense.amount)
-            setStoreDate(expense.full_date || expense.date)
-            setPaidBy(expense.paidBy.id)
             router.push(`/expenses/edit?expenseId=${expense.id}&groupId=${expenseData.group_id}`)
         } catch (error) {
             console.error("Error preparing edit:", error)

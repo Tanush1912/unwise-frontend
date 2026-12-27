@@ -25,6 +25,7 @@ import { ArrowRight } from "lucide-react"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
 import { useAuth } from "@/contexts/auth-context"
+import { invalidateBalances } from "@/hooks/use-groups"
 
 interface Member {
   id: string
@@ -107,12 +108,13 @@ export const SettleUpDialog = ({
           body: JSON.stringify(payload),
         })
       } else {
-        const payload = {
-          payer_id: payerId,
-          receiver_id: recipientId,
-          amount: numAmount,
-          currency,
-        }
+        // Settling a debt from the list is checked against the current balances. Any other
+        // amount is recorded as typed.
+        const isListedDebt = debts.some((d) =>
+          d.from_user.id === payerId && d.to_user.id === recipientId && d.currency === currency && numAmount <= d.amount)
+        const payload = isListedDebt
+          ? { payments: [{ from_user_id: payerId, to_user_id: recipientId, amount: numAmount, currency }] }
+          : { payer_id: payerId, receiver_id: recipientId, amount: numAmount, currency }
         response = await authFetch(`/api/groups/${groupId}/settle`, {
           method: "POST",
           headers: {
@@ -125,35 +127,15 @@ export const SettleUpDialog = ({
       if (response.ok) {
         toast.success(editingExpenseId ? "Payment updated successfully!" : "Payment recorded successfully!")
 
-        const invalidationPromises = [
-          queryClient.invalidateQueries({ queryKey: ["groups"] }),
-          queryClient.invalidateQueries({ queryKey: ["group", groupId] }),
-          queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
-          queryClient.invalidateQueries({ queryKey: ["friends"] })
-        ]
-
-        if (user?.id) {
-          invalidationPromises.push(
-            queryClient.invalidateQueries({ queryKey: ["groups", user.id] }),
-            queryClient.invalidateQueries({ queryKey: ["group", groupId, user.id] }),
-            queryClient.invalidateQueries({ queryKey: ["dashboard", user.id] })
-          )
-        }
-
-        await Promise.all(invalidationPromises)
-
-        if (editingExpenseId) {
-          await queryClient.invalidateQueries({ queryKey: ["expense", editingExpenseId] })
-        }
-
+        await invalidateBalances(queryClient)
         onClose()
         setPayerId("")
         setRecipientId("")
         setAmount("")
       } else {
-        const errorData = await response.text()
-        console.error('Payment API Error:', response.status, errorData)
-        toast.error(editingExpenseId ? "Failed to update payment" : "Failed to record payment")
+        const error = await response.json().catch(() => ({}))
+        toast.error(error.error || "Could not save this payment")
+        if (response.status === 409) await invalidateBalances(queryClient)
       }
     } catch (error) {
       console.error("Error with payment:", error)
@@ -281,7 +263,7 @@ export const SettleUpDialog = ({
           </Button>
           <Button
             onClick={handleSubmit}
-            disabled={!payerId || !recipientId || !amount || parseFloat(amount) <= 0 || isSubmitting}
+            disabled={!payerId || !recipientId || payerId === recipientId || !amount || parseFloat(amount) <= 0 || isSubmitting}
             className="flex-1 h-12 text-base font-semibold"
           >
             {isSubmitting ? "Saving..." : editingExpenseId ? "Update Payment" : "Save Payment"}

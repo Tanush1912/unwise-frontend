@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
 import { CurrencySelect } from "@/components/currency-select"
+import { VoiceAssignButton } from "@/components/voice-assign-button"
 import { formatMoney, MAX_AMOUNT } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,15 +16,17 @@ import { toast } from "sonner"
 
 interface ReceiptVerificationProps {
   onComplete: () => void
+  groupId: string
   groupMembers?: Array<{ id: string; name: string }>
   currency: string
   onCurrencyChange: (code: string) => void
   recentCurrencies: string[]
 }
 
-export const ReceiptVerification = ({ onComplete, groupMembers = [], currency, onCurrencyChange, recentCurrencies }: ReceiptVerificationProps) => {
+export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], currency, onCurrencyChange, recentCurrencies }: ReceiptVerificationProps) => {
   const {
     receiptItems,
+    setReceiptItems,
     updateReceiptItem,
     assignUserToItem,
     unassignUserFromItem,
@@ -81,6 +84,18 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [], currency, o
     }
   }
 
+  const handleVoiceAssigned = (assignments: Record<string, string[]>) => {
+    const previous = useExpenseStore.getState().receiptItems
+    const next = previous.map((item) => ({ ...item, assignedUsers: assignments[item.id] ?? item.assignedUsers }))
+    const unassigned = next.filter((item) => item.assignedUsers.length === 0)
+    setReceiptItems(next)
+    setUnassignedItemIds(new Set(unassigned.map((item) => item.id)))
+    toast.success(
+      unassigned.length === 0 ? "All items assigned" : `${next.length - unassigned.length} of ${next.length} items assigned`,
+      { action: { label: "Undo", onClick: () => setReceiptItems(previous) } }
+    )
+  }
+
   const calculateSplit = (item: typeof receiptItems[0]) => {
     if (item.assignedUsers.length === 0) return 0
     return item.price / item.assignedUsers.length
@@ -90,14 +105,13 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [], currency, o
     return sum + (item.assignedUsers.length > 0 ? item.price : 0)
   }, 0)
 
-  const allParticipants = Array.from(new Set(receiptItems.flatMap(i => i.assignedUsers)))
-  const extraCharges = pricesIncludeTax ? 0 : ((cgst + sgst + serviceCharge) || tax)
-  const extraPerPerson = allParticipants.length > 0 ? extraCharges / allParticipants.length : 0
 
   const assigningItem = receiptItems.find(i => i.id === assigningItemId)
 
   return (
     <div className="space-y-4">
+      <VoiceAssignButton groupId={groupId} items={receiptItems} onAssigned={handleVoiceAssigned} />
+
       <div className="space-y-3">
         {receiptItems.map((item) => {
           const isEditing = editingItemId === item.id
@@ -285,11 +299,6 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [], currency, o
                 <div className="flex justify-between text-xs">
                   <span>Tax:</span>
                   <span>{formatMoney(tax, currency)}</span>
-                </div>
-              )}
-              {allParticipants.length > 0 && !pricesIncludeTax && (
-                <div className="pt-1 text-[10px] text-muted-foreground text-center italic">
-                  +{formatMoney(extraPerPerson, currency)} tax/service burden added per participant
                 </div>
               )}
             </div>

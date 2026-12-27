@@ -21,6 +21,7 @@ import {
 import { ArrowRight, Loader2, UserCheck, AlertCircle } from "lucide-react"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
+import { invalidateBalances } from "@/hooks/use-groups"
 
 interface Member {
     id: string
@@ -110,9 +111,7 @@ export const AssignPlaceholdersDialog = ({
 
         if (successCount > 0) {
             toast.success(`Successfully assigned ${successCount} placeholder${successCount > 1 ? 's' : ''}`)
-            queryClient.invalidateQueries({ queryKey: ["group", groupId] })
-            queryClient.invalidateQueries({ queryKey: ["groups"] })
-            queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+            invalidateBalances(queryClient)
             setAssignments({})
             onClose()
         }

@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, useUpdateGroupCurrency, useAddPlaceholderMember } from "@/hooks/use-groups"
+import { invalidateBalances, useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, useUpdateGroupCurrency, useAddPlaceholderMember } from "@/hooks/use-groups"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -172,8 +172,7 @@ export default function GroupSettingsPage() {
 
             toast.success("Account claimed successfully! All expenses have been transferred.")
 
-            await queryClient.invalidateQueries({ queryKey: ["group", groupId] })
-            await queryClient.invalidateQueries({ queryKey: ["dashboard"] })
+            await invalidateBalances(queryClient)
         } catch (error) {
             console.error("Error claiming placeholder:", error)
             toast.error(error instanceof Error ? error.message : "Failed to claim account")

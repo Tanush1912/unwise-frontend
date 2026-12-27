@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { currencySymbol, formatMoney } from "@/lib/currency"
+import { Amounts } from "@/lib/split"
 import { Input } from "@/components/ui/input"
 import { X, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -10,13 +11,12 @@ import { cn } from "@/lib/utils"
 interface PaidByDrawerProps {
   isOpen: boolean
   onClose: () => void
-  members: string[]
+  members: Array<{ id: string; name: string }>
   currency: string
   totalAmount: number
-  selectedPayer: string | string[]
-  /** What each person paid, when there are several. */
-  payerAmounts: Record<string, number>
-  onPayerChange: (payer: string | string[], amounts?: Record<string, number>) => void
+  /** One person who paid everything, or what each person paid. */
+  payer: string | Amounts
+  onPayerChange: (payer: string | Amounts) => void
 }
 
 export const PaidByDrawer = ({
@@ -25,27 +25,26 @@ export const PaidByDrawer = ({
   members,
   currency,
   totalAmount,
-  selectedPayer,
-  payerAmounts,
+  payer: selectedPayer,
   onPayerChange,
 }: PaidByDrawerProps) => {
   const [mode, setMode] = useState<"single" | "multiple">("single")
   const [multiplePayers, setMultiplePayers] = useState<Record<string, string>>({})
 
-  // The drawer stays mounted while closed, so it picks up the saved payers on opening.
+  // The drawer stays mounted while closed, so it picks up the current payers on opening.
   useEffect(() => {
     if (!isOpen) return
-    setMode(Array.isArray(selectedPayer) ? "multiple" : "single")
-    setMultiplePayers(Object.fromEntries(
-      Object.entries(payerAmounts).map(([payer, amount]) => [payer, amount.toFixed(2)])
+    setMode(typeof selectedPayer === "string" ? "single" : "multiple")
+    setMultiplePayers(typeof selectedPayer === "string" ? {} : Object.fromEntries(
+      Object.entries(selectedPayer).map(([id, amount]) => [id, amount.toFixed(2)])
     ))
   }, [isOpen])
 
   const totalPaid = Object.values(multiplePayers).reduce((sum, amount) => sum + (parseFloat(amount) || 0), 0)
   const remaining = Math.round((totalAmount - totalPaid) * 100) / 100
 
-  const handleSingleSelect = (payer: string) => {
-    onPayerChange(payer)
+  const handleSingleSelect = (id: string) => {
+    onPayerChange(id)
     onClose()
   }
 
@@ -59,20 +58,10 @@ export const PaidByDrawer = ({
   }
 
   const handleMultipleSave = () => {
-    const amounts = Object.fromEntries(
-      Object.entries(multiplePayers)
-        .map(([payer, amount]) => [payer, parseFloat(amount)] as const)
-        .filter(([, amount]) => amount > 0)
-    )
-    onPayerChange(Object.keys(amounts), amounts)
+    onPayerChange(Object.fromEntries(
+      Object.entries(multiplePayers).map(([id, amount]) => [id, parseFloat(amount)] as const).filter(([, amount]) => amount > 0)
+    ))
     onClose()
-  }
-
-  const handleModeChange = (newMode: "single" | "multiple") => {
-    setMode(newMode)
-    if (newMode === "single" && Array.isArray(selectedPayer)) {
-      onPayerChange(selectedPayer[0] || members[0] || "")
-    }
   }
 
   if (!isOpen) return null
@@ -85,7 +74,7 @@ export const PaidByDrawer = ({
       >
         <div className="flex items-center justify-between px-4 py-3 border-b-2 border-black">
           <div className="flex items-center gap-2">
-            {mode === "single" && selectedPayer && !Array.isArray(selectedPayer) && (
+            {mode === "single" && selectedPayer && typeof selectedPayer === "string" && (
               <Check className="h-5 w-5 text-green-600" />
             )}
             {mode === "multiple" && Object.keys(multiplePayers).some((payer) => multiplePayers[payer] && parseFloat(multiplePayers[payer]) > 0) && (
@@ -101,7 +90,7 @@ export const PaidByDrawer = ({
         {/* Mode Selection */}
         <div className="flex border-b-2 border-black">
           <button
-            onClick={() => handleModeChange("single")}
+            onClick={() => setMode("single")}
             className={cn(
               "flex-1 py-3 font-semibold border-r-2 border-black transition-colors",
               mode === "single" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
@@ -110,7 +99,7 @@ export const PaidByDrawer = ({
             Single Person
           </button>
           <button
-            onClick={() => handleModeChange("multiple")}
+            onClick={() => setMode("multiple")}
             className={cn(
               "flex-1 py-3 font-semibold transition-colors",
               mode === "multiple" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
@@ -126,16 +115,16 @@ export const PaidByDrawer = ({
               <div className="space-y-2">
                 {members.map((member) => (
                   <button
-                    key={member}
-                    onClick={() => handleSingleSelect(member)}
+                    key={member.id}
+                    onClick={() => handleSingleSelect(member.id)}
                     className={cn(
                       "w-full text-left px-4 py-4 rounded-xl border-2 border-black transition-colors",
-                      selectedPayer === member && !Array.isArray(selectedPayer)
+                      selectedPayer === member.id
                         ? "bg-black text-white"
                         : "bg-white hover:bg-gray-100"
                     )}
                   >
-                    <span className="font-semibold text-base">{member}</span>
+                    <span className="font-semibold text-base">{member.name}</span>
                   </button>
                 ))}
               </div>
@@ -144,21 +133,19 @@ export const PaidByDrawer = ({
                 <p className="text-sm text-muted-foreground mb-2">
                   Enter the amount each person paid
                 </p>
-                {members
-                  .filter((m) => m !== "You")
-                  .map((member) => (
+                {members.map((member) => (
                     <div
-                      key={member}
+                      key={member.id}
                       className="flex items-center gap-3 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
                     >
-                      <label className="font-bold text-lg flex-1 truncate">{member}</label>
+                      <label className="font-bold text-lg flex-1 truncate">{member.name}</label>
                       <div className="relative w-48 shrink-0">
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">{currencySymbol(currency).trim()}</span>
                         <Input
                           type="text"
                           inputMode="decimal"
-                          value={multiplePayers[member] || ""}
-                          onChange={(e) => handleMultipleAmountChange(member, e.target.value)}
+                          value={multiplePayers[member.id] || ""}
+                          onChange={(e) => handleMultipleAmountChange(member.id, e.target.value)}
                           placeholder="0.00"
                           className="pl-16 py-3 border-2 border-black text-lg font-bold rounded-lg focus-visible:ring-black w-full h-12"
                         />
