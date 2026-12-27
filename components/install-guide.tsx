@@ -32,7 +32,7 @@ const GUIDES: Record<InstallWay, Guide> = {
 }
 
 /** Shown before signing in, because on an iPhone the installed app has its own sign in. */
-export const InstallGuide = ({ way, onSkip }: { way: InstallWay; onSkip: () => void }) => {
+export const InstallGuide = ({ way, note, onSkip }: { way: InstallWay; note?: string; onSkip: () => void }) => {
   const isPromptReady = useSyncExternalStore(installPrompt.subscribe, installPrompt.isReady, () => false)
   const canPrompt = way === "android" && isPromptReady
   const [isInstalled, setIsInstalled] = useState(false)
@@ -89,6 +89,7 @@ export const InstallGuide = ({ way, onSkip }: { way: InstallWay; onSkip: () => v
           </ol>
         )}
         {hint && !isInstalled && <p className="mt-4 text-sm font-medium text-muted-foreground">{hint}</p>}
+        {note && <p className="mt-2 text-sm font-medium text-muted-foreground">{note}</p>}
         <button onClick={onSkip} className="mt-2 h-11 text-sm text-muted-foreground underline decoration-2 underline-offset-2 active:text-black">
           Continue in the browser
         </button>

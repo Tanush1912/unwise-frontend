@@ -98,18 +98,20 @@ interface AddExpenseFlowProps {
   /** Who the owl picked to pay, and who was there. */
   payerId?: string
   withIds?: string[]
+  /** A bill proposed from the group's link. Saving it under the same ID is what accepts it. */
+  suggestion?: { id: string; description: string; amount: string; currency?: string }
 }
 
-export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds }: AddExpenseFlowProps) => {
+export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion }: AddExpenseFlowProps) => {
   const router = useRouter()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const descriptionRef = useRef<HTMLInputElement>(null)
 
   const [internalGroupId, setInternalGroupId] = useState<string | undefined>(initialGroupId)
-  const [description, setDescription] = useState("")
-  const [amount, setAmount] = useState("")
-  const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
+  const [description, setDescription] = useState(suggestion?.description ?? "")
+  const [amount, setAmount] = useState(suggestion?.amount ?? "")
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(suggestion?.currency ?? null)
   const [pickedPayer, setPickedPayer] = useState<string | Amounts | null>(null)
   const [pickedSplit, setSplit] = useState<Split | null>(null)
   /** Null until picked, so that editing something else keeps the original time of day. */
@@ -146,7 +148,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   })
   const [isLoaded, setIsLoaded] = useState(!expenseId)
   // Kept when saving is tried again, so a lost connection cannot add the expense twice.
-  const [newId] = useState(() => crypto.randomUUID())
+  const [newId] = useState(() => suggestion?.id ?? crypto.randomUUID())
   // The items and split as loaded. While these and the total are untouched, so is everyone's share.
   const loadedItemsRef = useRef("")
   const loadedSplitRef = useRef<Split | null>(null)
@@ -329,6 +331,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
       toast.success(expenseId ? "Expense updated!" : "Expense added!")
+      // It is accepted already. This only stops it from coming back if the expense is deleted later.
+      if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
       await invalidateBalances(queryClient)
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()

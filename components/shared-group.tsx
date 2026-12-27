@@ -1,0 +1,248 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { useRouter } from "next/navigation"
+import { format, parseISO } from "date-fns"
+import { Loader2 } from "lucide-react"
+import { toast } from "sonner"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import { CurrencySelect } from "@/components/currency-select"
+import { DashboardLoading } from "@/components/dashboard-loading"
+import { Owl } from "@/components/owl"
+import { useAuth } from "@/contexts/auth-context"
+import { useGroups } from "@/hooks/use-groups"
+import { SharedGroup, useSharedGroup, useSuggest } from "@/hooks/use-links"
+import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT } from "@/lib/currency"
+import { cn } from "@/lib/utils"
+
+const JUST_LOOKING = "nobody"
+const meKey = (code: string) => `unwise-shared-me:${code}`
+const initials = (name: string) => name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
+
+export const BrokenLink = ({ message }: { message: string }) => {
+  const router = useRouter()
+  return (
+    <main className="min-h-[100svh] bg-white flex flex-col items-center justify-center gap-6 p-6 text-center">
+      <Owl isBlack isFull className="h-40 w-[145px]" />
+      <h1 className="max-w-xs text-2xl font-black text-balance">{message}</h1>
+      <Button onClick={() => router.push("/")} className="h-14 w-full max-w-xs rounded-xl text-base font-bold">Open Unwise</Button>
+    </main>
+  )
+}
+
+const Face = ({ member, className }: { member: SharedGroup["members"][number]; className?: string }) => (
+  <Avatar className={cn("border-2 border-black", className)}>
+    <AvatarImage src={member.avatar_url} className="object-cover" />
+    <AvatarFallback className="bg-white font-black">{initials(member.name)}</AvatarFallback>
+  </Avatar>
+)
+
+const WhoAreYou = ({ group, onPick }: { group: SharedGroup; onPick: (id: string) => void }) => (
+  <main className="min-h-[100svh] bg-[#FFD60A] px-6 pt-[calc(env(safe-area-inset-top)+3rem)] pb-10 flex flex-col items-center">
+    <Owl isBlack isFull className="h-36 w-[130px]" />
+    <p className="mt-5 text-lg font-bold text-center break-words">{group.name}</p>
+    <h1 className="text-4xl font-black italic uppercase tracking-tighter leading-[0.95] text-center">Which one are you?</h1>
+    <div className="mt-8 w-full max-w-md flex flex-wrap justify-center gap-x-3 gap-y-5">
+      {group.members.filter((m) => m.is_guest).map((member) => (
+        <button key={member.id} onClick={() => onPick(member.id)} className="w-[30%] flex flex-col items-center gap-2 active:scale-95 transition-transform">
+          <Face member={member} className="h-20 w-20 text-xl shadow-[3px_3px_0px_0px_rgba(0,0,0,1)]" />
+          <span className="w-full truncate text-center font-bold">{member.name}</span>
+        </button>
+      ))}
+    </div>
+    <button onClick={() => onPick(JUST_LOOKING)} className="mt-auto pt-8 h-20 font-bold underline decoration-2 underline-offset-4">None of these</button>
+  </main>
+)
+
+const SuggestDrawer = ({ code, group, meId, isOpen, onClose }: { code: string; group: SharedGroup; meId: string; isOpen: boolean; onClose: () => void }) => {
+  const [description, setDescription] = useState("")
+  const [amount, setAmount] = useState("")
+  const [currency, setCurrency] = useState(group.currency)
+  const [paidBy, setPaidBy] = useState(meId)
+  const suggest = useSuggest(code)
+  const total = Math.round((parseFloat(amount) || 0) * 100) / 100
+  const isReady = !!description.trim() && total > 0 && total <= MAX_AMOUNT
+
+  return (
+    <Drawer open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <DrawerContent aria-describedby={undefined}>
+        <form
+          className="mx-auto w-full max-w-md overflow-y-auto px-6 pt-5 pb-8 space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!isReady) return
+            suggest.mutate({ suggested_by: meId, paid_by: paidBy, description, amount: total, currency }, {
+              onSuccess: () => {
+                toast.success("Sent. Someone in the group has to add it.")
+                setDescription("")
+                setAmount("")
+                onClose()
+              },
+              onError: (error) => toast.error(error.message),
+            })
+          }}
+        >
+          <DrawerTitle className="text-2xl font-black tracking-tight">Suggest a bill</DrawerTitle>
+          <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={100} placeholder="What was it for?" aria-label="What was it for?" className="h-14 rounded-xl border-2 border-black text-base font-bold" />
+          <div className="flex gap-2">
+            <CurrencySelect value={currency} onChange={setCurrency} recent={[group.currency]} compact className="!h-14 w-20 shrink-0 rounded-xl border-2 border-black text-base font-bold" />
+            <Input value={amount} onChange={(e) => setAmount(e.target.value)} type="number" inputMode="decimal" step="0.01" min="0" placeholder="0.00" aria-label="Amount" className="h-14 rounded-xl border-2 border-black text-xl font-black" />
+          </div>
+          <fieldset>
+            <legend className="mb-2 font-bold">Who paid?</legend>
+            <div className="flex flex-wrap gap-2">
+              {group.members.map(({ id, name }) => (
+                <button key={id} type="button" aria-pressed={id === paidBy} onClick={() => setPaidBy(id)} className={cn("h-11 max-w-full truncate rounded-xl border-2 border-black px-4 font-bold", id === paidBy && "bg-black text-white")}>
+                  {id === meId ? "Me" : name}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <Button type="submit" disabled={!isReady || suggest.isPending} className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
+            {suggest.isPending && <Loader2 className="h-5 w-5 animate-spin" />} Send
+          </Button>
+        </form>
+      </DrawerContent>
+    </Drawer>
+  )
+}
+
+/** A group as seen by someone who only has its link. They can look and suggest, nothing else. */
+export const SharedGroupView = ({ code }: { code: string }) => {
+  const router = useRouter()
+  const { user } = useAuth()
+  const { data: group, error } = useSharedGroup(code)
+  const { data: myGroups } = useGroups()
+  const [meId, setMeId] = useState<string | null>()
+  const [isSuggesting, setIsSuggesting] = useState(false)
+
+  useEffect(() => {
+    try {
+      setMeId(localStorage.getItem(meKey(code)))
+    } catch {
+      setMeId(null)
+    }
+  }, [code])
+
+  const isMember = !!user && !!group && !!myGroups?.some((g) => g.id === group.id)
+  useEffect(() => {
+    if (isMember) router.replace(`/groups/${group.id}`)
+  }, [isMember, group?.id, router])
+
+  const pick = (id: string | null) => {
+    setMeId(id)
+    window.scrollTo(0, 0)
+    try {
+      if (id) localStorage.setItem(meKey(code), id)
+      else localStorage.removeItem(meKey(code))
+    } catch {
+      // They are asked again next time.
+    }
+  }
+
+  if (error && !group) return <BrokenLink message={error.message} />
+  if (!group || meId === undefined || isMember || (user && !myGroups)) return <DashboardLoading />
+
+  const guests = group.members.filter((m) => m.is_guest)
+  // Someone can have joined as this person since the last visit.
+  const me = guests.find((m) => m.id === meId)
+  if (!me && meId !== JUST_LOOKING && guests.length > 0) return <WhoAreYou group={group} onPick={pick} />
+
+  const nameOf = (id: string) => (id === me?.id ? "You" : group.members.find((m) => m.id === id)?.name ?? "Someone who left")
+  const myDebts = me ? group.debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
+  const join = () => router.push(`/j/${code}/join${me ? `?me=${me.id}` : ""}`)
+
+  return (
+    <main className="min-h-[100svh] bg-white pb-40">
+      <header className="bg-black text-white px-5 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-6">
+        <div className="mx-auto max-w-2xl">
+          <div className="flex items-center gap-3">
+            <Owl className="h-11 w-[38px]" />
+            <h1 className="min-w-0 text-3xl font-black italic uppercase tracking-tighter leading-none line-clamp-2 break-words">{group.name}</h1>
+          </div>
+          {me && (
+            <div className="mt-6">
+              <p className="text-lg font-bold">
+                Hi {me.name}. <button onClick={() => pick(null)} className="text-white/60 underline underline-offset-4">Not you?</button>
+              </p>
+              {myDebts.length === 0 ? (
+                <p className="mt-1 text-4xl font-black tracking-tighter">You&apos;re settled up</p>
+              ) : myDebts.map((debt) => {
+                const isOwing = debt.from_user.id === me.id
+                return (
+                  <p key={`${debt.from_user.id}-${debt.to_user.id}-${debt.currency}`} className="mt-2">
+                    <span className="block font-bold text-white/70">{isOwing ? `You owe ${debt.to_user.name}` : `${debt.from_user.name} owes you`}</span>
+                    <span className={cn("block text-4xl font-black tracking-tighter", isOwing ? "text-[#FFD60A]" : "text-green-400")}>{formatMoney(debt.amount, debt.currency)}</span>
+                  </p>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-2xl">
+        <h2 className="px-5 pt-6 pb-2 text-xl font-black">Everyone</h2>
+        <ul className="divide-y-2 divide-black border-y-2 border-black">
+          {group.members.map((member) => {
+            const balances = balancesFromDebts(group.debts, member.id)
+            const owed = balances.filter((b) => b.amount > 0)
+            const owes = balances.filter((b) => b.amount < 0)
+            return (
+              <li key={member.id} className="px-5 py-3 flex items-center gap-3">
+                <Face member={member} className="h-10 w-10 text-sm" />
+                <span className="flex-1 min-w-0 truncate font-bold">{nameOf(member.id)}</span>
+                <span className="text-right text-sm font-bold">
+                  {balances.length === 0 && <span className="text-muted-foreground">Settled up</span>}
+                  {owed.length > 0 && <span className="block text-green-600">gets {joinMoney(owed, group.currency)}</span>}
+                  {owes.length > 0 && <span className="block text-orange-600">owes {joinMoney(owes, group.currency)}</span>}
+                </span>
+              </li>
+            )
+          })}
+        </ul>
+
+        {(group.bills.length > 0 || group.suggestions.length > 0) && <h2 className="px-5 pt-8 pb-2 text-xl font-black">Bills</h2>}
+        <ul className="divide-y-2 divide-black border-y-2 border-black empty:hidden">
+          {group.suggestions.map((s) => (
+            <li key={s.id} className="px-5 py-3 flex items-center gap-3 bg-[#FFF6CC]">
+              <div className="flex-1 min-w-0">
+                <p className="truncate font-bold">{s.description}</p>
+                <p className="text-sm text-muted-foreground">Waiting for the group</p>
+              </div>
+              <span className="font-bold">{formatMoney(s.amount, s.currency)}</span>
+            </li>
+          ))}
+          {group.bills.map((bill) => {
+            const share = me && bill.shares[me.id]
+            return (
+              <li key={bill.id} className="px-5 py-3 flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <p className="truncate font-bold">{bill.description}</p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {format(parseISO(bill.date), "d MMM")}, {bill.paid_by.map(nameOf).join(" and ") || "someone"} paid
+                  </p>
+                </div>
+                <div className="text-right">
+                  <p className="font-bold">{formatMoney(bill.amount, bill.currency)}</p>
+                  {!!share && !bill.is_payment && <p className="text-sm text-muted-foreground">Your share {formatMoney(share, bill.currency)}</p>}
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-40 bg-white border-t-4 border-black px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+        <div className="mx-auto max-w-2xl flex gap-3">
+          {me && <button onClick={() => setIsSuggesting(true)} className="h-14 flex-1 rounded-xl border-2 border-black font-bold active:scale-[0.97] transition-transform">Suggest a bill</button>}
+          <button onClick={join} className="h-14 flex-1 rounded-xl bg-black text-white font-bold active:scale-[0.97] transition-transform">{me ? "Join" : "Join the group"}</button>
+        </div>
+      </div>
+      {me && <SuggestDrawer key={me.id} code={code} group={group} meId={me.id} isOpen={isSuggesting} onClose={() => setIsSuggesting(false)} />}
+    </main>
+  )
+}

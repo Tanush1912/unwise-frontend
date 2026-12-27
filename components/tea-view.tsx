@@ -6,7 +6,9 @@ import { Flame, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { WrapItUp } from "@/components/wrapped-entry"
 import { Member } from "@/hooks/use-groups"
+import { WrappedFacts } from "@/hooks/use-wrapped"
 import { authFetch } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
 import { cn } from "@/lib/utils"
@@ -36,7 +38,14 @@ const fetchJson = async <T,>(url: string, options?: RequestInit) => {
   return await response.json() as T
 }
 
-export const TeaView = ({ groupId, members, currentUserId }: { groupId: string; members: Member[]; currentUserId: string }) => {
+interface TeaViewProps {
+  groupId: string
+  members: Member[]
+  currentUserId: string
+  onStory: (facts: WrappedFacts, dates: { from: string; to: string }) => void
+}
+
+export const TeaView = ({ groupId, members, currentUserId, onStory }: TeaViewProps) => {
   const { data: awards, isError } = useQuery({
     // Under "group", so it refreshes whenever the group's expenses change.
     queryKey: ["group", groupId, "awards"],
@@ -72,6 +81,8 @@ export const TeaView = ({ groupId, members, currentUserId }: { groupId: string; 
           {roast.isPending ? "Cooking" : roast.data ? "Again" : "Roast us"}
         </Button>
       </div>
+
+      <WrapItUp groupId={groupId} onStory={onStory} />
 
       <div className="grid grid-cols-2 gap-4">
         {awards.map((award) => {

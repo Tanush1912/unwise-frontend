@@ -1,9 +1,9 @@
 "use client"
 
-import { useMemo, useEffect } from "react"
+import { useMemo, useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { Users, Plus } from "lucide-react"
+import { ChevronDown, Users, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useGroups, Group, useDashboard, fetchGroupDetails, useGroupDetails, fetchExpenseDetails } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
@@ -63,10 +63,15 @@ export const GroupsView = () => {
       return {
         ...group,
         balances: sumByCurrency(dashGroup?.balances ?? []),
+        isSettled: dashGroup?.is_settled ?? false,
         avatar_url: dashGroup?.avatar_url || group.avatar_url
       }
     })
   }, [groupsData, dashboardData])
+
+  const [isShowingSettled, setIsShowingSettled] = useState(false)
+  const activeGroups = groups.filter((group) => !group.isSettled)
+  const settledGroups = groups.filter((group) => group.isSettled)
 
   const net = sumByCurrency(dashboardData?.metrics.total_balances ?? [])
   const owe = sumByCurrency(dashboardData?.metrics.balances_owe ?? [])
@@ -78,7 +83,7 @@ export const GroupsView = () => {
   }
 
   return (
-    <div className="min-h-screen bg-white pb-20">
+    <div className="min-h-screen bg-white pb-32">
       {/* Global Header */}
       <div className="sticky top-0 z-20 bg-white border-b-2 border-black shadow-[0_4px_0_0_rgba(0,0,0,0.05)]">
         <div className="max-w-2xl mx-auto px-4 py-4">
@@ -111,7 +116,31 @@ export const GroupsView = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-5">
-            {groups.map((group, idx) => (
+            {activeGroups.length === 0 && (
+              <div className="py-12 flex flex-col items-center gap-4">
+                <Owl isBlack isFull className="h-36 w-[130px]" />
+                <h2 className="text-3xl font-black italic uppercase tracking-tighter">All settled up</h2>
+              </div>
+            )}
+            {activeGroups.map((group, idx) => (
+              <GroupCard
+                key={group.id}
+                group={group}
+                index={idx}
+                onClick={() => router.push(`/groups/${group.id}`)}
+              />
+            ))}
+            {settledGroups.length > 0 && (
+              <button
+                onClick={() => setIsShowingSettled(!isShowingSettled)}
+                aria-expanded={isShowingSettled}
+                className="justify-self-center h-11 px-4 flex items-center gap-2 text-sm font-bold text-muted-foreground active:text-black"
+              >
+                {isShowingSettled ? "Hide settled groups" : `${settledGroups.length} settled ${settledGroups.length === 1 ? "group" : "groups"}`}
+                <ChevronDown className={cn("h-4 w-4 transition-transform duration-200", isShowingSettled && "rotate-180")} strokeWidth={3} />
+              </button>
+            )}
+            {isShowingSettled && settledGroups.map((group, idx) => (
               <GroupCard
                 key={group.id}
                 group={group}
@@ -212,8 +241,8 @@ const GroupCard = ({ group, index, onClick }: { group: Group & { balances: Curre
                       {/* Branch Connector */}
                       <div className="absolute left-[-16px] top-1/2 -translate-y-1/2 w-4 h-[1px] bg-black/10" />
 
-                      <div className="flex items-center gap-2">
-                        <p className="text-[11px] font-bold text-gray-500 leading-none">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="text-[11px] font-bold text-gray-500 leading-none whitespace-nowrap">
                           {isOwed ? (
                             <span>
                               <span className="text-black font-black uppercase italic mr-1">{counterParty.name.split(' ')[0]}</span>

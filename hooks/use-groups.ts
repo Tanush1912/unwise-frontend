@@ -297,6 +297,8 @@ export interface DashboardResponse {
         /** Null when settled up in every currency. */
         balances: CurrencyAmount[] | null
         last_activity_at: string
+        /** Nothing owed either way, and no new bills for a week. */
+        is_settled?: boolean
         avatar_url?: string
         currency: string
     }>
