@@ -146,7 +146,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const [gap, setGap] = useState<number | null>(null)
   const acceptedGapRef = useRef<number | null>(null)
   // Someone may have joined, or changed how the group splits, a moment ago.
-  const { data: detailsData, isFetchedAfterMount, isPaused: isGroupPaused, refetch: refetchGroup } = useGroupDetails(internalGroupId, expenseId ? undefined : { staleTime: 0 })
+  const { data: detailsData, isFetchedAfterMount, refetch: refetchGroup } = useGroupDetails(internalGroupId, expenseId ? undefined : { staleTime: 0 })
 
   // Always loaded fresh: saving sends the whole expense, so starting from an old copy would undo
   // someone else's changes.
@@ -331,11 +331,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       return
     }
 
-    // On a slow connection the split can still be from an old copy of the group.
-    if (followsGroup && !isFetchedAfterMount && !isGroupPaused) {
+    // On a slow connection the split can still be from an old copy of the group. Without one there is nothing to wait for.
+    if (followsGroup && !isFetchedAfterMount && canSend()) {
       isSavingRef.current = true
       setIsSaving(true)
-      const fresh = await Promise.race([refetchGroup({ cancelRefetch: false }), new Promise<undefined>((done) => setTimeout(done, 5000))])
+      const fresh = await Promise.race([refetchGroup({ cancelRefetch: false }), new Promise<undefined>((done) => setTimeout(done, 3000))])
       isSavingRef.current = false
       setIsSaving(false)
       // The message about it comes with the new split.
