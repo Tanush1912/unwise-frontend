@@ -218,10 +218,7 @@ const store = {
       name: "Flat 4B",
       default_currency: "GBP",
       members: [ME, MAYA, ARJUN],
-      debts: [
-        { from_user: { id: MAYA.id, name: MAYA.name }, to_user: { id: ME.id, name: ME.name }, amount: 24.5, currency: "GBP" },
-        { from_user: { id: ME.id, name: ME.name }, to_user: { id: ARJUN.id, name: ARJUN.name }, amount: 9.75, currency: "GBP" },
-      ] as Debt[],
+      get debts() { return demoDebts(this.transactions) },
       transactions: flatTxs,
     },
     {
@@ -229,15 +226,34 @@ const store = {
       name: "Lisbon Trip",
       default_currency: "EUR",
       members: [ME, SOFIA, MAYA],
-      debts: [
-        { from_user: { id: ME.id, name: ME.name }, to_user: { id: SOFIA.id, name: SOFIA.name }, amount: 32.1, currency: "EUR" },
-        { from_user: { id: MAYA.id, name: MAYA.name }, to_user: { id: SOFIA.id, name: SOFIA.name }, amount: 25.5, currency: "EUR" },
-        { from_user: { id: SOFIA.id, name: SOFIA.name }, to_user: { id: ME.id, name: ME.name }, amount: 12, currency: "GBP" },
-        { from_user: { id: MAYA.id, name: MAYA.name }, to_user: { id: ME.id, name: ME.name }, amount: 12, currency: "GBP" },
-      ] as Debt[],
+      get debts() { return demoDebts(this.transactions) },
       transactions: tripTxs,
     },
   ],
+}
+
+/** Worked out from the bills, so that every screen agrees. */
+function demoDebts(transactions: DemoTx[]): Debt[] {
+  const names = new Map([ME, MAYA, ARJUN, SOFIA].map((u) => [u.id, u.name]))
+  return [...new Set(transactions.map((t) => t.currency))].flatMap((currency) => {
+    const cents = new Map<string, number>()
+    const change = (id: string, amount: number) => cents.set(id, (cents.get(id) ?? 0) + Math.round(amount * 100))
+    transactions.filter((t) => t.currency === currency).forEach((t) => {
+      t.payers.forEach((p) => change(p.user_id, p.amount_paid))
+      t.splits.forEach((s) => change(s.user_id, -s.amount))
+    })
+    const debts: Debt[] = []
+    for (;;) {
+      const sorted = [...cents].sort((a, b) => a[1] - b[1])
+      const [from, owes] = sorted[0] ?? ["", 0]
+      const [to, gets] = sorted.at(-1) ?? ["", 0]
+      const amount = Math.min(-owes, gets)
+      if (amount <= 0) return debts
+      cents.set(from, owes + amount)
+      cents.set(to, gets - amount)
+      debts.push({ from_user: { id: from, name: names.get(from) ?? from }, to_user: { id: to, name: names.get(to) ?? to }, amount: amount / 100, currency })
+    }
+  })
 }
 
 // Fixed rates, so the demo needs no network.
@@ -454,6 +470,7 @@ export async function resolveDemoRequest(
 
   if (path === "/spending") {
     const bills = allTxs().filter((t) => t.type !== "PAYMENT")
+    if (bills.some((t) => !DEMO_RATES[t.currency])) return json({ error: "The demo has no rate for this currency." }, 503)
     const inEuros = (amount: number, currency: string) => (amount / DEMO_RATES[currency]) * DEMO_RATES.EUR
     return json({
       currency: "EUR",
@@ -523,6 +540,17 @@ export async function resolveDemoRequest(
         groupId: group.id,
         currency: body.currency || group.default_currency,
       })
+      const nameOf = (id: string) => group.members.find((m) => m.id === id)?.name ?? "Someone"
+      if (body.splits?.length && body.payers?.length) {
+        tx.splits = body.splits.map((s: { user_id: string; amount: number }) => ({ ...s, user_name: nameOf(s.user_id) }))
+        tx.payers = body.payers.map((p: { user_id: string; amount_paid: number }) => ({ ...p, user_name: nameOf(p.user_id) }))
+        const paid = tx.payers.find((p) => p.user_id === ME.id)?.amount_paid ?? 0
+        tx.user_share = tx.splits.find((s) => s.user_id === ME.id)?.amount ?? 0
+        tx.user_net_amount = Math.round((paid - tx.user_share) * 100) / 100
+        tx.user_is_owed = tx.user_is_lent = tx.user_net_amount > 0
+        tx.user_is_payer = paid > 0
+        tx.paid_by_user = { id: tx.payers[0].user_id, name: tx.payers[0].user_name, email: "" }
+      }
       group.transactions.unshift(tx)
       return json(tx, 201)
     } catch {

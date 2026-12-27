@@ -141,6 +141,11 @@ export const drawReport = async (report: Report, fontFamily: string) => {
     while (short.length > 1 && ctx.measureText(short.join("") + "…").width > width) short = short.slice(0, -1)
     return short.join("").trimEnd() + "…"
   }
+  /** An amount is never cut short. It gets smaller instead. */
+  const amount = (value: string, x: number, width: number, size: number, weight: number) => {
+    ctx.font = font(size, weight)
+    text(value, x, y, { size: Math.min(size, (size * width) / ctx.measureText(value).width), weight, align: "right" })
+  }
   const wrap = (value: string, width: number, size: number, weight: number) => {
     ctx.font = font(size, weight)
     const lines = [""]
@@ -181,8 +186,8 @@ export const drawReport = async (report: Report, fontFamily: string) => {
       rule(1, "#ccc")
       y += 37
       text(fit(p.name, columns.paid - 190 - MARGIN, 24, 600), MARGIN, y, { weight: 600 })
-      ;([[money(p.paid), columns.paid], [money(p.share), columns.share], [signed(p.settled), columns.settled]] as const).forEach(([value, x]) => text(fit(value, 168, 21, 400), x, y, { size: 21, align: "right" }))
-      text(fit(p.balance > 0 ? `+${money(p.balance)}` : signed(p.balance), 168, 22, 900), columns.balance, y, { size: 22, weight: 900, align: "right" })
+      ;([[money(p.paid), columns.paid], [money(p.share), columns.share], [signed(p.settled), columns.settled]] as const).forEach(([value, x]) => amount(value, x, 165, 21, 400))
+      amount(p.balance > 0 ? `+${money(p.balance)}` : signed(p.balance), columns.balance, 165, 22, 900)
       y += 17
     }
     rule()
@@ -195,8 +200,8 @@ export const drawReport = async (report: Report, fontFamily: string) => {
     for (const debt of debts) {
       await need(50)
       y += 38
-      text(fit(`${debt.from} pays ${debt.to}`, 800, 24, 600), MARGIN, y, { weight: 600 })
-      text(money(debt.amount), RIGHT, y, { weight: 900, align: "right" })
+      text(fit(`${debt.from} pays ${debt.to}`, 760, 24, 600), MARGIN, y, { weight: 600 })
+      amount(money(debt.amount), RIGHT, 280, 24, 900)
     }
   }
 
@@ -206,16 +211,17 @@ export const drawReport = async (report: Report, fontFamily: string) => {
     y += 8
     for (const row of rows) {
       const lines = row.lines.flatMap((line) => wrap(line, 760, 20, 400))
-      await need(58 + lines.length * 28)
+      await need(58 + Math.min(lines.length, 4) * 28)
       rule(1, "#ccc")
       y += 38
       text(row.date, MARGIN, y, { size: 21, color: GREY })
       text(fit(row.name, 590, 24, 600), MARGIN + 170, y, { weight: 600 })
-      text(row.amount, RIGHT, y, { weight: 900, align: "right" })
-      lines.forEach((line) => {
+      amount(row.amount, RIGHT, 280, 24, 900)
+      for (const line of lines) {
+        await need(28)
         y += 28
         text(line, MARGIN + 170, y, { size: 20, color: GREY })
-      })
+      }
       y += 18
     }
   }

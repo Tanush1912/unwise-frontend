@@ -1,3 +1,4 @@
+import { format } from "date-fns"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
@@ -65,5 +66,5 @@ export interface Spending {
 /** What this person spent in all groups in the last year. */
 export const useSpending = () => {
   const { user } = useAuth()
-  return useQuery({ queryKey: ["spending", user?.id], queryFn: () => load("/api/spending") as Promise<Spending>, enabled: !!user?.id })
+  return useQuery({ queryKey: ["spending", user?.id], queryFn: () => load(`/api/spending?today=${format(new Date(), "yyyy-MM-dd")}`) as Promise<Spending>, enabled: !!user?.id })
 }

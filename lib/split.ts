@@ -83,17 +83,25 @@ export const splitShares = (split: Split, total: number, memberIds: string[], cu
   return byWeight(total, Object.fromEntries((split.ids ?? memberIds).map((id) => [id, 1])), currency)
 }
 
-/**
- * What each person owes for a receipt. Discounts, charges and taxes follow the items they are on.
- * Whatever is left, such as rounding, is shared in proportion to what each person had.
- */
-export const receiptShares = (items: ReceiptItem[], total: number, adjustments: Adjustment[], currency: string): Amounts => {
-  const { costs } = workOutBill(items, adjustments)
+const itemWeights = (items: ReceiptItem[], costs: Map<string, number>) => {
   const weights: Amounts = {}
   // Not rounded yet: cents that are rounded for every item would add up on the same person.
   items.forEach((item) => item.assignedUsers.forEach((id) => {
     weights[id] = (weights[id] ?? 0) + costs.get(item.id)! / item.assignedUsers.length
   }))
+  return weights
+}
+
+/** Someone whose lines come to less than nothing. Nobody can owe a negative share, so it would get lost. */
+export const personInCredit = (items: ReceiptItem[], adjustments: Adjustment[]) =>
+  Object.entries(itemWeights(items, workOutBill(items, adjustments).costs)).find(([, weight]) => weight < -0.005)?.[0]
+
+/**
+ * What each person owes for a receipt. Discounts, charges and taxes follow the items they are on.
+ * Whatever is left, such as rounding, is shared in proportion to what each person had.
+ */
+export const receiptShares = (items: ReceiptItem[], total: number, adjustments: Adjustment[], currency: string): Amounts => {
+  const weights = itemWeights(items, workOutBill(items, adjustments).costs)
   // Discounts that were misread can eat up the whole bill. Someone still has to pay its total.
   if (adjustments.length > 0 && Object.values(weights).every((weight) => weight <= 0)) return receiptShares(items, total, [], currency)
   return byWeight(total, weights, currency)

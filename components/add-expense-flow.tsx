@@ -35,7 +35,7 @@ import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit } from "@/lib/currency"
 import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
-import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
+import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts, personInCredit } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
 import { EveryPicker } from "@/components/recurring"
@@ -47,16 +47,16 @@ import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
 const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE", shares: "SHARES" } as const
 
 const loadSplit = (expense: SavedExpense): Split => {
-  const splits = (expense.splits ?? []).filter((s) => s.amount > 0)
-  const amounts = Object.fromEntries(splits.map((s) => [s.user_id, s.amount]))
+  const splits = expense.splits ?? []
+  const amounts = Object.fromEntries(splits.filter((s) => s.amount > 0).map((s) => [s.user_id, s.amount]))
   if (expense.split_method === "PERCENTAGE" && Math.abs(splits.reduce((sum, s) => sum + (s.percentage ?? 0), 0) - 100) < 0.005) {
-    return { ...EQUAL_SPLIT, method: "percentage", percentages: Object.fromEntries(splits.map((s) => [s.user_id, s.percentage!])) }
+    return { ...EQUAL_SPLIT, method: "percentage", percentages: Object.fromEntries(splits.map((s) => [s.user_id, s.percentage ?? 0])) }
   }
   if (expense.split_method === "SHARES" && splits.every((s) => s.shares)) {
     return { ...EQUAL_SPLIT, method: "shares", shares: Object.fromEntries(splits.map((s) => [s.user_id, s.shares!])) }
   }
   // Claiming a placeholder can leave an "equal" split uneven, so the amounts decide.
-  const values = Object.values(amounts)
+  const values = splits.map((s) => s.amount)
   if (expense.split_method === "EQUAL" && Math.max(...values) - Math.min(...values) < smallestUnit(expense.total_amount, expense.currency) * 1.5) {
     return { ...EQUAL_SPLIT, ids: splits.map((s) => s.user_id) }
   }
@@ -245,6 +245,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     Array.from(new Set([defaultCurrency, ...(detailsData?.expenses ?? []).map((e) => e.currency)])),
     [detailsData, defaultCurrency])
 
+  // What counts as rounding depends on the currency.
+  useEffect(() => setReceipt({ currency }), [currency, setReceipt])
+
   const isMember = (id: string) => members.some((m) => m.id === id)
   const payer = pickedPayer ?? (payerId && isMember(payerId) ? payerId : user?.id) ?? ""
   const suggestedIds = withIds?.filter(isMember) ?? []
@@ -326,11 +329,18 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       setIsReceiptOpen(true)
       return
     }
+    const inCredit = isItemized && personInCredit(receiptItems, adjustments)
+    if (inCredit) {
+      toast.error(`${nameOf(inCredit)} has more discounts than items. Share those with whoever had the items.`)
+      setReceiptStep("verify")
+      setIsReceiptOpen(true)
+      return
+    }
     // Working the shares out again could change them: claiming a placeholder adds two people's
     // shares together, which the items alone do not show.
-    const isUntouched = !!savedExpense && total === savedExpense.total_amount &&
+    const isUntouched = !!savedExpense && total === savedExpense.total_amount && currency === savedExpense.currency &&
       (isItemized ? JSON.stringify([receiptItems, adjustments]) === loadedItemsRef.current : split === loadedSplitRef.current)
-    const shares = isUntouched ? loadSplit({ ...savedExpense, split_method: "EXACT_AMOUNT" }).amounts :
+    const shares = isUntouched ? Object.fromEntries((savedExpense.splits ?? []).map((s) => [s.user_id, s.amount])) :
       isItemized ? receiptShares(receiptItems, total, adjustments, currency) : splitShares(split, total, members.map((m) => m.id), currency)
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)

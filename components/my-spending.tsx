@@ -63,17 +63,19 @@ const GroupStrip = ({ name, bills, money, onClick }: GroupStripProps) => {
 /** What someone spent in all of their groups. */
 export const MySpending = () => {
   const router = useRouter()
-  const { data: spending, isLoading } = useSpending()
+  const { data: spending, isLoading, isError, refetch } = useSpending()
   const { data: groups = [] } = useGroups()
 
   if (isLoading) return <div className="space-y-4 px-5"><Skeleton className="h-20" /><Skeleton className="h-40" /></div>
-  if (!spending) return null
-  const now = new Date()
-  const yearAgo = format(new Date(now.getFullYear() - 1, now.getMonth(), now.getDate()), "yyyy-MM-dd")
-  const today = format(now, "yyyy-MM-dd")
-  // The server includes a day more, because it does not know what day it is here. A bill can also
-  // have a date that is still to come.
-  const bills = spending.bills.filter((b) => b.date > yearAgo && b.date <= today)
+  if (!spending) {
+    return !isError ? null : (
+      <div className="px-5 py-6">
+        <p className="font-bold">Could not load your spending</p>
+        <button onClick={() => refetch()} className="h-11 font-bold underline decoration-2 underline-offset-4">Try again</button>
+      </div>
+    )
+  }
+  const { bills } = spending
   if (bills.length === 0) return null
 
   const { currency, people } = spending

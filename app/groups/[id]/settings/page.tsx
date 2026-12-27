@@ -50,7 +50,7 @@ import { balancesFromDebts, formatMoney } from "@/lib/currency"
 import { MoneyStack } from "@/components/money-stack"
 import { CurrencySelect } from "@/components/currency-select"
 import { useAuth } from "@/contexts/auth-context"
-import { authFetch } from "@/lib/auth-fetch"
+import { authFetch, canSend } from "@/lib/auth-fetch"
 import { AddGroupMemberDialog } from "@/components/add-group-member-dialog"
 import { useApiErrorHandler } from "@/hooks/use-api-error"
 import { useAvatarUpload } from "@/hooks/use-avatar-upload"
@@ -261,10 +261,15 @@ export default function GroupSettingsPage() {
             toast.error("Some bills are only on this phone. Make the report once they are sent.")
             return
         }
+        if (!canSend()) {
+            toast.error("The report needs a connection.")
+            return
+        }
         setIsMakingReport(true)
         try {
-            const [{ drawReport, reportOf }, { data: fresh }] = await Promise.all([import("@/lib/report"), refetch()])
-            if (!fresh) throw new Error("Could not load the group. Please try again.")
+            const [{ drawReport, reportOf }, { data: fresh, isError }] = await Promise.all([import("@/lib/report"), refetch()])
+            // The bills from before would still be there.
+            if (!fresh || isError) throw new Error("Could not load the group. Please try again.")
             const pdf = await drawReport(reportOf(fresh.group, fresh.expenses), getComputedStyle(document.body).fontFamily)
             const file = new File([pdf], `${fresh.group.name.replace(/[/\\:*?"<>|]/g, " ").trim()}.pdf`, { type: "application/pdf" })
             // An installed app on an iPhone has no downloads, only the share menu, and that needs a tap

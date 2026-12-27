@@ -28,7 +28,9 @@ export const likelyGroup = (groupIds: string[]) => {
 
 /** Who was on this person's last bill, when that was only some of the group and not long ago. */
 export const lastPeople = (expenses: Expense[], userId: string | undefined, memberIds: string[], now = Date.now()) => {
-  const peopleOn = (e: Expense) => e.splits.filter((s) => s.amount > 0).map((s) => s.userId)
+  // Of two yen for four people, two of them pay nothing, but they were still picked.
+  const isPicked = (e: Expense) => e.saved?.split_method === "EQUAL" || e.saved?.split_method === "SHARES" || e.saved?.split_method === "PERCENTAGE"
+  const peopleOn = (e: Expense) => e.splits.filter((s) => s.amount > 0 || isPicked(e)).map((s) => s.userId)
   const last = expenses
     // Nobody picked the people on a bill that repeats by itself.
     .filter((e) => e.type === "expense" && !e.recurring_id && peopleOn(e).includes(userId ?? ""))

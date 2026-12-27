@@ -205,16 +205,17 @@ export const SharedGroupView = ({ code }: { code: string }) => {
       <div className="mx-auto max-w-2xl">
         <h2 className="px-5 pt-6 pb-2 text-xl font-black">Everyone</h2>
         <ul className="divide-y-2 divide-black border-y-2 border-black">
-          {group.members.map((member) => {
-            const balances = balancesFromDebts(debts, standIn(group.couples, member.id, me?.id))
+          {/* A couple has one balance, so also one row. */}
+          {group.members.filter((member) => standIn(group.couples, member.id, me?.id) === member.id).map((member) => {
+            const partner = partnerOf(group.couples, member.id)
+            const balances = balancesFromDebts(debts, member.id)
             const owed = balances.filter((b) => b.amount > 0)
             const owes = balances.filter((b) => b.amount < 0)
             return (
               <li key={member.id} className="px-5 py-3 flex items-center gap-3">
                 <Face member={member} className="h-10 w-10 text-sm" />
                 <span className="flex-1 min-w-0">
-                  <span className="block truncate font-bold">{nameOf(member.id)}</span>
-                  {partnerOf(group.couples, member.id) && <span className="block truncate text-sm text-black/60">with {nameOf(partnerOf(group.couples, member.id)!)}</span>}
+                  <span className="block truncate font-bold">{nameOf(member.id)}{partner && ` and ${nameOf(partner)}`}</span>
                 </span>
                 <span className="text-right text-sm font-bold">
                   {balances.length === 0 && <span className="text-muted-foreground">Settled up</span>}

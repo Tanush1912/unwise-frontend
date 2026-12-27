@@ -80,7 +80,7 @@ export const monthChange = (bills: Spend[], month: string, today: string) => {
   const before = new Date(Date.UTC(year, m - 2, 1)).toISOString().slice(0, 7)
   const untilDay = monthOf(today) === month ? today.slice(8) : undefined
   const previous = add(bills.filter((b) => monthOf(b.date) === before && (!untilDay || b.date.slice(8) <= untilDay)), (b) => b.mine)
-  const current = add(bills.filter((b) => monthOf(b.date) === month), (b) => b.mine)
+  const current = add(bills.filter((b) => monthOf(b.date) === month && (!untilDay || b.date <= today)), (b) => b.mine)
   return previous > 0 && current > 0 ? { before, untilDay, change: current - previous } : null
 }
 

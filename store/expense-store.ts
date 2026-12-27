@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { Adjustment, workOutBill } from "@/lib/bill"
+import { Adjustment, isRounding, workOutBill } from "@/lib/bill"
 
 export interface ReceiptItem {
   id: string
@@ -18,6 +18,7 @@ export interface TaxDetails {
 /** The receipt being worked on. Everything else about an expense lives in the form itself. */
 interface ExpenseState extends TaxDetails {
   receiptImageUrl: string | null
+  currency: string
   /** Where the receipt is from. */
   place: string
   receiptItems: ReceiptItem[]
@@ -26,7 +27,7 @@ interface ExpenseState extends TaxDetails {
   /** What the receipt itself says it was rounded by. */
   rounding: number
 
-  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount" | "rounding"> & TaxDetails>) => void
+  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount" | "rounding" | "currency"> & TaxDetails>) => void
   setReceiptItems: (items: ReceiptItem[]) => void
   updateReceiptItem: (id: string, updates: Partial<ReceiptItem>) => void
   /** Adds or replaces it. */
@@ -50,10 +51,7 @@ const emptyReceipt = {
   serviceCharge: 0,
 }
 
-/** Up to this much, a bill that adds up was only rounded. */
-const ROUNDING = 1
-
-type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount">
+type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount" | "rounding" | "currency">
 
 /**
  * A change to a bill that added up changes its total. If it did not add up, the change is a
@@ -61,7 +59,7 @@ type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount">
  */
 const changeBill = (bill: Bill, change: Partial<Bill>): Partial<Bill> => {
   const rounding = bill.totalAmount - workOutBill(bill.receiptItems, bill.adjustments).sum
-  if (Math.abs(rounding) > ROUNDING) return change
+  if (!isRounding(rounding - bill.rounding, bill.totalAmount, bill.currency)) return change
   const next = { ...bill, ...change }
   return { ...change, totalAmount: Math.max(0, Math.round((workOutBill(next.receiptItems, next.adjustments).sum + rounding) * 100) / 100) }
 }
@@ -72,6 +70,8 @@ export const useExpenseStore = create<ExpenseState>((set) => {
 
   return {
     ...emptyReceipt,
+    // Stays when the receipt is thrown away, because the form keeps its currency too.
+    currency: "",
     setReceipt: (receipt) => set(receipt),
     setReceiptItems: (receiptItems) => set({ receiptItems }),
     updateReceiptItem: (id, updates) => set((state) =>

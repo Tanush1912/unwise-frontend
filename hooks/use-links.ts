@@ -56,7 +56,8 @@ export const sendPublic = async <T,>(path: string, body?: unknown) => {
 }
 
 export const useSharedGroup = (code: string, enabled = true) =>
-  useQuery({ enabled, queryKey: ["shared-group", code], queryFn: () => sendPublic<SharedGroup>(`/groups/${code}`), retry: 1 })
+  useQuery({ enabled, queryKey: ["shared-group", code], // Servers from before couples leave them out.
+    queryFn: async () => ({ couples: [], ...await sendPublic<Omit<SharedGroup, "couples"> & Partial<Pick<SharedGroup, "couples">>>(`/groups/${code}`) }), retry: 1 })
 
 export const useSharedProfile = (code: string, enabled = true) =>
   useQuery({ enabled, queryKey: ["shared-profile", code], queryFn: () => sendPublic<{ name: string; avatar_url?: string }>(`/friends/${code}`), retry: 1 })
