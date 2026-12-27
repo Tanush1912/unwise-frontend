@@ -5,9 +5,16 @@ export const splitAmount = (total: number, weights: number[]): number[] => {
   const totalCents = Math.round(total * 100)
   const totalWeight = weights.reduce((sum, weight) => sum + weight, 0)
   if (totalWeight <= 0) return weights.map(() => 0)
-  const cents = weights.map((weight) => Math.floor((totalCents * weight) / totalWeight + 1e-6))
-  let left = totalCents - cents.reduce((sum, c) => sum + c, 0)
-  return cents.map((c, i) => (weights[i] > 0 && left > 0 ? (left--, c + 1) : c) / 100)
+  const exact = weights.map((weight) => (totalCents * weight) / totalWeight)
+  const cents = exact.map((amount) => Math.floor(amount + 1e-6))
+  const left = totalCents - cents.reduce((sum, c) => sum + c, 0)
+  // Whoever lost the most to rounding down gets a cent back first. The backend does the same.
+  weights
+    .map((_, i) => i)
+    .sort((a, b) => (exact[b] - cents[b]) - (exact[a] - cents[a]) || a - b)
+    .slice(0, left)
+    .forEach((i) => { cents[i] += 1 })
+  return cents.map((c) => c / 100)
 }
 
 /** Amounts are keyed by member ID, because two members can have the same name. */
@@ -29,7 +36,8 @@ export const sumAmounts = (amounts: Amounts) =>
   Math.round(Object.values(amounts).reduce((sum, amount) => sum + amount, 0) * 100) / 100
 
 const byWeight = (total: number, weights: Amounts): Amounts => {
-  const ids = Object.keys(weights).filter((id) => weights[id] > 0)
+  // Sorted, so the odd cent always goes to the same person, whatever order things loaded in.
+  const ids = Object.keys(weights).filter((id) => weights[id] > 0).sort()
   const amounts = splitAmount(total, ids.map((id) => weights[id]))
   return Object.fromEntries(ids.map((id, i) => [id, amounts[i]]))
 }

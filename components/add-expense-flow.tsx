@@ -138,8 +138,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
   const [isLoaded, setIsLoaded] = useState(!expenseId)
   // Kept when saving is tried again, so a lost connection cannot add the expense twice.
   const [newId] = useState(() => crypto.randomUUID())
-  /** The items as loaded. While these and the total are untouched, so is everyone's share. */
+  // The items and split as loaded. While these and the total are untouched, so is everyone's share.
   const loadedItemsRef = useRef("")
+  const loadedSplitRef = useRef<Split | null>(null)
 
   useEffect(() => resetReceipt, [resetReceipt])
 
@@ -174,7 +175,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
       setIsItemized(true)
       setReceiptStep("verify")
     }
-    setSplit(loadSplit(savedExpense))
+    loadedSplitRef.current = loadSplit(savedExpense)
+    setSplit(loadedSplitRef.current)
     setIsLoaded(true)
   }, [savedExpense, isLoaded, setReceipt])
 
@@ -265,8 +267,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
     }
     // Working the shares out again could change them: claiming a placeholder adds two people's
     // shares together, which the items alone do not show.
-    const isUntouchedReceipt = isItemized && total === savedExpense?.total_amount && JSON.stringify(receiptItems) === loadedItemsRef.current
-    const shares = isUntouchedReceipt ? loadSplit({ ...savedExpense, split_method: "EXACT_AMOUNT" }).amounts :
+    const isUntouched = !!savedExpense && total === savedExpense.total_amount &&
+      (isItemized ? JSON.stringify(receiptItems) === loadedItemsRef.current : split === loadedSplitRef.current)
+    const shares = isUntouched ? loadSplit({ ...savedExpense, split_method: "EXACT_AMOUNT" }).amounts :
       isItemized ? receiptShares(receiptItems, total) : splitShares(split, total, members.map((m) => m.id))
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
