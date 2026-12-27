@@ -14,8 +14,10 @@ const load = async (path: string) => {
   if (!response.ok || response.redirected) throw new Error(`${path} answered with ${response.status}`)
   return response.text()
 }
-const versionOf = (html: string) => /\\"b\\":\\"([^"\\]+)/.exec(html)?.[1]
-const filesIn = (html: string) => [...html.matchAll(/\/?(?:_next\/)?(static\/(?:chunks|css|media)\/[^"'\\\s)]+)/g)].map((match) => `/_next/${match[1]}`)
+/** The server sends the page's data in pieces, and the name of a file can be cut in two. */
+const joinPieces = (html: string) => html.replace(/"\]\)<\/script><script[^>]*>self\.__next_f\.push\(\[1,"/g, "")
+const versionOf = (html: string) => /\\"b\\":\\"([^"\\]+)/.exec(joinPieces(html))?.[1]
+const filesIn = (text: string) => [...joinPieces(text).matchAll(/\/?(?:_next\/)?(static\/(?:chunks|css|media)\/[^"'\\\s)]+\.[a-z0-9]+)/g)].map((match) => `/_next/${match[1]}`)
 
 /**
  * Puts the newest version of the app on the phone, for the next time it is opened. The old version
