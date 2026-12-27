@@ -2,7 +2,7 @@ import { create } from "zustand"
 import { authFetch, OfflineError } from "@/lib/auth-fetch"
 import { ApiError, parseApiError } from "@/lib/api-error"
 import { deviceStore } from "@/lib/device-store"
-import { ExpenseBody, fromBody, isSameBill, mergeBills, SavedExpense } from "@/lib/outbox-merge"
+import { ExpenseBody, fromBody, isSameBill, isSameMoney, mergeBills, SavedExpense, toBody, withArrived } from "@/lib/outbox-merge"
 
 /** A change to a bill that the server does not have yet. There is at most one for each person and bill. */
 export interface Waiting {
@@ -20,6 +20,8 @@ export interface Waiting {
   tried?: ExpenseBody[]
   place?: string
   every?: string
+  /** Made from a suggestion, which has to go once the bill is there. */
+  isSuggestion?: boolean
   /** The repeating bill whose next ones have to look like this too. */
   changesNext?: string
   /**
@@ -86,6 +88,7 @@ export const wait = (item: Omit<Waiting, "rev">) => change((items) => {
   next.place = item.place ?? earlier.place
   next.every = item.every ?? earlier.every
   next.changesNext = item.changesNext ?? earlier.changesNext
+  next.isSuggestion = earlier.isSuggestion
   return [...others, next]
 })
 
@@ -122,30 +125,32 @@ const find = async (id: string): Promise<SavedExpense | null> => {
 const whoChanged = async (id: string) => {
   try {
     const { events, names } = await send(`/api/expenses/${id}/history`)
-    return names[events[0]?.user_id]?.split(" ")[0] as string | undefined
+    const last = events.find((event: { action: string }) => event.action !== "set_aside")
+    return names[last?.user_id]?.split(" ")[0] as string | undefined
   } catch {
     return undefined
   }
 }
 
 const TRIES = 4
-/** With "mine" as the money, the person has chosen already. */
-const sendEdit = async (item: Waiting, theirs?: SavedExpense, money?: "mine"): Promise<Waiting | null> => {
+/** With a version that the person has seen and decided against, their own money replaces that one. */
+const sendEdit = async (item: Waiting, theirs?: SavedExpense, refusedVersion?: SavedExpense): Promise<Waiting | null> => {
   const { expenseId, base, body, tried = [] } = item
   // A bill that only exists on this phone has no version to start from.
   let current: SavedExpense | null = theirs ?? (base!.updated_at ? base! : await find(expenseId))
   for (let i = 0; i < TRIES; i++) {
     if (!current) return { ...item, problem: "deleted", by: await whoChanged(expenseId) }
-    // An earlier change from this phone that arrived without an answer is not someone else's.
-    const isMine = current === base || tried.some((sent) => isSameBill(sent, current!))
-    const merged = current === base ? body! : mergeBills(isMine ? current : base!, body!, current, money)
+    const hasDecided = !!refusedVersion && isSameMoney(toBody(refusedVersion), toBody(current))
+    const merged = current === base ? body! : mergeBills(withArrived(base!, tried, current), body!, current, hasDecided ? "mine" : undefined)
     if (!merged) return { ...item, problem: "conflict", theirs: current, by: await whoChanged(expenseId) }
     if (current !== base && isSameBill(merged, current)) return null
     try {
       await send(`/api/expenses/${expenseId}`, "PUT", { ...merged, version: current.updated_at })
       return null
     } catch (error) {
-      if (!(error instanceof ApiError) || (error.status !== 404 && error.code !== "CONFLICT_007")) throw error
+      // A guest who joined has another ID since. Merging with the newest version takes that over.
+      const isOutdated = error instanceof ApiError && (error.status === 404 || error.code === "CONFLICT_007" || (error.status === 400 && current === base))
+      if (!isOutdated) throw error
     }
     current = await find(expenseId)
   }
@@ -156,7 +161,9 @@ const sendEdit = async (item: Waiting, theirs?: SavedExpense, money?: "mine"): P
 const settleAdd = async (item: Waiting, saved: SavedExpense): Promise<Waiting | null> => {
   if (isSameBill(item.body!, saved)) return null
   const tried = item.tried ?? []
-  const arrived = tried.find((body) => isSameBill(body, saved)) ?? (tried.length === 1 ? tried[0] : undefined)
+  // Someone else can have accepted the same suggestion, so there a different bill can be theirs.
+  const arrived = tried.find((body) => isSameBill(body, saved)) ??
+    (item.isSuggestion ? undefined : tried.length === 1 ? tried[0] : tried.find((body) => isSameMoney(body, toBody(saved))))
   // Without knowing what arrived, nobody can tell who changed what.
   if (!arrived) return { ...item, kind: "edit", tried: undefined, base: saved, theirs: saved, problem: "conflict", by: await whoChanged(item.expenseId) }
   return sendEdit({ ...item, kind: "edit", tried: undefined, base: fromBody(arrived, item.expenseId) }, saved)
@@ -165,10 +172,12 @@ const settleAdd = async (item: Waiting, saved: SavedExpense): Promise<Waiting | 
 const isTemporary = (error: unknown) => !(error instanceof ApiError) || error.status >= 500 || [401, 408, 429].includes(error.status)
 
 /** What goes with a bill once the server has it. Returns what the server refused. */
-const sendExtras = async ({ expenseId, body, place, every, changesNext }: Waiting) => {
+const sendExtras = async ({ expenseId, groupId, body, place, every, changesNext, isSuggestion }: Waiting) => {
   const steps: [unknown, () => Promise<unknown>, string][] = [
     [place, () => send(`/api/expenses/${expenseId}/memory`, "PUT", { place, note: "" }), "is saved, but without its place"],
     [every, () => send(`/api/expenses/${expenseId}/repeat`, "POST", { every, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), "is saved, but it does not repeat"],
+    // Nothing is lost when this fails: the suggestion is only offered again.
+    [isSuggestion, () => send(`/api/groups/${groupId}/suggestions/${expenseId}`, "DELETE").catch(() => {}), ""],
     [changesNext, () => send(`/api/recurring/${changesNext}`, "PUT", { expense_id: expenseId }), "is saved, but the next ones stay as they were"],
   ]
   const refused: string[] = []
@@ -251,6 +260,8 @@ export const sendOutbox = async (userId: string): Promise<Sent> => {
           if (left) result.problems.push(left)
           else result.count++
         } catch (error) {
+          // One bill that the server chokes on must not hold up the others.
+          if (error instanceof ApiError && error.status >= 500) continue
           // The rest goes with the next try.
           if (isTemporary(error)) return
           throw error
@@ -271,27 +282,52 @@ const rebase = async (item: Waiting) => {
   await replace(item, base ? { ...item, tried: undefined, kind: item.kind === "delete" ? "delete" : "edit", base } : { ...item, problem: "deleted" })
 }
 
-/** Carries out what the person decided about a problem. */
-export const decide = async (item: Waiting, useMine: boolean) => {
-  const settle = async (left: Waiting | null) => {
-    if (!left) await sendExtras(item)
+/** Carries out what the person decided about a problem. Returns what is left to decide, and what the server refused. */
+export const decide = async (item: Waiting, useMine: boolean): Promise<{ left: Waiting | null; refused: string[] }> => {
+  const { expenseId } = item
+  const done = async (left: Waiting | null = null, refused: string[] = []) => {
     await replace(item, left)
+    return { left, refused }
   }
+  const saveMine = async (theirs?: SavedExpense, refusedVersion?: SavedExpense) => {
+    // Noted, because this can also arrive without an answer.
+    const sent = { ...item, tried: [...(item.tried ?? []), item.body!] }
+    await replace(item, sent)
+    try {
+      const left = await sendEdit({ ...item, problem: undefined }, theirs, refusedVersion)
+      return done(left && { ...left, tried: sent.tried }, left ? [] : await sendExtras(item))
+    } catch (error) {
+      if (isTemporary(error)) throw error
+      return done({ ...sent, problem: "refused", error: (error as ApiError).message })
+    }
+  }
+
   if (item.problem === "conflict") {
-    if (useMine) return settle(await sendEdit({ ...item, problem: undefined }, item.theirs, "mine"))
-    // Stays in the history, so that nothing anyone wrote is ever lost.
-    await send(`/api/expenses/${item.expenseId}/set-aside`, "POST", { ...item.body, version: item.theirs!.updated_at })
-  } else if (item.problem === "deleted" && useMine) {
+    if (useMine) return saveMine(item.theirs, item.theirs)
+    const theirs = toBody(item.theirs!)
+    const current = await find(expenseId)
+    const isMineThere = !!current && !!item.tried?.some((sent) => isSameMoney(sent, toBody(current))) && !isSameMoney(theirs, toBody(current))
+    try {
+      // "Use mine" arrived after all, and now they chose otherwise.
+      if (isMineThere) await send(`/api/expenses/${expenseId}`, "PUT", { ...theirs, version: current.updated_at })
+      // Stays in the history, so that nothing anyone wrote is ever lost.
+      else if (current) await send(`/api/expenses/${expenseId}/set-aside`, "POST", { ...item.body, version: item.theirs!.updated_at })
+    } catch (error) {
+      // Their version stands either way. The history can refuse mine, when someone on it has left.
+      if (isTemporary(error) || isMineThere) throw error
+    }
+    return done()
+  }
+  if (item.problem === "deleted" && useMine) {
     // It can be back already, when the answer to an earlier try got lost.
-    let restored = await find(item.expenseId)
+    let restored = await find(expenseId)
     if (!restored) {
-      await send(`/api/expenses/${item.expenseId}/restore`, "POST")
-      restored = await find(item.expenseId)
+      await send(`/api/expenses/${expenseId}/restore`, "POST")
+      restored = await find(expenseId)
     }
     // Merged like any other change: someone can have renamed it before it was deleted.
-    if (restored) return settle(await sendEdit({ ...item, problem: undefined }, restored))
-  } else if (item.problem === "changed" && useMine) {
-    await send(`/api/expenses/${item.expenseId}`, "DELETE")
+    if (restored) return saveMine(restored)
   }
-  return forget(item)
+  if (item.problem === "changed" && useMine) await send(`/api/expenses/${expenseId}`, "DELETE")
+  return done()
 }

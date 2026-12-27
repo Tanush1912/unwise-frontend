@@ -121,6 +121,24 @@ const moneyOf = (body: ExpenseBody) => JSON.stringify([
 ])
 const timeOf = (body: ExpenseBody) => (body.date ? new Date(body.date).getTime() : 0)
 
+export const isSameMoney = (a: ExpenseBody, b: ExpenseBody) => moneyOf(a) === moneyOf(b)
+
+/**
+ * The bill that this phone's change started from, as far as anyone else is concerned. What this
+ * phone sent before without getting an answer can have arrived, and is then not someone else's.
+ */
+export const withArrived = (base: SavedExpense, tried: ExpenseBody[], theirs: SavedExpense): SavedExpense => {
+  const was = toBody(base), is = toBody(theirs)
+  const hasArrived = (isSame: (a: ExpenseBody, b: ExpenseBody) => boolean) => tried.some((sent) => isSame(sent, is) && !isSame(sent, was))
+  const { description, date, date_iso, receipt_image_url } = base
+  return {
+    ...(hasArrived(isSameMoney) ? { ...theirs, description, date, date_iso, receipt_image_url } : base),
+    ...(hasArrived((a, b) => a.description === b.description) && { description: theirs.description }),
+    ...(hasArrived((a, b) => a.receipt_image_url === b.receipt_image_url) && { receipt_image_url: theirs.receipt_image_url }),
+    ...(hasArrived((a, b) => !!a.date && timeOf(a) === timeOf(b)) && { date: theirs.date, date_iso: theirs.date_iso }),
+  }
+}
+
 /**
  * Brings together what this phone changed and what others changed in the meantime. Changes to
  * different parts are both kept. Null means that both changed the money, so a person has to choose.
