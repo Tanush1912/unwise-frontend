@@ -12,6 +12,7 @@ import { parseApiError } from "@/lib/api-error"
 import { useAuth } from "@/contexts/auth-context"
 import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
 import { DefaultSplit } from "@/lib/split"
+import { Couples } from "@/lib/couples"
 import { fetchFriends } from "@/hooks/use-friends"
 import { memoriesQuery } from "@/hooks/use-memories"
 
@@ -32,6 +33,7 @@ interface BackendGroup {
     avatar?: string
     default_currency?: string
     default_split?: DefaultSplit
+    couples?: Couples
 }
 
 interface BackendTransaction {
@@ -109,6 +111,7 @@ export interface Group {
 export interface GroupDetails extends Group {
     members: Member[]
     debts: Debt[]
+    couples: Couples
     defaultSplit?: DefaultSplit
 }
 
@@ -278,6 +281,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             avatar_url: groupData.avatar_url || groupData.avatar,
             currency: groupData.default_currency || DEFAULT_CURRENCY,
             defaultSplit: groupData.default_split,
+            couples: groupData.couples ?? [],
         } as GroupDetails,
         expenses,
     }

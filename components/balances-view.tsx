@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button"
 import { CurrencySelect } from "@/components/currency-select"
 import { Member, useSettleDebt, useSimplifiedDebts } from "@/hooks/use-groups"
 import { balancesFromDebts, Debt, formatMoney, joinMoney } from "@/lib/currency"
+import { Couples, partnerOf, standIn } from "@/lib/couples"
 import { cn } from "@/lib/utils"
 
 interface BalancesViewProps {
@@ -25,6 +26,7 @@ interface BalancesViewProps {
   currentUserId: string
   currency: string
   debts: Debt[]
+  couples: Couples
   onSettleUp: (debt: Debt) => void
   onRecordPayment: () => void
   isRefreshing?: boolean
@@ -39,6 +41,7 @@ export const BalancesView = ({
   currentUserId,
   currency,
   debts: exactDebts,
+  couples,
   onSettleUp,
   onRecordPayment,
   isRefreshing = false,
@@ -64,11 +67,18 @@ export const BalancesView = ({
   const estimate = showSimplified ? "≈ " : ""
 
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "Someone"
-  const subject = (id: string) => (id === currentUserId ? "You" : nameOf(id))
-  const object = (id: string) => (id === currentUserId ? "you" : nameOf(id))
-  const verb = (id: string, you: string, they: string) => (id === currentUserId ? you : they)
+  /** A couple is named after both, and "you" are always first. */
+  const named = (id: string, you: string) => {
+    const partner = partnerOf(couples, id)
+    if (!partner) return id === currentUserId ? you : nameOf(id)
+    const first = (one: string) => nameOf(one).split(" ")[0]
+    return `${id === currentUserId ? you : first(id)} & ${first(partner)}`
+  }
+  const subject = (id: string) => named(id, "You")
+  const object = (id: string) => named(id, "you")
+  const verb = (id: string, you: string, they: string) => (id === currentUserId || partnerOf(couples, id) ? you : they)
 
-  const sortedMembers = [...members].sort((a, b) =>
+  const sortedMembers = members.filter((m) => standIn(couples, m.id, currentUserId) === m.id).sort((a, b) =>
     Number(b.id === currentUserId) - Number(a.id === currentUserId) || a.name.localeCompare(b.name)
   )
 

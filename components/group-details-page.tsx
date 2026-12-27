@@ -342,6 +342,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
               currentUserId={currentUserId}
               currency={group.currency}
               debts={group.debts}
+              couples={group.couples}
               isRefreshing={isFetching}
               onSettleUp={(debt) => {
                 setDebtToSettle(debt)

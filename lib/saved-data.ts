@@ -2,7 +2,7 @@ import { dehydrate, DehydratedState, hydrate, QueryClient } from "@tanstack/reac
 import { deviceStore } from "@/lib/device-store"
 
 /** Goes up when the shape of the data changes, so that an update never reads old data wrongly. */
-const FORMAT = 1
+const FORMAT = 2
 const KEEP_FOR = 30 * 24 * 60 * 60 * 1000
 const WRITE_EVERY = 1500
 /** What is worth having without a connection. */

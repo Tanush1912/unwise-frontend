@@ -17,6 +17,7 @@ import { useAuth } from "@/contexts/auth-context"
 import { useGroups } from "@/hooks/use-groups"
 import { SharedGroup, useSharedGroup, useSuggest } from "@/hooks/use-links"
 import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT } from "@/lib/currency"
+import { forViewer, partnerOf, standIn } from "@/lib/couples"
 import { agreedInvite } from "@/lib/links"
 import { cn } from "@/lib/utils"
 
@@ -163,7 +164,8 @@ export const SharedGroupView = ({ code }: { code: string }) => {
   if (!me && meId !== JUST_LOOKING && guests.length > 0) return <WhoAreYou group={group} onPick={pick} />
 
   const nameOf = (id: string) => (id === me?.id ? "You" : group.members.find((m) => m.id === id)?.name ?? "Someone who left")
-  const myDebts = me ? group.debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
+  const debts = forViewer(group.debts, group.couples, me?.id)
+  const myDebts = me ? debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
   const join = () => {
     agreedInvite.set(code)
     router.push(`/j/${code}/join${me ? `?me=${me.id}` : ""}`)
@@ -204,13 +206,16 @@ export const SharedGroupView = ({ code }: { code: string }) => {
         <h2 className="px-5 pt-6 pb-2 text-xl font-black">Everyone</h2>
         <ul className="divide-y-2 divide-black border-y-2 border-black">
           {group.members.map((member) => {
-            const balances = balancesFromDebts(group.debts, member.id)
+            const balances = balancesFromDebts(debts, standIn(group.couples, member.id, me?.id))
             const owed = balances.filter((b) => b.amount > 0)
             const owes = balances.filter((b) => b.amount < 0)
             return (
               <li key={member.id} className="px-5 py-3 flex items-center gap-3">
                 <Face member={member} className="h-10 w-10 text-sm" />
-                <span className="flex-1 min-w-0 truncate font-bold">{nameOf(member.id)}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate font-bold">{nameOf(member.id)}</span>
+                  {partnerOf(group.couples, member.id) && <span className="block truncate text-sm text-black/60">with {nameOf(partnerOf(group.couples, member.id)!)}</span>}
+                </span>
                 <span className="text-right text-sm font-bold">
                   {balances.length === 0 && <span className="text-muted-foreground">Settled up</span>}
                   {owed.length > 0 && <span className="block text-green-600">gets {joinMoney(owed, group.currency)}</span>}

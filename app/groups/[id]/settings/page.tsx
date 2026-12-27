@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
     ArrowLeft,
     Gauge,
+    Heart,
     Repeat,
     ReceiptText,
     QrCode,
@@ -55,6 +56,8 @@ import { useAvatarUpload } from "@/hooks/use-avatar-upload"
 import { SplitwiseImportDialog } from "@/components/splitwise-import-dialog"
 import { ReceiptsDrawer, withReceipt } from "@/components/receipts-drawer"
 import { BudgetDrawer } from "@/components/budget"
+import { CouplesDrawer } from "@/components/couples-drawer"
+import { standIn } from "@/lib/couples"
 import { RecurringDrawer } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
 import { useRouteId } from "@/hooks/use-route-id"
@@ -92,6 +95,7 @@ export default function GroupSettingsPage() {
     const [isCodeOpen, setIsCodeOpen] = useState(false)
     const { data: budget } = useBudget(groupId)
     const { data: recurring = [] } = useRecurring(groupId)
+    const [isCouplesOpen, setIsCouplesOpen] = useState(false)
     const [isRecurringOpen, setIsRecurringOpen] = useState(false)
     const [isBudgetOpen, setIsBudgetOpen] = useState(false)
     const [isReceiptsOpen, setIsReceiptsOpen] = useState(false)
@@ -434,7 +438,7 @@ export default function GroupSettingsPage() {
 
                         {/* Members List */}
                         {group.members.map((member) => {
-                            const balances = balancesFromDebts(group.debts, member.id)
+                            const balances = balancesFromDebts(group.debts, standIn(group.couples, member.id, user?.id))
                             const owes = balances.some(b => b.amount < 0)
                             const owed = balances.some(b => b.amount > 0)
                             return (
@@ -536,6 +540,19 @@ export default function GroupSettingsPage() {
                     <span className="flex-1 text-lg font-bold">Budget</span>
                     {budget && <span className="text-lg font-bold text-muted-foreground">{formatMoney(budget.amount, budget.currency, 0)}</span>}
                 </button>
+
+                {group.members.length > 2 && (
+                    <button
+                        onClick={() => setIsCouplesOpen(true)}
+                        className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
+                    >
+                        <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                            <Heart className="h-6 w-6" />
+                        </div>
+                        <span className="flex-1 text-lg font-bold">Couples who settle together</span>
+                        {group.couples.length > 0 && <span className="text-lg font-bold text-muted-foreground">{group.couples.length}</span>}
+                    </button>
+                )}
 
                 {recurring.length > 0 && (
                     <button
@@ -814,6 +831,8 @@ export default function GroupSettingsPage() {
 
             {/* Splitwise Import Dialog */}
             <BudgetDrawer groupId={groupId} currency={group.currency} expenses={data?.expenses ?? []} isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} />
+
+            <CouplesDrawer group={group} isOpen={isCouplesOpen} onClose={() => setIsCouplesOpen(false)} />
 
             <RecurringDrawer bills={recurring} isOpen={isRecurringOpen} onClose={() => setIsRecurringOpen(false)} />
 

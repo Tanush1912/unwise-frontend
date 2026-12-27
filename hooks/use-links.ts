@@ -4,6 +4,7 @@ import { BACKEND_URL } from "@/lib/api-client"
 import { authFetch } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
 import { Debt } from "@/lib/currency"
+import { Couples } from "@/lib/couples"
 import { SharedLink } from "@/lib/links"
 
 export interface Suggestion {
@@ -34,6 +35,7 @@ export interface SharedGroup {
   }[]
   suggestions: Suggestion[]
   has_open_tab: boolean
+  couples: Couples
 }
 
 const send = async <T,>(url: string, method = "GET", body?: unknown) => {
