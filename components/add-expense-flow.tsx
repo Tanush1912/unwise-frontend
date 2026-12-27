@@ -45,6 +45,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
   const [description, setDescription] = useState("")
   const [amount, setAmount] = useState("")
   const [paidBy, setPaidBy] = useState<string | string[]>("You")
+  const [payerAmounts, setPayerAmounts] = useState<Record<string, number>>({})
   const [splitMethod, setSplitMethod] = useState<SplitMethod>("equally")
   const [splits, setSplits] = useState<Record<string, number>>({})
   const [isPaidByOpen, setIsPaidByOpen] = useState(false)
@@ -163,6 +164,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
           return member ? member.name : "Unknown"
         })
         setPaidBy(payerNames.length === 1 ? payerNames[0] : payerNames)
+        if (payerNames.length > 1) {
+          setPayerAmounts(Object.fromEntries(data.payers.map((p: any, i: number) => [payerNames[i], p.amount_paid])))
+        }
       }
 
       const methodMap: Record<string, SplitMethod> = {
@@ -476,6 +480,16 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
       return
     }
 
+    // The total can still change after the amounts were entered.
+    if (Array.isArray(paidBy)) {
+      const totalPaid = Object.values(payerAmounts).reduce((sum, paid) => sum + paid, 0)
+      if (Math.abs(totalPaid - numAmount) >= 0.005) {
+        toast.error(`The amounts paid add up to ${formatMoney(totalPaid, currency)}, not ${formatMoney(numAmount, currency)}`)
+        setIsPaidByOpen(true)
+        return
+      }
+    }
+
     setIsSaving(true)
     try {
 
@@ -487,7 +501,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
         if (!member) throw new Error(`Member "${actualName}" not found in group`)
         return {
           user_id: member.id,
-          amount_paid: totalAmount / paidByArray.length,
+          amount_paid: Array.isArray(paidBy) ? payerAmounts[payerName] : totalAmount,
         }
       })
 
@@ -841,8 +855,13 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             onClose={() => setIsPaidByOpen(false)}
             members={mockMembers}
             currency={currency}
+            totalAmount={parseFloat(amount) || 0}
             selectedPayer={paidBy}
-            onPayerChange={setPaidBy}
+            payerAmounts={payerAmounts}
+            onPayerChange={(payer, amounts = {}) => {
+              setPaidBy(payer)
+              setPayerAmounts(amounts)
+            }}
           />
 
           <SplitMethodDrawer

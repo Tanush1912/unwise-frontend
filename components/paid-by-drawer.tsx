@@ -1,8 +1,8 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { currencySymbol } from "@/lib/currency"
+import { currencySymbol, formatMoney } from "@/lib/currency"
 import { Input } from "@/components/ui/input"
 import { X, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -12,8 +12,11 @@ interface PaidByDrawerProps {
   onClose: () => void
   members: string[]
   currency: string
+  totalAmount: number
   selectedPayer: string | string[]
-  onPayerChange: (payer: string | string[]) => void
+  /** What each person paid, when there are several. */
+  payerAmounts: Record<string, number>
+  onPayerChange: (payer: string | string[], amounts?: Record<string, number>) => void
 }
 
 export const PaidByDrawer = ({
@@ -21,17 +24,25 @@ export const PaidByDrawer = ({
   onClose,
   members,
   currency,
+  totalAmount,
   selectedPayer,
+  payerAmounts,
   onPayerChange,
 }: PaidByDrawerProps) => {
-  const [mode, setMode] = useState<"single" | "multiple">(
-    Array.isArray(selectedPayer) ? "multiple" : "single"
-  )
-  const [multiplePayers, setMultiplePayers] = useState<Record<string, string>>(
-    Array.isArray(selectedPayer)
-      ? selectedPayer.reduce((acc, payer) => ({ ...acc, [payer]: "" }), {})
-      : {}
-  )
+  const [mode, setMode] = useState<"single" | "multiple">("single")
+  const [multiplePayers, setMultiplePayers] = useState<Record<string, string>>({})
+
+  // The drawer stays mounted while closed, so it picks up the saved payers on opening.
+  useEffect(() => {
+    if (!isOpen) return
+    setMode(Array.isArray(selectedPayer) ? "multiple" : "single")
+    setMultiplePayers(Object.fromEntries(
+      Object.entries(payerAmounts).map(([payer, amount]) => [payer, amount.toFixed(2)])
+    ))
+  }, [isOpen])
+
+  const totalPaid = Object.values(multiplePayers).reduce((sum, amount) => sum + (parseFloat(amount) || 0), 0)
+  const remaining = Math.round((totalAmount - totalPaid) * 100) / 100
 
   const handleSingleSelect = (payer: string) => {
     onPayerChange(payer)
@@ -48,10 +59,12 @@ export const PaidByDrawer = ({
   }
 
   const handleMultipleSave = () => {
-    const payers = Object.keys(multiplePayers).filter(
-      (payer) => multiplePayers[payer] && parseFloat(multiplePayers[payer]) > 0
+    const amounts = Object.fromEntries(
+      Object.entries(multiplePayers)
+        .map(([payer, amount]) => [payer, parseFloat(amount)] as const)
+        .filter(([, amount]) => amount > 0)
     )
-    onPayerChange(payers)
+    onPayerChange(Object.keys(amounts), amounts)
     onClose()
   }
 
@@ -152,6 +165,14 @@ export const PaidByDrawer = ({
                       </div>
                     </div>
                   ))}
+                {totalAmount > 0 && (
+                  <div className="flex justify-between items-center p-4 bg-black text-white rounded-xl">
+                    <span className="font-bold opacity-80">Remaining:</span>
+                    <span className={cn("font-black text-2xl", remaining === 0 ? "text-green-400" : "text-orange-400")}>
+                      {remaining < 0 && "-"}{formatMoney(remaining, currency)}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -159,7 +180,7 @@ export const PaidByDrawer = ({
 
         {mode === "multiple" && (
           <div className="p-4 pb-24 border-t-2 border-black bg-white">
-            <Button onClick={handleMultipleSave} className="w-full text-lg h-14 font-black">
+            <Button onClick={handleMultipleSave} disabled={totalPaid === 0 || (totalAmount > 0 && remaining !== 0)} className="w-full text-lg h-14 font-black">
               Done
             </Button>
           </div>
