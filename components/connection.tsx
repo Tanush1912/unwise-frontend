@@ -21,13 +21,16 @@ const useIsOnline = () => {
 }
 
 /** Instead of an empty list, when this phone has never loaded it. */
-export const NotOnPhone = ({ onRetry }: { onRetry: () => void }) => (
+export const NotOnPhone = ({ onRetry }: { onRetry: () => void }) => {
+  const isOnline = useIsOnline()
+  return (
   <div className="flex min-h-[70svh] flex-col items-center justify-center gap-5 p-6 text-center">
     <Owl isBlack isFull className="h-36 w-[130px]" />
-    <p className="text-xl font-black">No connection</p>
+    <p className="text-xl font-black">{isOnline ? "Could not load this" : "No connection"}</p>
     <Button onClick={onRetry} className="h-12 rounded-xl px-6 font-bold">Try again</Button>
   </div>
-)
+  )
+}
 
 /** For what the phone still shows after loading the newest failed. */
 export const OldData = ({ onRetry }: { onRetry: () => void }) => {

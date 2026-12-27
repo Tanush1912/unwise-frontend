@@ -332,7 +332,7 @@ export const useWaiting = (groupId?: string) => {
     return useMemo(() => items.filter((item) => item.userId === user?.id && (!groupId || item.groupId === groupId)), [items, user?.id, groupId])
 }
 
-export const useGroupDetails = (groupId?: string) => {
+export const useGroupDetails = (groupId?: string, options?: { staleTime: number }) => {
     const { user } = useAuth()
     const waiting = useWaiting(groupId)
 
@@ -343,6 +343,7 @@ export const useGroupDetails = (groupId?: string) => {
             return fetchGroupDetails(groupId, user?.id)
         },
         enabled: !!groupId && !!user?.id,
+        ...options,
     })
     const arrived = useOutbox((outbox) => outbox.arrived)
     const data = useMemo(() => {

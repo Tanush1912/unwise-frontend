@@ -66,7 +66,7 @@ const changeBill = (bill: Bill, change: Partial<Bill>): Partial<Bill> => {
   const next = { ...bill, ...change }
   const sum = workOutBill(next.receiptItems, next.adjustments).sum
   const gap = bill.totalAmount - workOutBill(bill.receiptItems, bill.adjustments).sum
-  const closesGap = Math.abs(bill.totalAmount - sum) < Math.abs(gap)
+  const closesGap = Math.round(Math.abs(bill.totalAmount - sum) * 100) < Math.round(Math.abs(gap) * 100)
   if (!isRounding(gap - bill.rounding, bill.totalAmount, bill.currency) && (!bill.isSaved || closesGap)) return change
   const perOne = smallestUnit(bill.totalAmount, bill.currency) === 1 ? 1 : 100
   return { ...change, totalAmount: Math.max(0, Math.round((sum + gap) * perOne) / perOne) }
