@@ -33,6 +33,7 @@ import { parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
+import { useCloseTab } from "@/hooks/use-tab"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
 import { Owl } from "@/components/owl"
 
@@ -103,9 +104,11 @@ interface AddExpenseFlowProps {
   withIds?: string[]
   /** A bill proposed from the group's link. Saving it under the same ID is what accepts it. */
   suggestion?: { id: string; description: string; amount: string; currency?: string }
+  /** A live tab whose items are already in the receipt store. The expense gets the tab's ID, so two people closing it at once still make one expense. */
+  tab?: { id: string; currency?: string }
 }
 
-export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion }: AddExpenseFlowProps) => {
+export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab }: AddExpenseFlowProps) => {
   const router = useRouter()
   const { user } = useAuth()
   const queryClient = useQueryClient()
@@ -113,19 +116,19 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
   const [internalGroupId, setInternalGroupId] = useState<string | undefined>(initialGroupId)
   const [description, setDescription] = useState(suggestion?.description ?? "")
-  const [amount, setAmount] = useState(suggestion?.amount ?? "")
-  const [pickedCurrency, setPickedCurrency] = useState<string | null>(suggestion?.currency ?? null)
+  const [amount, setAmount] = useState(() => suggestion?.amount ?? (tab ? String(useExpenseStore.getState().totalAmount || "") : ""))
+  const [pickedCurrency, setPickedCurrency] = useState<string | null>(suggestion?.currency ?? tab?.currency ?? null)
   const [pickedPayer, setPickedPayer] = useState<string | Amounts | null>(null)
   const [pickedSplit, setSplit] = useState<Split | null>(null)
   /** Null until picked, so that editing something else keeps the original time of day. */
   const [pickedDate, setPickedDate] = useState<Date | null>(null)
   /** The split comes from who had which receipt item, instead of from `split`. */
-  const [isItemized, setIsItemized] = useState(false)
+  const [isItemized, setIsItemized] = useState(!!tab)
 
   const [isPaidByOpen, setIsPaidByOpen] = useState(false)
   const [isSplitMethodOpen, setIsSplitMethodOpen] = useState(false)
-  const [isReceiptOpen, setIsReceiptOpen] = useState(false)
-  const [receiptStep, setReceiptStep] = useState<"upload" | "verify" | "review">("upload")
+  const [isReceiptOpen, setIsReceiptOpen] = useState(!!tab)
+  const [receiptStep, setReceiptStep] = useState<"upload" | "verify" | "review">(tab ? "verify" : "upload")
   const [isSaving, setIsSaving] = useState(false)
   // State updates too late to stop the second tap of a double tap.
   const isSavingRef = useRef(false)
@@ -133,6 +136,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
   const { receiptItems, setReceipt, resetReceipt } = useExpenseStore()
   const { data: groups = [] } = useGroups()
+  const closeTab = useCloseTab(initialGroupId ?? "")
   const { data: detailsData } = useGroupDetails(internalGroupId)
 
   // Always loaded fresh: saving sends the whole expense, so starting from an old copy would undo
@@ -151,12 +155,17 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   })
   const [isLoaded, setIsLoaded] = useState(!expenseId)
   // Kept when saving is tried again, so a lost connection cannot add the expense twice.
-  const [newId] = useState(() => suggestion?.id ?? crypto.randomUUID())
+  const [newId] = useState(() => suggestion?.id ?? tab?.id ?? crypto.randomUUID())
   // The items and split as loaded. While these and the total are untouched, so is everyone's share.
   const loadedItemsRef = useRef("")
   const loadedSplitRef = useRef<Split | null>(null)
 
   useEffect(() => resetReceipt, [resetReceipt])
+
+  useEffect(() => {
+    // Reloading the page loses the scanned bill, but the tab itself is still open.
+    if (tab && useExpenseStore.getState().receiptItems.length === 0) router.replace(`/groups/${initialGroupId}/tab`)
+  }, [])
 
   useEffect(() => {
     if (!savedExpense || isLoaded) return
@@ -263,7 +272,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
   const save = async () => {
     if (isSavingRef.current || !isReady || !internalGroupId) return
-    const name = description.trim() || (isItemized ? "Scanned receipt" : "")
+    const name = description.trim() || (tab ? "Live tab" : isItemized ? "Scanned receipt" : "")
     if (!name || total <= 0) {
       toast.error("Please fill in all required fields")
       return
@@ -339,6 +348,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
+      if (tab) await closeTab.mutateAsync(tab.id).catch(() => {})
       await invalidateBalances(queryClient)
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()
@@ -523,6 +533,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             </button>
           </div>
         </div>
+        {!expenseId && !tab && !suggestion && !isItemized && (
+          <button onClick={() => router.push(`/groups/${internalGroupId}/tab`)} className="mt-3 w-full h-12 flex items-center justify-center gap-2.5 font-bold active:opacity-60">
+            <span className="h-2.5 w-2.5 rounded-full bg-red-500" /> Out together? Start a live tab
+          </button>
+        )}
       </div>
 
       {/* Date & Toolbar Row (Splitwise Style) */}
@@ -604,7 +619,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       >
         <DrawerContent className="border-2 border-black max-h-[90vh]">
           <DrawerHeader className="relative">
-            <DrawerTitle className="text-2xl font-bold">Scan Receipt</DrawerTitle>
+            <DrawerTitle className="text-2xl font-bold">{tab ? "Check the split" : "Scan Receipt"}</DrawerTitle>
             {receiptStep !== "upload" && (
               <Button
                 variant="ghost"

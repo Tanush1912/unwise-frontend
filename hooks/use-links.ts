@@ -33,6 +33,7 @@ export interface SharedGroup {
     shares: Record<string, number>
   }[]
   suggestions: Suggestion[]
+  has_open_tab: boolean
 }
 
 const send = async <T,>(url: string, method = "GET", body?: unknown) => {
@@ -42,7 +43,7 @@ const send = async <T,>(url: string, method = "GET", body?: unknown) => {
 }
 
 /** For pages that work without signing in. */
-const sendPublic = async <T,>(path: string, body?: unknown) => {
+export const sendPublic = async <T,>(path: string, body?: unknown) => {
   const response = await fetch(`${(BACKEND_URL ?? "").replace(/\/$/, "")}/public${path}`, body === undefined ? undefined : {
     method: "POST",
     headers: { "Content-Type": "application/json" },

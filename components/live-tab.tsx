@@ -1,0 +1,233 @@
+"use client"
+
+import { ReactNode, useEffect, useRef, useState } from "react"
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
+import { Loader2, Minus, Plus, Users } from "lucide-react"
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Button } from "@/components/ui/button"
+import { DashboardLoading } from "@/components/dashboard-loading"
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import { Input } from "@/components/ui/input"
+import { Owl, OwlMood } from "@/components/owl"
+import { TabSource, TabTile, useLiveTab } from "@/hooks/use-tab"
+import { emojiFor, tileTotal } from "@/lib/tab-items"
+import { cn } from "@/lib/utils"
+
+const EVERYONE = "everyone"
+/** After this many things, the owl has had enough too. */
+const DIZZY_AT = 25
+
+interface TileProps {
+  tile: TabTile
+  /** Who the next tap is for. */
+  people: string[]
+  onChange: (by: 1 | -1) => void
+}
+
+const Tile = ({ tile, people, onChange }: TileProps) => {
+  const isStill = useReducedMotion()
+  const [bursts, setBursts] = useState<number[]>([])
+  const canTakeBack = people.some((id) => tile.counts[id] > 0)
+  const total = tileTotal(tile)
+
+  return (
+    <div className="relative">
+      <motion.button
+        whileTap={isStill ? undefined : { scale: 0.94 }}
+        transition={{ type: "spring", stiffness: 600, damping: 20 }}
+        onClick={() => {
+          setBursts((list) => [...list.slice(-6), Date.now() + Math.random()])
+          onChange(1)
+        }}
+        aria-label={`Add ${tile.name}, ${total} so far`}
+        className="w-full h-36 rounded-3xl border-4 border-black bg-white p-4 text-left shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex flex-col touch-manipulation select-none"
+      >
+        <span className="text-[2.75rem] leading-none">{tile.emoji}</span>
+        <span className="mt-auto font-black text-lg leading-tight line-clamp-2 break-words pr-10">{tile.name}</span>
+      </motion.button>
+      <motion.span
+        key={total}
+        initial={isStill ? false : { scale: 1.5 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 500, damping: 16 }}
+        className={cn("absolute top-3 right-4 text-4xl font-black tabular-nums tracking-tighter pointer-events-none", total === 0 && "opacity-20")}
+      >
+        {total}
+      </motion.span>
+      {!isStill && bursts.map((id) => (
+        <motion.span
+          key={id}
+          className="absolute left-1/2 top-8 z-10 -ml-5 text-4xl pointer-events-none"
+          initial={{ opacity: 1, y: 0, scale: 0.8 }}
+          animate={{ opacity: 0, y: -90, scale: 1.3, rotate: (id % 1) * 50 - 25 }}
+          transition={{ duration: 0.7, ease: "easeOut" }}
+          onAnimationComplete={() => setBursts((list) => list.filter((other) => other !== id))}
+        >
+          {tile.emoji}
+        </motion.span>
+      ))}
+      {canTakeBack && (
+        <button onClick={() => onChange(-1)} aria-label={`Take back one ${tile.name}`} className="absolute bottom-2 right-2 h-11 w-11 rounded-full border-2 border-black bg-white flex items-center justify-center active:bg-gray-100">
+          <Minus className="h-5 w-5" strokeWidth={3} />
+        </button>
+      )}
+    </div>
+  )
+}
+
+interface LiveTabProps {
+  source: TabSource
+  title: string
+  meId: string
+  /** Buttons at the top right. */
+  actions?: ReactNode
+  /** What a member can do at the bottom. */
+  footer?: (tiles: TabTile[]) => ReactNode
+  /** Shown when nobody has a tab open. */
+  closed: ReactNode
+}
+
+export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTabProps) => {
+  const { tab, tiles, isPending, error, change, addTile, refetch } = useLiveTab(source)
+  const [who, setWho] = useState(meId)
+  const [isAdding, setIsAdding] = useState(false)
+  const [newName, setNewName] = useState("")
+
+  const latest = tab?.latest[0]
+  const seenRef = useRef<string>(undefined)
+  const [isCheering, setIsCheering] = useState(false)
+  useEffect(() => {
+    if (!latest) return
+    const isNew = seenRef.current !== undefined && seenRef.current !== latest.id
+    seenRef.current = latest.id
+    if (!isNew) return
+    setIsCheering(true)
+    const timer = setTimeout(() => setIsCheering(false), 2200)
+    return () => clearTimeout(timer)
+  }, [latest?.id])
+
+  if (error && !tab) {
+    return (
+      <main className="min-h-[100svh] flex flex-col items-center justify-center gap-5 p-6 text-center">
+        <p className="text-xl font-black">{error.message}</p>
+        <Button onClick={() => refetch()} className="h-12">Try again</Button>
+      </main>
+    )
+  }
+  if (isPending) return <DashboardLoading />
+  if (!tab) return closed
+
+  const nameOf = (id: string) => (id === meId ? "You" : tab.people.find((p) => p.id === id)?.name.split(" ")[0] ?? "Someone")
+  const people = who === EVERYONE ? tab.people.map((p) => p.id) : [who]
+  const total = tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)
+  const latestTile = tiles.find((t) => t.id === latest?.tile_id)
+  const mood: OwlMood = isCheering ? "dancing" : total >= DIZZY_AT ? "dizzy" : "idle"
+  const scores = tab.people
+    .map((person) => ({ person, had: tiles.filter((t) => t.counts[person.id] > 0) }))
+    .filter(({ had }) => had.length > 0)
+    .sort((a, b) => Number(b.person.id === meId) - Number(a.person.id === meId))
+
+  return (
+    <main className="min-h-[100svh] bg-[#FFD60A] pb-40">
+      <header className="bg-black text-white px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-5">
+        <div className="mx-auto max-w-2xl">
+          <div className="flex items-center justify-between gap-3">
+            <p className="min-w-0 flex items-center gap-2.5 text-lg font-bold">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-red-500 animate-pulse motion-reduce:animate-none" />
+              <span className="truncate">{title}</span>
+            </p>
+            <div className="shrink-0 -mr-3 flex">{actions}</div>
+          </div>
+          <div className="mt-2 flex items-end gap-10">
+            <Owl isFull mood={mood} look={{ x: 0, y: 0 }} className="h-28 w-[101px]" />
+            <div className="min-w-0 pb-2">
+              <p className="text-6xl font-black tracking-tighter leading-none tabular-nums">{total}</p>
+              <p className="mt-1 h-6 truncate font-bold text-white/70" aria-live="polite">
+                {latest && latestTile ? `${nameOf(latest.user_id)}: ${latestTile.name} ${latestTile.emoji}` : "Tap what you order"}
+              </p>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div className="sticky top-0 z-20 bg-[#FFD60A] border-b-4 border-black">
+        <div className="mx-auto max-w-2xl flex gap-1 overflow-x-auto px-3 py-3 [scrollbar-width:none]" role="radiogroup" aria-label="Who is it for?">
+          {[...tab.people].sort((a, b) => Number(b.id === meId) - Number(a.id === meId)).map((person) => (
+            <button key={person.id} role="radio" aria-checked={who === person.id} onClick={() => setWho(person.id)} className="w-[68px] shrink-0 flex flex-col items-center gap-1">
+              <Avatar className={cn("h-12 w-12 border-2 border-black transition-transform", who === person.id ? "ring-4 ring-black scale-105" : "opacity-60")}>
+                <AvatarImage src={person.avatar_url} className="object-cover" />
+                <AvatarFallback className="bg-white font-black">{person.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+              </Avatar>
+              <span className="w-full truncate text-center text-xs font-bold">{nameOf(person.id)}</span>
+            </button>
+          ))}
+          {tab.people.length > 1 && (
+            <button role="radio" aria-checked={who === EVERYONE} onClick={() => setWho(EVERYONE)} className="w-[68px] shrink-0 flex flex-col items-center gap-1">
+              <span className={cn("h-12 w-12 rounded-full border-2 border-black bg-black text-white flex items-center justify-center transition-transform", who === EVERYONE ? "ring-4 ring-black ring-offset-2 ring-offset-[#FFD60A] scale-105" : "opacity-60")}>
+                <Users className="h-5 w-5" />
+              </span>
+              <span className="text-xs font-bold">Everyone</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-2xl p-4 grid grid-cols-2 sm:grid-cols-3 gap-4">
+        {tiles.map((tile) => <Tile key={tile.id} tile={tile} people={people} onChange={(by) => change(tile.id, by === 1 ? people : people.filter((id) => tile.counts[id] > 0), by)} />)}
+        <button onClick={() => setIsAdding(true)} className="h-36 rounded-3xl border-4 border-dashed border-black flex flex-col items-center justify-center gap-2 font-black active:bg-black/5">
+          <Plus className="h-8 w-8" strokeWidth={3} />
+          Something else
+        </button>
+      </div>
+
+      {scores.length > 0 && (
+        <ul className="mx-4 sm:mx-auto max-w-2xl rounded-3xl border-4 border-black bg-white divide-y-2 divide-black overflow-hidden">
+          <AnimatePresence initial={false}>
+            {scores.map(({ person, had }) => (
+              <motion.li key={person.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-4 py-3 flex items-start gap-3">
+                <span className="w-20 shrink-0 truncate font-black">{nameOf(person.id)}</span>
+                <span className="flex-1 flex flex-wrap justify-end gap-x-3 gap-y-1">
+                  {had.map((t) => <span key={t.id} className="font-bold tabular-nums whitespace-nowrap">{t.emoji} {t.counts[person.id]}</span>)}
+                </span>
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </ul>
+      )}
+
+      {footer && (
+        <div className="fixed inset-x-0 bottom-0 z-30 bg-white border-t-4 border-black px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
+          <div className="mx-auto max-w-2xl">{footer(tiles)}</div>
+        </div>
+      )}
+
+      <Drawer open={isAdding} onOpenChange={setIsAdding}>
+        <DrawerContent aria-describedby={undefined}>
+          <form
+            className="mx-auto w-full max-w-md px-6 pt-5 pb-8 space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const name = newName.trim()
+              if (!name || addTile.isPending) return
+              addTile.mutate({ name, emoji: emojiFor(name) }, {
+                onSuccess: () => {
+                  setNewName("")
+                  setIsAdding(false)
+                },
+              })
+            }}
+          >
+            <DrawerTitle className="text-2xl font-black tracking-tight">What did you order?</DrawerTitle>
+            <div className="flex gap-3">
+              <span className="h-14 w-14 shrink-0 rounded-xl border-2 border-black flex items-center justify-center text-3xl">{emojiFor(newName)}</span>
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} autoFocus placeholder="Nachos" aria-label="Name" className="h-14 rounded-xl border-2 border-black text-lg font-bold" />
+            </div>
+            <Button type="submit" disabled={!newName.trim() || addTile.isPending} className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
+              {addTile.isPending && <Loader2 className="h-5 w-5 animate-spin" />} Add to the tab
+            </Button>
+          </form>
+        </DrawerContent>
+      </Drawer>
+    </main>
+  )
+}

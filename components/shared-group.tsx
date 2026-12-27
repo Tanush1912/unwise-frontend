@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { CurrencySelect } from "@/components/currency-select"
 import { DashboardLoading } from "@/components/dashboard-loading"
 import { Owl } from "@/components/owl"
+import { TabBar } from "@/components/tab-bar"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroups } from "@/hooks/use-groups"
 import { SharedGroup, useSharedGroup, useSuggest } from "@/hooks/use-links"
@@ -20,6 +21,24 @@ import { cn } from "@/lib/utils"
 
 const JUST_LOOKING = "nobody"
 const meKey = (code: string) => `unwise-shared-me:${code}`
+/** Who this person said they are, on a page that works without signing in. */
+export const sharedMe = {
+  get: (code: string) => {
+    try {
+      return localStorage.getItem(meKey(code))
+    } catch {
+      return null
+    }
+  },
+  set: (code: string, id: string | null) => {
+    try {
+      if (id) localStorage.setItem(meKey(code), id)
+      else localStorage.removeItem(meKey(code))
+    } catch {
+      // They are asked again next time.
+    }
+  },
+}
 const initials = (name: string) => name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 
 export const BrokenLink = ({ message }: { message: string }) => {
@@ -119,13 +138,7 @@ export const SharedGroupView = ({ code }: { code: string }) => {
   const [meId, setMeId] = useState<string | null>()
   const [isSuggesting, setIsSuggesting] = useState(false)
 
-  useEffect(() => {
-    try {
-      setMeId(localStorage.getItem(meKey(code)))
-    } catch {
-      setMeId(null)
-    }
-  }, [code])
+  useEffect(() => setMeId(sharedMe.get(code)), [code])
 
   const isMember = !!user && !!group && !!myGroups?.some((g) => g.id === group.id)
   useEffect(() => {
@@ -135,12 +148,9 @@ export const SharedGroupView = ({ code }: { code: string }) => {
   const pick = (id: string | null) => {
     setMeId(id)
     window.scrollTo(0, 0)
-    try {
-      if (id) localStorage.setItem(meKey(code), id)
-      else localStorage.removeItem(meKey(code))
-    } catch {
-      // They are asked again next time.
-    }
+    sharedMe.set(code, id)
+    // Someone who scans the code at the table wants to order, not to read old bills.
+    if (id && id !== JUST_LOOKING && group?.has_open_tab) router.push(`/j/${code}/tab`)
   }
 
   if (error && !group) return <BrokenLink message={error.message} />
@@ -183,6 +193,8 @@ export const SharedGroupView = ({ code }: { code: string }) => {
           )}
         </div>
       </header>
+
+      {group.has_open_tab && me && <TabBar onOpen={() => router.push(`/j/${code}/tab`)} />}
 
       <div className="mx-auto max-w-2xl">
         <h2 className="px-5 pt-6 pb-2 text-xl font-black">Everyone</h2>

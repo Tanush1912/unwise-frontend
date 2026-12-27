@@ -33,6 +33,9 @@ import { TeaView } from "@/components/tea-view"
 import { OwlBar, OwlButton, WhoseTurn } from "@/components/whose-turn"
 import { CodeDrawer } from "@/components/code-drawer"
 import { SuggestionsBar } from "@/components/suggestions-bar"
+import { TabBar } from "@/components/tab-bar"
+import { useOpenTab } from "@/hooks/use-tab"
+import { tileTotal } from "@/lib/tab-items"
 import { WrappedBar } from "@/components/wrapped-entry"
 import { WrappedStory } from "@/components/wrapped-story"
 import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
@@ -87,6 +90,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const hasOwl = (group?.members.length ?? 0) > 1
 
   const { data: wrapped } = useWrapped(groupId)
+  const { data: openTab } = useOpenTab(groupId)
   const answerTrip = useAnswerTrip(groupId ?? "")
   const showStory = useShowStory(groupId ?? "")
   /** Has dates when someone asked for the story themselves, so the others have not seen it. */
@@ -262,6 +266,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           />
         )}
 
+        {openTab && <TabBar openedAt={openTab.opened_at} count={openTab.tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)} onOpen={() => router.push(`/groups/${groupId}/tab`)} />}
         <SuggestionsBar groupId={groupId} members={group.members} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
