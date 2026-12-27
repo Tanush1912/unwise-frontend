@@ -80,6 +80,7 @@ interface BackendTransaction {
     group_id?: string
     category?: string
     user_id?: string
+    recurring_id?: string
 }
 
 export interface Member {
@@ -151,6 +152,7 @@ export interface Expense {
     created_at: string
     full_date: string
     group_id?: string
+    recurring_id?: string
 }
 
 export const fetchGroups = async (userId?: string) => {
@@ -670,7 +672,8 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         service_charge: data.service_charge,
         tax: data.tax,
         category: data.category,
-        group_id: data.group_id
+        group_id: data.group_id,
+        recurring_id: data.recurring_id,
     }
 
     return mappedExpense

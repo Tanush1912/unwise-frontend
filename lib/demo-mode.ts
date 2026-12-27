@@ -413,6 +413,7 @@ export async function resolveDemoRequest(
     if (sub === "suggestions") return json([])
     if (sub?.startsWith("tab")) return method === "GET" ? json(null) : json({ error: "Live tabs need an account." }, 400)
     if (sub === "wrapped") return json(DEMO_WRAPPED[group.id] ?? { bills: group.transactions.length })
+    if (sub === "recurring") return json([])
     if (sub === "memories") return json(demoMemories)
     if (sub === "history") return json({ group_id: group.id, exists: true, events: [], names: {} })
     if (sub === "budget") {
@@ -448,6 +449,8 @@ export async function resolveDemoRequest(
       after: [],
     })
   }
+
+  if (/^\/expenses\/[^/]+\/repeat$/.test(path)) return json({ error: "Repeating bills need an account." }, 400)
 
   const memoryMatch = path.match(/^\/expenses\/([^/]+)\/(memory|photos)/)
   if (memoryMatch) {

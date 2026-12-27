@@ -36,6 +36,8 @@ import { SuggestionsBar } from "@/components/suggestions-bar"
 import { TabBar } from "@/components/tab-bar"
 import { BudgetBar, BudgetDrawer } from "@/components/budget"
 import { useBudget } from "@/hooks/use-budget"
+import { RecurringDrawer, RecurringProblemBar } from "@/components/recurring"
+import { useRecurring } from "@/hooks/use-recurring"
 import { useMemories } from "@/hooks/use-memories"
 import { stopsOf } from "@/lib/stops"
 import { useOpenTab } from "@/hooks/use-tab"
@@ -99,6 +101,8 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const [isBudgetOpen, setIsBudgetOpen] = useState(false)
   /** Has dates when someone asked for the story themselves, so the others have not seen it. */
   const [story, setStory] = useState<{ facts: WrappedFacts; dates?: { from: string; to: string } } | null>(null)
+  const { data: recurring = [] } = useRecurring(groupId)
+  const [isRecurringOpen, setIsRecurringOpen] = useState(false)
   const { data: memories } = useMemories(groupId)
   const stops = useMemo(() => (story && memories ? stopsOf(expenses, memories, story.facts.from, story.facts.to) : []), [story, memories])
   const answerTrip = useAnswerTrip(groupId ?? "")
@@ -276,6 +280,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
         {openTab && <TabBar openedAt={openTab.opened_at} count={openTab.tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)} onOpen={() => router.push(`/groups/${groupId}/tab`)} />}
         {budget && <BudgetBar budget={budget} onOpen={() => setIsBudgetOpen(true)} />}
+        <RecurringProblemBar bills={recurring} onOpen={() => setIsRecurringOpen(true)} />
         <SuggestionsBar groupId={groupId} members={group.members} />
 
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
@@ -402,6 +407,8 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
             } : undefined}
           />
         )}
+
+        <RecurringDrawer bills={recurring} isOpen={isRecurringOpen} onClose={() => setIsRecurringOpen(false)} />
 
         <BudgetDrawer groupId={groupId} currency={group.currency} expenses={expenses} isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} />
 

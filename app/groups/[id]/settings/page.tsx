@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
     ArrowLeft,
     Gauge,
+    Repeat,
     ReceiptText,
     QrCode,
     UserPlus,
@@ -54,6 +55,8 @@ import { useAvatarUpload } from "@/hooks/use-avatar-upload"
 import { SplitwiseImportDialog } from "@/components/splitwise-import-dialog"
 import { ReceiptsDrawer, withReceipt } from "@/components/receipts-drawer"
 import { BudgetDrawer } from "@/components/budget"
+import { RecurringDrawer } from "@/components/recurring"
+import { useRecurring } from "@/hooks/use-recurring"
 import { useBudget } from "@/hooks/use-budget"
 import { CodeDrawer } from "@/components/code-drawer"
 import { AssignPlaceholdersDialog } from "@/components/assign-placeholders-dialog"
@@ -87,6 +90,8 @@ export default function GroupSettingsPage() {
     const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
     const [isCodeOpen, setIsCodeOpen] = useState(false)
     const { data: budget } = useBudget(groupId)
+    const { data: recurring = [] } = useRecurring(groupId)
+    const [isRecurringOpen, setIsRecurringOpen] = useState(false)
     const [isBudgetOpen, setIsBudgetOpen] = useState(false)
     const [isReceiptsOpen, setIsReceiptsOpen] = useState(false)
     const [claimingId, setClaimingId] = useState<string | null>(null)
@@ -531,6 +536,19 @@ export default function GroupSettingsPage() {
                     {budget && <span className="text-lg font-bold text-muted-foreground">{formatMoney(budget.amount, budget.currency, 0)}</span>}
                 </button>
 
+                {recurring.length > 0 && (
+                    <button
+                        onClick={() => setIsRecurringOpen(true)}
+                        className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
+                    >
+                        <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                            <Repeat className="h-6 w-6" />
+                        </div>
+                        <span className="flex-1 text-lg font-bold">Repeating bills</span>
+                        <span className="text-lg font-bold text-muted-foreground">{recurring.length}</span>
+                    </button>
+                )}
+
                 {receipts.length > 0 && (
                     <button
                         onClick={() => setIsReceiptsOpen(true)}
@@ -795,6 +813,8 @@ export default function GroupSettingsPage() {
 
             {/* Splitwise Import Dialog */}
             <BudgetDrawer groupId={groupId} currency={group.currency} expenses={data?.expenses ?? []} isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} />
+
+            <RecurringDrawer bills={recurring} isOpen={isRecurringOpen} onClose={() => setIsRecurringOpen(false)} />
 
             <ReceiptsDrawer expenses={receipts} isOpen={isReceiptsOpen} onClose={() => setIsReceiptsOpen(false)} />
 

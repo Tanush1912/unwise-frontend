@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Tag, Users, X, Calendar as CalendarIcon, Camera, LayoutList } from "lucide-react"
+import { Tag, Users, X, Calendar as CalendarIcon, Camera, LayoutList, Repeat } from "lucide-react"
 import { format, parseISO } from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -35,11 +35,14 @@ import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, saveAdjustments
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
+import { EveryPicker } from "@/components/recurring"
+import { changeNextBills, Every, EVERY, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
 
 interface SavedExpense {
   id: string
+  recurring_id?: string
   updated_at: string
   description: string
   total_amount: number
@@ -139,6 +142,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
   const { receiptItems, adjustments, totalAmount, setReceipt, resetReceipt } = useExpenseStore()
   const { data: groups = [] } = useGroups()
+  const [repeat, setRepeat] = useState<Every | null>(null)
+  const [isRepeatOpen, setIsRepeatOpen] = useState(false)
+  const { data: recurring } = useRecurring(expenseId ? internalGroupId : undefined)
+  /** Asks about the next ones after a repeating bill was changed. */
+  const [isAskingNext, setIsAskingNext] = useState(false)
   const [hasTabChanged, setHasTabChanged] = useState(false)
   /** Set once someone has said to save the bill without what was added to the tab later. */
   const ignoresTabRef = useRef(false)
@@ -368,7 +376,12 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (place && !expenseId) await saveMemory(saved.id, { place, note: "" }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
+      if (repeat) await repeatBill(saved.id, repeat).catch(() => toast.error("The bill is saved, but it does not repeat. Try again from its menu."))
       await invalidateBalances(queryClient)
+      // A different date only says when this one was paid.
+      const looksDifferent = !isUntouched || name !== savedExpense?.description || currency !== savedExpense.currency ||
+        JSON.stringify(Object.entries(paid).sort()) !== JSON.stringify((savedExpense.payers ?? []).map((p) => [p.user_id, p.amount_paid]).sort())
+      if (expenseId && looksDifferent && recurring?.some((r) => r.id === savedExpense?.recurring_id)) return setIsAskingNext(true)
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()
     } catch (error) {
@@ -584,6 +597,26 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           </PopoverContent>
         </Popover>
 
+        {!expenseId && !tab && (
+          <Popover open={isRepeatOpen} onOpenChange={setIsRepeatOpen}>
+            <PopoverTrigger asChild>
+              <button aria-label="Repeat" className="mr-auto flex h-11 items-center gap-2 px-3 text-sm font-bold active:scale-95 transition-transform">
+                <Repeat className="h-5 w-5" /> {repeat && EVERY[repeat]}
+              </button>
+            </PopoverTrigger>
+            <PopoverContent className="w-48 p-0 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]" align="start">
+              <EveryPicker
+                canStop
+                value={repeat}
+                onPick={(every) => {
+                  setRepeat(every)
+                  setIsRepeatOpen(false)
+                }}
+              />
+            </PopoverContent>
+          </Popover>
+        )}
+
         <div className="flex items-center gap-1">
           <button
             onClick={() => setIsReceiptOpen(true)}
@@ -684,6 +717,29 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           </div>
         </DrawerContent>
       </Drawer>
+
+      <AlertDialog open={isAskingNext}>
+        <AlertDialogContent className="border-2 border-black">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-black">Change the next ones too?</AlertDialogTitle>
+            <AlertDialogDescription className="sr-only">This bill repeats.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => router.back()} className="border-2 border-black h-12">Only this one</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                changeNextBills(savedExpense!.recurring_id!, savedExpense!.id)
+                  .then(() => invalidateBalances(queryClient))
+                  .catch(() => toast.error("The next ones stay as they were. Please try again."))
+                router.back()
+              }}
+              className="h-12 bg-black hover:bg-gray-800"
+            >
+              The next ones too
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={hasTabChanged} onOpenChange={setHasTabChanged}>
         <AlertDialogContent className="border-2 border-black">
