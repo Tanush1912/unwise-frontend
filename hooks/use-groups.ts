@@ -8,6 +8,7 @@ import { authFetch } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
 import { useAuth } from "@/contexts/auth-context"
 import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
+import { DefaultSplit } from "@/lib/split"
 
 interface BackendMember {
     id: string
@@ -25,6 +26,7 @@ interface BackendGroup {
     avatar_url?: string
     avatar?: string
     default_currency?: string
+    default_split?: DefaultSplit
 }
 
 interface BackendTransaction {
@@ -101,6 +103,7 @@ export interface Group {
 export interface GroupDetails extends Group {
     members: Member[]
     debts: Debt[]
+    defaultSplit?: DefaultSplit
 }
 
 export interface Expense {
@@ -262,6 +265,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             debts,
             avatar_url: groupData.avatar_url || groupData.avatar,
             currency: groupData.default_currency || DEFAULT_CURRENCY,
+            defaultSplit: groupData.default_split,
         } as GroupDetails,
         expenses,
     }
@@ -556,6 +560,18 @@ export const useSettleDebt = (groupId: string) => {
         },
         // Also after an error: the usual one is that someone else settled it first.
         onSettled: () => invalidateBalances(queryClient),
+    })
+}
+
+export const useSetDefaultSplit = (groupId?: string) => {
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: async (split: DefaultSplit | null) => {
+            const response = await authFetch(`/api/groups/${groupId}/default-split`, { method: "PUT", body: JSON.stringify({ split }) })
+            if (!response.ok) throw await parseApiError(response)
+        },
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["group", groupId] }),
     })
 }
 

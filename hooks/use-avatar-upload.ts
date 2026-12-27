@@ -1,6 +1,7 @@
 
 import { useState } from "react"
 import { authFetch } from "@/lib/auth-fetch"
+import { shrinkImage } from "@/lib/shrink-image"
 import { toast } from "sonner"
 import { useQueryClient } from "@tanstack/react-query"
 import { supabase } from "@/lib/supabase"
@@ -17,7 +18,7 @@ export const useAvatarUpload = () => {
     ) => {
         setIsUploading(true)
         const formData = new FormData()
-        formData.append('avatar', file)
+        formData.append('avatar', await shrinkImage(file, 512))
 
         const url = target.type === 'user'
             ? '/api/user/avatar'

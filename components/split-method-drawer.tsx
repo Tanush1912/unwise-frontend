@@ -4,10 +4,12 @@ import { useState, useEffect } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { currencySymbol, formatMoney } from "@/lib/currency"
-import { Amounts, Split, SplitMethod, splitShares, sumAmounts } from "@/lib/split"
+import { useSetDefaultSplit } from "@/hooks/use-groups"
+import { Amounts, DefaultSplit, fromDefaultSplit, isSameDefault, Split, SplitMethod, splitShares, sumAmounts, toDefaultSplit } from "@/lib/split"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ScrollArea } from "@/components/ui/scroll-area"
-import { X } from "lucide-react"
+import { Minus, Plus, X } from "lucide-react"
+import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 
 interface SplitMethodDrawerProps {
@@ -18,6 +20,9 @@ interface SplitMethodDrawerProps {
   members: Array<{ id: string; name: string }>
   split: Split
   onSplitChange: (split: Split) => void
+  groupId?: string
+  /** How new bills in this group are split now. */
+  savedDefault?: DefaultSplit
 }
 
 const toText = (amounts: Amounts) =>
@@ -40,11 +45,17 @@ export const SplitMethodDrawer = ({
   members,
   split,
   onSplitChange,
+  groupId,
+  savedDefault,
 }: SplitMethodDrawerProps) => {
   const [method, setMethod] = useState<SplitMethod>("equally")
   const [equalIds, setEqualIds] = useState<string[]>([])
   const [exactAmounts, setExactAmounts] = useState<Record<string, string>>({})
   const [percentages, setPercentages] = useState<Record<string, string>>({})
+  const [partsOf, setPartsOf] = useState<Amounts>({})
+  const [isDefault, setIsDefault] = useState(false)
+  const setDefaultSplit = useSetDefaultSplit(groupId)
+  const memberIds = members.map((m) => m.id)
 
   // The drawer stays mounted while closed, so it picks up the current split on opening.
   useEffect(() => {
@@ -53,6 +64,8 @@ export const SplitMethodDrawer = ({
     setEqualIds(split.ids ?? members.map((m) => m.id))
     setExactAmounts(toText(split.amounts))
     setPercentages(toText(split.percentages))
+    setPartsOf(split.method === "shares" ? split.shares : Object.fromEntries(memberIds.map((id) => [id, 1])))
+    setIsDefault(!!savedDefault && isSameDefault(toDefaultSplit(split, memberIds), toDefaultSplit(fromDefaultSplit(savedDefault, memberIds) ?? { ...split, method: "exact" }, memberIds)))
   }, [isOpen])
 
   const exactTotal = sumAmounts(toNumbers(exactAmounts))
@@ -60,7 +73,7 @@ export const SplitMethodDrawer = ({
   const percentageTotal = sumAmounts(toNumbers(percentages))
   const percentageRemaining = Math.round((100 - percentageTotal) * 100) / 100
 
-  const draft: Split = { method, ids: equalIds, amounts: toNumbers(exactAmounts), percentages: toNumbers(percentages) }
+  const draft: Split = { method, ids: equalIds, amounts: toNumbers(exactAmounts), percentages: toNumbers(percentages), shares: partsOf }
   const shares = splitShares(draft, totalAmount, [])
 
   const handleEqualChange = (id: string, checked: boolean) =>
@@ -76,8 +89,13 @@ export const SplitMethodDrawer = ({
     if (cleaned !== null && (parseFloat(cleaned) || 0) <= 100) setPercentages({ ...percentages, [id]: cleaned })
   }
 
+  const totalParts = sumAmounts(partsOf)
+  const handlePartsChange = (id: string, change: number) =>
+    setPartsOf({ ...partsOf, [id]: Math.min(99, Math.max(0, (partsOf[id] ?? 0) + change)) })
+
   const handleReset = () => {
-    setEqualIds(members.map((m) => m.id))
+    setEqualIds(memberIds)
+    setPartsOf(Object.fromEntries(memberIds.map((id) => [id, 1])))
     setExactAmounts({})
     setPercentages({})
   }
@@ -85,13 +103,25 @@ export const SplitMethodDrawer = ({
   const handleSave = () => {
     // Null keeps meaning "everyone", so the split still fits if the group changes.
     onSplitChange(equalIds.length === members.length ? { ...draft, ids: null } : draft)
+    const before = toDefaultSplit(fromDefaultSplit(savedDefault, memberIds) ?? { ...draft, method: "exact" }, memberIds)
+    const wasDefault = isSameDefault(toDefaultSplit(split, memberIds), before)
+    // Unticked means "forget it" only when it was ticked for this split. Otherwise this is just
+    // one bill that is split differently.
+    const after = isDefault ? toDefaultSplit(draft, memberIds) : wasDefault && method === split.method ? null : before
+    if (!isSameDefault(before, after)) {
+      setDefaultSplit.mutate(after, {
+        onSuccess: () => toast.success(after ? "New bills here will be split like this" : "New bills here will be split equally"),
+        onError: (error) => toast.error(error.message),
+      })
+    }
     onClose()
   }
 
   const canSave =
     method === "equally" ? equalIds.length > 0 :
       method === "exact" ? exactRemaining === 0 && exactTotal > 0 :
-        percentageRemaining === 0
+        method === "shares" ? totalParts > 0 :
+          percentageRemaining === 0
 
   if (!isOpen) return null
 
@@ -130,11 +160,20 @@ export const SplitMethodDrawer = ({
           <button
             onClick={() => setMethod("percentage")}
             className={cn(
-              "flex-1 py-3 font-black text-xl transition-all",
+              "flex-1 py-3 font-black text-xl border-r-2 border-black transition-all",
               method === "percentage" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
             )}
           >
             %
+          </button>
+          <button
+            onClick={() => setMethod("shares")}
+            className={cn(
+              "flex-1 py-3 font-black text-xl transition-all",
+              method === "shares" ? "bg-black text-white" : "bg-white hover:bg-gray-100"
+            )}
+          >
+            2:1
           </button>
         </div>
 
@@ -260,8 +299,34 @@ export const SplitMethodDrawer = ({
                 </div>
               </div>
             )}
+
+            {method === "shares" && members.map((member) => {
+              const parts = partsOf[member.id] ?? 0
+              return (
+                <div key={member.id} className={cn("flex items-center gap-3 p-3 rounded-xl border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]", parts === 0 && "opacity-50")}>
+                  <div className="flex-1 min-w-0">
+                    <p className="truncate font-bold text-lg leading-tight">{member.name}</p>
+                    <p className="text-sm font-bold text-muted-foreground">{formatMoney(shares[member.id] ?? 0, currency)}</p>
+                  </div>
+                  <button onClick={() => handlePartsChange(member.id, -1)} disabled={parts === 0} aria-label={`Less for ${member.name}`} className="h-11 w-11 shrink-0 rounded-xl border-2 border-black flex items-center justify-center active:bg-gray-100">
+                    <Minus className="h-5 w-5" strokeWidth={3} />
+                  </button>
+                  <span className="w-8 text-center text-2xl font-black tabular-nums" aria-live="polite">{parts}</span>
+                  <button onClick={() => handlePartsChange(member.id, 1)} aria-label={`More for ${member.name}`} className="h-11 w-11 shrink-0 rounded-xl bg-black text-white flex items-center justify-center active:opacity-80">
+                    <Plus className="h-5 w-5" strokeWidth={3} />
+                  </button>
+                </div>
+              )
+            })}
           </div>
         </ScrollArea>
+
+        {groupId && method !== "exact" && (
+          <label className="flex items-center gap-3 px-4 py-3 border-t-2 border-black font-bold shrink-0">
+            <Checkbox checked={isDefault} onCheckedChange={(checked) => setIsDefault(checked === true)} className="h-6 w-6 border-2 border-black data-[state=checked]:bg-black" />
+            Split every new bill here like this
+          </label>
+        )}
 
         {/* Footer Actions */}
         <div className="p-4 pb-8 border-t-2 border-black flex gap-2 bg-white shrink-0">

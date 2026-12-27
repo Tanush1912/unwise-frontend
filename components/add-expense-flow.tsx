@@ -31,7 +31,7 @@ import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
 import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
-import { Amounts, EQUAL_SPLIT, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
+import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
 import { Owl } from "@/components/owl"
@@ -42,24 +42,27 @@ interface SavedExpense {
   total_amount: number
   currency: string
   date: string
-  split_method: "EQUAL" | "EXACT_AMOUNT" | "PERCENTAGE" | "ITEMIZED"
+  split_method: "EQUAL" | "EXACT_AMOUNT" | "PERCENTAGE" | "SHARES" | "ITEMIZED"
   tax: number
   cgst: number
   sgst: number
   service_charge: number
   receipt_image_url?: string
   payers?: Array<{ user_id: string; amount_paid: number }>
-  splits?: Array<{ user_id: string; amount: number; percentage?: number }>
+  splits?: Array<{ user_id: string; amount: number; percentage?: number; shares?: number }>
   receipt_items?: Array<{ id: string; name: string; price: number; assignments?: Array<{ user_id: string }> }>
 }
 
-const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE" } as const
+const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE", shares: "SHARES" } as const
 
 const loadSplit = (expense: SavedExpense): Split => {
   const splits = (expense.splits ?? []).filter((s) => s.amount > 0)
   const amounts = Object.fromEntries(splits.map((s) => [s.user_id, s.amount]))
   if (expense.split_method === "PERCENTAGE" && Math.abs(splits.reduce((sum, s) => sum + (s.percentage ?? 0), 0) - 100) < 0.005) {
     return { ...EQUAL_SPLIT, method: "percentage", percentages: Object.fromEntries(splits.map((s) => [s.user_id, s.percentage!])) }
+  }
+  if (expense.split_method === "SHARES" && splits.every((s) => s.shares)) {
+    return { ...EQUAL_SPLIT, method: "shares", shares: Object.fromEntries(splits.map((s) => [s.user_id, s.shares!])) }
   }
   // Claiming a placeholder can leave an "equal" split uneven, so the amounts decide.
   const values = Object.values(amounts)
@@ -218,7 +221,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const isMember = (id: string) => members.some((m) => m.id === id)
   const payer = pickedPayer ?? (payerId && isMember(payerId) ? payerId : user?.id) ?? ""
   const suggestedIds = withIds?.filter(isMember) ?? []
-  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : EQUAL_SPLIT)
+  const memberIds = members.map((m) => m.id)
+  const groupDefault = expenseId ? null : fromDefaultSplit(detailsData?.group.defaultSplit, memberIds)
+  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? EQUAL_SPLIT)
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
   const isReady = isLoaded && members.length > 0
 
@@ -230,7 +235,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   }
   const getSplitMethodLabel = () => {
     if (isItemized) return "By receipt"
-    if (split.method !== "equally") return split.method === "exact" ? "Exact Amount" : "Percentage"
+    if (split.method !== "equally") return { exact: "Exact Amount", percentage: "Percentage", shares: "By shares" }[split.method]
     return split.ids && split.ids.length < members.length ? `Equally, ${split.ids.length} of ${members.length}` : "Equally"
   }
 
@@ -321,6 +326,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             user_id,
             amount: share,
             ...(!keepsReceipt && split.method === "percentage" && { percentage: split.percentages[user_id] }),
+            ...(!keepsReceipt && split.method === "shares" && { shares: split.shares[user_id] }),
           })),
           ...(isItemized && {
             receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
@@ -442,7 +448,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
                   // Everyone and everything picked so far belongs to the other group.
                   setPickedPayer(null)
                   setPickedCurrency(null)
-                  setSplit(EQUAL_SPLIT)
+                  setSplit(null)
                   discardReceipt()
                   setInternalGroupId(undefined)
                 }}
@@ -586,6 +592,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         currency={currency}
         split={split}
         onSplitChange={setSplit}
+        groupId={internalGroupId}
+        savedDefault={detailsData?.group.defaultSplit}
       />
 
       <Drawer

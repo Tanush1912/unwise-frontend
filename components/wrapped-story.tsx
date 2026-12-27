@@ -4,7 +4,7 @@ import { ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { animate, AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { differenceInCalendarDays, format, parseISO } from "date-fns"
-import { Bone, Cherry, Fish, Glasses, Share, Shell, Umbrella, X } from "lucide-react"
+import { Bone, Cherry, Eye, EyeOff, Fish, Glasses, Share, Shell, Umbrella, X } from "lucide-react"
 import { toast } from "sonner"
 import { Owl } from "@/components/owl"
 import { Member } from "@/hooks/use-groups"
@@ -276,9 +276,21 @@ interface Row {
   value: string
   /** Teases someone by name, so it can be left out of the picture. */
   canLeaveOut?: boolean
+  /** Money, which people may not want to show outside the group. */
+  isAmount?: boolean
 }
 
-const Summary = ({ title, rows, onLeaveOut }: { title: string; rows: Row[]; onLeaveOut: (label: string) => void }) => (
+const HIDDEN_AMOUNT = "•••••"
+
+interface SummaryProps {
+  title: string
+  rows: Row[]
+  isMoneyHidden: boolean
+  onToggleMoney: () => void
+  onLeaveOut: (label: string) => void
+}
+
+const Summary = ({ title, rows, isMoneyHidden, onToggleMoney, onLeaveOut }: SummaryProps) => (
   <div className={cn(CARD, "bg-[#FFD60A] items-center")}>
     <motion.div
       className="w-full max-w-[17.5rem] rounded-[26px] border-4 border-black bg-white px-5 pt-4 pb-3.5 shadow-[9px_9px_0px_0px_rgba(0,0,0,1)]"
@@ -289,11 +301,16 @@ const Summary = ({ title, rows, onLeaveOut }: { title: string; rows: Row[]; onLe
       <Owl isBlack isFull mood="dancing" className="h-28 w-[101px] mx-auto [@media(max-height:640px)]:hidden" />
       <h2 className="my-2.5 text-center font-black italic uppercase tracking-tighter leading-[0.95] line-clamp-2" style={fitted(title, 56, "14.5rem")}>{title}</h2>
       <dl className="text-[15px]">
-        {rows.map(({ label, value, canLeaveOut }) => (
+        {rows.map(({ label, value, canLeaveOut, isAmount }) => (
           <div key={label} className="flex items-center justify-between gap-3 py-[7px] border-t-2 border-black">
             <dt className="shrink-0 font-semibold text-black/60">{label}</dt>
             <dd className="min-w-0 flex items-center gap-1 font-black">
               <span className="truncate">{value}</span>
+              {isAmount && (
+                <button onClick={onToggleMoney} aria-label={isMoneyHidden ? "Show the amount" : "Hide the amount"} aria-pressed={isMoneyHidden} className="relative z-20 -my-3 -mr-3 h-11 w-9 shrink-0 flex items-center justify-center text-black/50 active:text-black">
+                  {isMoneyHidden ? <EyeOff className="h-4 w-4" strokeWidth={2.5} /> : <Eye className="h-4 w-4" strokeWidth={2.5} />}
+                </button>
+              )}
               {canLeaveOut && (
                 <button onClick={() => onLeaveOut(label)} aria-label={`Leave out ${label.toLowerCase()}`} className="relative z-20 -my-3 -mr-3 h-11 w-9 shrink-0 flex items-center justify-center text-black/40 active:text-black">
                   <X className="h-4 w-4" strokeWidth={3} />
@@ -324,6 +341,7 @@ export const WrappedStory = ({ title, facts, members, onClose, onShowGroup, onSe
   const [index, setIndex] = useState(0)
   const [isHeld, setIsHeld] = useState(false)
   const [leftOut, setLeftOut] = useState<string[]>([])
+  const [isMoneyHidden, setIsMoneyHidden] = useState(false)
   const [picture, setPicture] = useState<File | null>(null)
   const heldSince = useRef(0)
   const screenRef = useRef<HTMLDivElement>(null)
@@ -341,7 +359,7 @@ export const WrappedStory = ({ title, facts, members, onClose, onShowGroup, onSe
   }
 
   const rows: Row[] = [
-    { label: "Spent", value: (facts.is_estimate ? "≈" : "") + formatMoney(facts.total, facts.currency, 0) },
+    { label: "Spent", value: isMoneyHidden ? HIDDEN_AMOUNT : (facts.is_estimate ? "≈" : "") + formatMoney(facts.total, facts.currency, 0), isAmount: true },
     ...(facts.top_payer ? [{ label: "Paid the most", value: nameOf(facts.top_payer) }] : []),
     ...(facts.worst_day ? [{ label: "Worst day", value: dayName(facts, facts.worst_day) }] : []),
     ...(facts.never_paid ? [{ label: "Missing wallet", value: `${nameOf(facts.never_paid.user_id)}'s`, canLeaveOut: true }] : []),
@@ -416,7 +434,7 @@ export const WrappedStory = ({ title, facts, members, onClose, onShowGroup, onSe
           >
             {current
               ? <current.Card title={title} facts={facts} nameOf={nameOf} />
-              : <Summary title={title} rows={rows} onLeaveOut={(label) => setLeftOut([...leftOut, label])} />}
+              : <Summary title={title} rows={rows} isMoneyHidden={isMoneyHidden} onToggleMoney={() => setIsMoneyHidden(!isMoneyHidden)} onLeaveOut={(label) => setLeftOut([...leftOut, label])} />}
           </motion.div>
         </AnimatePresence>
 

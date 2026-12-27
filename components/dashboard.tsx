@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/contexts/auth-context"
-import { QrCode,
+import { QrCode, Search,
   Users,
   History,
   ArrowRight,
@@ -221,6 +221,9 @@ export const Dashboard = () => {
             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
           </div>
           <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon" onClick={() => router.push("/search")} aria-label="Search all groups" className="h-10 w-10 rounded-full border-2 border-black">
+              <Search className="h-5 w-5" />
+            </Button>
             <Button variant="ghost" size="icon" onClick={() => setIsCodeOpen(true)} aria-label="Scan a code" className="h-10 w-10 rounded-full border-2 border-black">
               <QrCode className="h-5 w-5" />
             </Button>

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Camera, X } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { toast } from "sonner"
+import { shrinkImage } from "@/lib/shrink-image"
 import { apiRequestFormData } from "@/lib/api-client"
 
 interface ReceiptUploadProps {
@@ -63,7 +64,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
 
     try {
       const formData = new FormData()
-      formData.append("image", file)
+      formData.append("image", await shrinkImage(file, 2400))
 
       const data = await apiRequestFormData("/scan-receipt", formData) as ScanReceiptResponse
       // Closed or moved on to another expense: this receipt no longer belongs anywhere.
