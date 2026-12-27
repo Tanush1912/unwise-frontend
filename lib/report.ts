@@ -187,7 +187,7 @@ export const drawReport = async (report: Report, fontFamily: string) => {
       y += 37
       text(fit(p.name, columns.paid - 190 - MARGIN, 24, 600), MARGIN, y, { weight: 600 })
       ;([[money(p.paid), columns.paid], [money(p.share), columns.share], [signed(p.settled), columns.settled]] as const).forEach(([value, x]) => amount(value, x, 165, 21, 400))
-      amount(p.balance > 0 ? `+${money(p.balance)}` : signed(p.balance), columns.balance, 165, 22, 900)
+      amount(p.balance > 0 ? `+${money(p.balance)}` : signed(p.balance), columns.balance, 146, 22, 900)
       y += 17
     }
     rule()
