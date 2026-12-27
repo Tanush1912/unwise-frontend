@@ -6,6 +6,7 @@ import {
 import { authFetch } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
 import { useAuth } from "@/contexts/auth-context"
+import { DEFAULT_CURRENCY } from "@/lib/currency"
 
 interface BackendMember {
     id: string
@@ -26,12 +27,14 @@ interface BackendGroup {
     has_debts?: boolean
     avatar_url?: string
     avatar?: string
+    default_currency?: string
 }
 
 interface BackendTransaction {
     id: string
     description: string
     total_amount: number
+    currency?: string
     paid_by_user: {
         id: string
         name?: string
@@ -112,6 +115,7 @@ export interface Group {
     members: Member[]
     totalBalance: number
     avatar_url?: string
+    currency: string
 }
 
 export interface GroupDetails extends Group {
@@ -128,6 +132,7 @@ export interface Expense {
     id: string
     description: string
     amount: number
+    currency: string
     paidBy: {
         id: string
         name: string
@@ -191,6 +196,7 @@ export const fetchGroups = async (userId?: string) => {
             })),
         totalBalance: group.total_balance || 0,
         avatar_url: group.avatar_url || group.avatar,
+        currency: group.default_currency || DEFAULT_CURRENCY,
     })) as Group[]
 }
 
@@ -252,6 +258,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             id: tx.id,
             description: tx.description,
             amount: tx.total_amount,
+            currency: tx.currency || DEFAULT_CURRENCY,
             paidBy: {
                 id: tx.paid_by_user.id,
                 name: tx.paid_by_user.name || tx.paid_by_user.email || "Unknown",
@@ -302,6 +309,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             debts: balancesData.debts || [],
             totalBalance: 0,
             avatar_url: groupData.avatar_url || groupData.avatar,
+            currency: groupData.default_currency || DEFAULT_CURRENCY,
         } as GroupDetails,
         expenses,
         balancesData,
@@ -338,11 +346,13 @@ export interface DashboardResponse {
         my_balance_in_group: number
         last_activity_at: string
         avatar_url?: string
+        currency: string
     }>
     recent_activity: Array<{
         id: string
         description: string
         amount: number
+        currency: string
         type: "EXPENSE" | "PAYMENT" | "REPAYMENT"
         action_text: string
         created_at: string
@@ -551,6 +561,29 @@ export const useUpdateGroup = (groupId: string) => {
     })
 }
 
+export const useUpdateGroupCurrency = (groupId: string) => {
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: async (currency: string) => {
+            const response = await authFetch(`/api/groups/${groupId}/currency`, {
+                method: "PUT",
+                body: JSON.stringify({ currency }),
+            })
+            if (!response.ok) {
+                throw await parseApiError(response)
+            }
+            return response.json()
+        },
+        // Returned so the mutation stays pending until the new currency has loaded.
+        onSuccess: () => Promise.all(
+            ["group", "groups", "dashboard", "friends", "expense"].map((key) =>
+                queryClient.invalidateQueries({ queryKey: [key] })
+            )
+        ),
+    })
+}
+
 export const fetchExpenseDetails = async (expenseId: string) => {
     const res = await authFetch(`/api/expenses/${expenseId}`)
     if (!res.ok) {
@@ -595,6 +628,7 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         id: data.id,
         description: data.description,
         amount: data.total_amount,
+        currency: data.currency || DEFAULT_CURRENCY,
         date: data.date,
         full_date: data.date,
         paidBy: {

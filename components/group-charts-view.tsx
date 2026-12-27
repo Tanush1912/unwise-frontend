@@ -16,13 +16,15 @@ import {
     ChartTooltipContent,
 } from "@/components/ui/chart"
 import { Expense } from "@/hooks/use-groups"
+import { currencySymbol, formatMoney } from "@/lib/currency"
 import { format, parseISO } from "date-fns"
 
 interface GroupChartsViewProps {
     expenses: Expense[]
+    currency: string
 }
 
-export const GroupChartsView = ({ expenses }: GroupChartsViewProps) => {
+export const GroupChartsView = ({ expenses, currency }: GroupChartsViewProps) => {
     const sortedExpenses = useMemo(() => {
         return [...expenses].sort((a, b) =>
             parseISO(a.date).getTime() - parseISO(b.date).getTime()
@@ -95,13 +97,13 @@ export const GroupChartsView = ({ expenses }: GroupChartsViewProps) => {
                 <div className="p-4 rounded-xl border-2 border-black bg-orange-50 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
                     <p className="text-[10px] font-black text-orange-600 uppercase tracking-wider mb-1">Total Group Spend</p>
                     <p className="text-2xl font-black text-black">
-                        ₹{cumulativeData[cumulativeData.length - 1]?.total.toFixed(2) || "0.00"}
+                        {formatMoney(cumulativeData[cumulativeData.length - 1]?.total, currency)}
                     </p>
                 </div>
                 <div className="p-4 rounded-xl border-2 border-black bg-green-50 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
                     <p className="text-[10px] font-black text-green-600 uppercase tracking-wider mb-1">Average / Day</p>
                     <p className="text-2xl font-black text-black">
-                        ₹{(cumulativeData[cumulativeData.length - 1]?.total / (dailyData.length || 1)).toFixed(2)}
+                        {formatMoney(cumulativeData[cumulativeData.length - 1]?.total / (dailyData.length || 1), currency)}
                     </p>
                 </div>
             </div>
@@ -137,7 +139,7 @@ export const GroupChartsView = ({ expenses }: GroupChartsViewProps) => {
                                 tickMargin={8}
                                 fontSize={12}
                                 fontWeight={700}
-                                tickFormatter={(value) => `₹${value}`}
+                                tickFormatter={(value) => `${currencySymbol(currency)}${value}`}
                             />
                             <ChartTooltip content={<ChartTooltipContent />} />
                             <Area
@@ -178,7 +180,7 @@ export const GroupChartsView = ({ expenses }: GroupChartsViewProps) => {
                                 tickMargin={8}
                                 fontSize={12}
                                 fontWeight={700}
-                                tickFormatter={(value) => `₹${value}`}
+                                tickFormatter={(value) => `${currencySymbol(currency)}${value}`}
                             />
                             <ChartTooltip content={<ChartTooltipContent />} />
                             <Bar

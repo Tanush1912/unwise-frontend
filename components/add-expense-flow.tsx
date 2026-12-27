@@ -15,7 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Tag, Users, X, IndianRupee, Calendar as CalendarIcon, Camera, LayoutList } from "lucide-react"
+import { Tag, Users, X, Calendar as CalendarIcon, Camera, LayoutList } from "lucide-react"
 import { format, parseISO } from "date-fns"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
@@ -28,6 +28,7 @@ import { useExpenseStore } from "@/store/expense-store"
 import { motion, AnimatePresence } from "framer-motion"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
+import { DEFAULT_CURRENCY, currencySymbol, formatMoney } from "@/lib/currency"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroups, useGroupDetails } from "@/hooks/use-groups"
 
@@ -75,6 +76,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
   const availableGroups = useMemo(() => groups.map(g => ({ id: g.id, name: g.name })), [groups])
 
   const { data: detailsData } = useGroupDetails(internalGroupId)
+  const currency = groups.find(g => g.id === internalGroupId)?.currency ?? detailsData?.group.currency ?? DEFAULT_CURRENCY
 
   useEffect(() => {
     return () => {
@@ -340,7 +342,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
 
       const MAX_AMOUNT = 10000000
       if (totalAmount > MAX_AMOUNT) {
-        toast.error(`Amount exceeds maximum limit of ₹${MAX_AMOUNT.toLocaleString()}`)
+        toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
         return
       }
 
@@ -460,7 +462,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
     }
 
     if (numAmount > MAX_AMOUNT) {
-      toast.error(`Amount exceeds maximum limit of ₹${MAX_AMOUNT.toLocaleString()}`)
+      toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
       return
     }
 
@@ -721,7 +723,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
         {/* Amount Field */}
         <div className="flex items-center gap-4">
           <div className="h-12 w-12 border-2 border-black rounded-xl flex items-center justify-center bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] shrink-0">
-            <IndianRupee className="h-6 w-6 text-black" />
+            <span className="text-xl font-black text-black">{currencySymbol(currency)}</span>
           </div>
           <div className="flex-1 border-b-2 border-black pb-1 group focus-within:border-green-600 transition-colors">
             <input
@@ -823,6 +825,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             isOpen={isPaidByOpen}
             onClose={() => setIsPaidByOpen(false)}
             members={mockMembers}
+            currency={currency}
             selectedPayer={paidBy}
             onPayerChange={setPaidBy}
           />
@@ -832,6 +835,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
             onClose={() => setIsSplitMethodOpen(false)}
             totalAmount={parseFloat(amount) || 0}
             members={mockMembers}
+            currency={currency}
             selectedMethod={splitMethod}
             onMethodChange={setSplitMethod}
             onSplitChange={setSplits}
@@ -868,6 +872,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
               <ReceiptVerification
                 onComplete={handleReceiptVerified}
                 groupMembers={groupMembers}
+                currency={currency}
               />
             )}
             {receiptStep === "review" && (
@@ -875,6 +880,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
                 onSubmit={handleReceiptReviewed}
                 onBack={() => setReceiptStep("verify")}
                 groupMembers={groupMembers}
+                currency={currency}
                 currentUserId={user?.id}
               />
             )}

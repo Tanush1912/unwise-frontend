@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
+import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -14,9 +15,10 @@ import { toast } from "sonner"
 interface ReceiptVerificationProps {
   onComplete: () => void
   groupMembers?: Array<{ id: string; name: string }>
+  currency: string
 }
 
-export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVerificationProps) => {
+export const ReceiptVerification = ({ onComplete, groupMembers = [], currency }: ReceiptVerificationProps) => {
   const {
     receiptItems,
     updateReceiptItem,
@@ -50,7 +52,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
     const MAX_AMOUNT = 10000000
     if (!isNaN(price) && price > 0 && editName.trim()) {
       if (price > MAX_AMOUNT) {
-        toast.error(`Amount exceeds maximum limit of ₹${MAX_AMOUNT.toLocaleString()}`)
+        toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
         return
       }
       updateReceiptItem(itemId, {
@@ -138,7 +140,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <h3 className="font-semibold text-lg">{item.name}</h3>
-                        <p className="text-2xl font-bold">₹{item.price.toFixed(2)}</p>
+                        <p className="text-2xl font-bold">{formatMoney(item.price, currency)}</p>
                       </div>
                       <Button
                         variant="ghost"
@@ -171,7 +173,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
                     {isAssigned && (
                       <div className="pt-3 border-t-2 border-black">
                         <p className="text-sm font-medium text-muted-foreground">
-                          ₹{splitAmount.toFixed(2)} per person ({item.assignedUsers.length} {item.assignedUsers.length === 1 ? "person" : "people"})
+                          {formatMoney(splitAmount, currency)} per person ({item.assignedUsers.length} {item.assignedUsers.length === 1 ? "person" : "people"})
                         </p>
                       </div>
                     )}
@@ -217,7 +219,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
                   </div>
                   {isAssigned && assigningItem && (
                     <span className="text-sm font-semibold text-primary">
-                      ₹{calculateSplit(assigningItem).toFixed(2)}
+                      {formatMoney(calculateSplit(assigningItem), currency)}
                     </span>
                   )}
                 </div>
@@ -236,7 +238,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
         <CardContent className="p-4 space-y-2">
           <div className="flex justify-between text-sm">
             <span className="text-muted-foreground">Items Base Total:</span>
-            <span className="font-semibold">₹{totalAssigned.toFixed(2)}</span>
+            <span className="font-semibold">{formatMoney(totalAssigned, currency)}</span>
           </div>
 
           {(cgst > 0 || sgst > 0 || serviceCharge > 0 || tax > 0) && (
@@ -258,30 +260,30 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
               {cgst > 0 && (
                 <div className="flex justify-between text-xs">
                   <span>CGST:</span>
-                  <span>₹{cgst.toFixed(2)}</span>
+                  <span>{formatMoney(cgst, currency)}</span>
                 </div>
               )}
               {sgst > 0 && (
                 <div className="flex justify-between text-xs">
                   <span>SGST:</span>
-                  <span>₹{sgst.toFixed(2)}</span>
+                  <span>{formatMoney(sgst, currency)}</span>
                 </div>
               )}
               {serviceCharge > 0 && (
                 <div className="flex justify-between text-xs">
                   <span>Service Charge:</span>
-                  <span>₹{serviceCharge.toFixed(2)}</span>
+                  <span>{formatMoney(serviceCharge, currency)}</span>
                 </div>
               )}
               {tax > 0 && cgst === 0 && sgst === 0 && (
                 <div className="flex justify-between text-xs">
                   <span>Tax:</span>
-                  <span>₹{tax.toFixed(2)}</span>
+                  <span>{formatMoney(tax, currency)}</span>
                 </div>
               )}
               {allParticipants.length > 0 && !pricesIncludeTax && (
                 <div className="pt-1 text-[10px] text-muted-foreground text-center italic">
-                  +₹{extraPerPerson.toFixed(2)} tax/service burden added per participant
+                  +{formatMoney(extraPerPerson, currency)} tax/service burden added per participant
                 </div>
               )}
             </div>
@@ -289,7 +291,7 @@ export const ReceiptVerification = ({ onComplete, groupMembers = [] }: ReceiptVe
 
           <div className="flex justify-between items-center pt-1">
             <span className="font-bold text-lg">Total Amount:</span>
-            <span className="text-2xl font-black">₹{totalAmount.toFixed(2)}</span>
+            <span className="text-2xl font-black">{formatMoney(totalAmount, currency)}</span>
           </div>
         </CardContent>
       </Card>

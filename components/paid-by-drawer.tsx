@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
+import { currencySymbol } from "@/lib/currency"
 import { Input } from "@/components/ui/input"
 import { X, Check } from "lucide-react"
 import { cn } from "@/lib/utils"
@@ -10,6 +11,7 @@ interface PaidByDrawerProps {
   isOpen: boolean
   onClose: () => void
   members: string[]
+  currency: string
   selectedPayer: string | string[]
   onPayerChange: (payer: string | string[]) => void
 }
@@ -18,6 +20,7 @@ export const PaidByDrawer = ({
   isOpen,
   onClose,
   members,
+  currency,
   selectedPayer,
   onPayerChange,
 }: PaidByDrawerProps) => {
@@ -137,14 +140,14 @@ export const PaidByDrawer = ({
                     >
                       <label className="font-bold text-lg flex-1 truncate">{member}</label>
                       <div className="relative w-48 shrink-0">
-                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">₹</span>
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">{currencySymbol(currency)}</span>
                         <Input
                           type="text"
                           inputMode="decimal"
                           value={multiplePayers[member] || ""}
                           onChange={(e) => handleMultipleAmountChange(member, e.target.value)}
                           placeholder="0.00"
-                          className="pl-8 py-3 border-2 border-black text-lg font-bold rounded-lg focus-visible:ring-black w-full h-12"
+                          className="pl-11 py-3 border-2 border-black text-lg font-bold rounded-lg focus-visible:ring-black w-full h-12"
                         />
                       </div>
                     </div>

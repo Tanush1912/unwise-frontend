@@ -209,6 +209,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
             <BalancesView
               members={group.members}
               currentUserId={currentUserId}
+              currency={group.currency}
               debts={group.debts || []}
               summary={balancesData?.summary}
               isRefreshing={isFetching}
@@ -232,11 +233,12 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
               expenses={filteredExpenses}
               members={group.members}
               totalSpend={filteredTotalSpend}
+              currency={group.currency}
             />
           </TabsContent>
 
           <TabsContent value="trends" className="mt-0">
-            {activeTab === "trends" && <GroupChartsView expenses={filteredExpenses} />}
+            {activeTab === "trends" && <GroupChartsView expenses={filteredExpenses} currency={group.currency} />}
           </TabsContent>
 
           <TabsContent value="insights" className="mt-0">
@@ -257,6 +259,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
         <SettleUpDialog
           groupId={groupId}
           members={group.members}
+          currency={group.currency}
           isOpen={isSettleUpOpen}
           onClose={() => {
             setIsSettleUpOpen(false)

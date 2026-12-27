@@ -7,6 +7,8 @@ import { Users, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useGroups, Group, useDashboard, fetchGroupDetails, useGroupDetails, fetchExpenseDetails } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
+import { MoneyStack } from "./money-stack"
+import { DEFAULT_CURRENCY, formatMoney, sumByCurrency } from "@/lib/currency"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/contexts/auth-context"
@@ -64,19 +66,15 @@ export const GroupsView = () => {
     })
   }, [groupsData, dashboardData])
 
-  const { totalOwe, totalOwed, netBalance } = useMemo(() => {
-    let owe = 0
-    let owed = 0
-    groups.forEach(g => {
-      if (g.totalBalance > 0) owed += g.totalBalance
-      else if (g.totalBalance < 0) owe += Math.abs(g.totalBalance)
-    })
+  const { owe, owed, net } = useMemo(() => {
+    const balances = groups.map(g => ({ currency: g.currency, amount: g.totalBalance }))
     return {
-      totalOwe: owe,
-      totalOwed: owed,
-      netBalance: owed - owe
+      owe: sumByCurrency(balances.filter(b => b.amount < 0)),
+      owed: sumByCurrency(balances.filter(b => b.amount > 0)),
+      net: sumByCurrency(balances),
     }
   }, [groups])
+  const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
 
   if (groupsLoading || dashboardLoading) {
     return <DashboardLoading />
@@ -99,24 +97,25 @@ export const GroupsView = () => {
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Groups</h1>
             </div>
           </div>
-          <div className="flex items-center gap-6 overflow-hidden">
+          <div className="flex items-start gap-6 overflow-hidden">
             <div className="flex-1">
               <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Net Balance</p>
-              <p className={cn(
-                "text-2xl font-black leading-none",
-                netBalance > 0 ? "text-green-600" : netBalance < 0 ? "text-orange-600" : "text-black"
-              )}>
-                {netBalance >= 0 ? "+" : "-"}₹{Math.abs(netBalance).toFixed(2)}
+              <p className={cn("font-black leading-none", net.length > 1 ? "text-lg" : "text-2xl")}>
+                <MoneyStack amounts={net} emptyCurrency={emptyCurrency} signed colored />
               </p>
             </div>
             <div className="h-8 w-px bg-black opacity-10 shrink-0" />
             <div className="shrink-0">
               <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Owe</p>
-              <p className="text-xl font-bold text-orange-600 leading-none">₹{totalOwe.toFixed(2)}</p>
+              <p className={cn("font-bold text-orange-600 leading-none", owe.length > 1 ? "text-lg" : "text-xl")}>
+                <MoneyStack amounts={owe} emptyCurrency={emptyCurrency} />
+              </p>
             </div>
             <div className="shrink-0">
               <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Owed</p>
-              <p className="text-xl font-bold text-green-600 leading-none">₹{totalOwed.toFixed(2)}</p>
+              <p className={cn("font-bold text-green-600 leading-none", owed.length > 1 ? "text-lg" : "text-xl")}>
+                <MoneyStack amounts={owed} emptyCurrency={emptyCurrency} />
+              </p>
             </div>
           </div>
         </div>
@@ -267,7 +266,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group; index: number; onC
                           "text-[11px] font-black tabular-nums border-b-2 border-black/10 transition-colors group-hover:border-black/30",
                           isOwed ? "text-green-600" : "text-orange-600"
                         )}>
-                          ₹{debt.amount.toFixed(2)}
+                          {formatMoney(debt.amount, group.currency)}
                         </span>
                       </div>
                     </div>
@@ -292,7 +291,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group; index: number; onC
             "text-lg sm:text-xl font-black tabular-nums leading-none tracking-tighter text-center",
             group.totalBalance > 0 ? "text-green-600" : group.totalBalance < 0 ? "text-orange-600" : "text-black"
           )}>
-            ₹{Math.abs(group.totalBalance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            {formatMoney(group.totalBalance, group.currency)}
           </p>
         </div>
       </div>

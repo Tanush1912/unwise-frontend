@@ -5,6 +5,7 @@ import { Sparkles, Loader2, MessageSquareText, RefreshCcw } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 import { authFetch } from "@/lib/auth-fetch"
 import { Expense } from "@/hooks/use-groups"
+import { formatMoney } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 
@@ -105,7 +106,7 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                                 ? `${payer?.name || "Someone"} paid ${recipient?.name || "someone"}`
                                 : expense.description}
                         </h3>
-                        <p className="text-xs font-bold text-gray-500">₹{expense.amount.toFixed(2)}</p>
+                        <p className="text-xs font-bold text-gray-500">{formatMoney(expense.amount, expense.currency)}</p>
                     </div>
                 </div>
 

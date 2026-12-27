@@ -7,6 +7,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Trash2, Smile, Users, Plus, Loader2 } from "lucide-react"
 import { DashboardLoading } from "./dashboard-loading"
+import { MoneyStack } from "./money-stack"
+import { DEFAULT_CURRENCY, formatMoney, sumByCurrency } from "@/lib/currency"
 import { AddFriendDialog } from "./add-friend-dialog"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
@@ -42,17 +44,15 @@ export const FriendsView = () => {
     const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false)
     const [isRemoving, setIsRemoving] = useState(false)
 
-    const summary = useMemo(() => {
-        if (!friends) return { owedToYou: 0, youOwe: 0, net: 0 }
-        let owedToYou = 0
-        let youOwe = 0
-        friends.forEach(f => {
-            if (f.net_balance > 0) owedToYou += f.net_balance
-            if (f.net_balance < 0) youOwe += Math.abs(f.net_balance)
-        })
-
-        return { owedToYou, youOwe, net: owedToYou - youOwe }
+    const { owe, owed, net } = useMemo(() => {
+        const balances = (friends ?? []).flatMap(f => f.balances ?? [])
+        return {
+            owe: sumByCurrency(balances.filter(b => b.amount < 0)),
+            owed: sumByCurrency(balances.filter(b => b.amount > 0)),
+            net: sumByCurrency(balances),
+        }
     }, [friends])
+    const emptyCurrency = friends?.[0]?.groups[0]?.currency ?? DEFAULT_CURRENCY
 
     const handleDelete = () => {
         if (!friendToDelete) return
@@ -151,24 +151,25 @@ export const FriendsView = () => {
                             </Button>
                         )}
                     </div>
-                    <div className="flex items-center gap-6 overflow-hidden">
+                    <div className="flex items-start gap-6 overflow-hidden">
                         <div className="flex-1">
                             <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Net Balance</p>
-                            <p className={cn(
-                                "text-2xl font-black leading-none",
-                                summary.net > 0 ? "text-green-600" : summary.net < 0 ? "text-orange-600" : "text-black"
-                            )}>
-                                {summary.net >= 0 ? "+" : "-"}₹{Math.abs(summary.net).toFixed(2)}
+                            <p className={cn("font-black leading-none", net.length > 1 ? "text-lg" : "text-2xl")}>
+                              <MoneyStack amounts={net} emptyCurrency={emptyCurrency} signed colored />
                             </p>
                         </div>
                         <div className="h-8 w-px bg-black opacity-10 shrink-0" />
                         <div className="shrink-0">
                             <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Owe</p>
-                            <p className="text-xl font-bold text-orange-600 leading-none">₹{summary.youOwe.toFixed(2)}</p>
+                            <p className={cn("font-bold text-orange-600 leading-none", owe.length > 1 ? "text-lg" : "text-xl")}>
+                              <MoneyStack amounts={owe} emptyCurrency={emptyCurrency} />
+                            </p>
                         </div>
                         <div className="shrink-0">
                             <p className="text-[10px] font-black text-[#757575] uppercase tracking-wider mb-0.5">Owed</p>
-                            <p className="text-xl font-bold text-green-600 leading-none">₹{summary.owedToYou.toFixed(2)}</p>
+                            <p className={cn("font-bold text-green-600 leading-none", owed.length > 1 ? "text-lg" : "text-xl")}>
+                              <MoneyStack amounts={owed} emptyCurrency={emptyCurrency} />
+                            </p>
                         </div>
                     </div>
                 </div>
@@ -296,6 +297,10 @@ const FriendCard = ({
     const router = useRouter()
     const [isExpanded, setIsExpanded] = useState(false)
     const accentColor = useMemo(() => getAccentColor(friend.name), [friend.name])
+    const balances = sumByCurrency(friend.balances ?? [])
+    const owedToYou = balances.some(b => b.amount > 0)
+    const youOwe = balances.some(b => b.amount < 0)
+    const isMixed = owedToYou && youOwe
     const rotation = index % 2 === 0 ? "hover:rotate-1" : "hover:-rotate-1"
 
     return (
@@ -364,17 +369,17 @@ const FriendCard = ({
                                 </div>
                             )}
 
-                            {/* Status Badge */}
-                            <div className={cn(
-                                "h-6 flex items-center px-2 rounded-md border-2 border-black text-[9px] font-black uppercase tracking-widest shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] shrink-0",
-                                friend.net_balance > 0 ? "bg-green-100 text-green-800" :
-                                    friend.net_balance < 0 ? "bg-orange-100 text-orange-800" :
-                                        "bg-gray-100 text-gray-400 opacity-60"
-                            )}>
-                                {friend.net_balance > 0 ? "Owed to you" :
-                                    friend.net_balance < 0 ? "You owe" :
-                                        "Settled"}
-                            </div>
+                            {/* Status Badge. Hidden when you owe in one currency and are owed in another. */}
+                            {!isMixed && (
+                                <div className={cn(
+                                    "h-6 flex items-center px-2 rounded-md border-2 border-black text-[9px] font-black uppercase tracking-widest shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] shrink-0",
+                                    owedToYou ? "bg-green-100 text-green-800" :
+                                        youOwe ? "bg-orange-100 text-orange-800" :
+                                            "bg-gray-100 text-gray-400 opacity-60"
+                                )}>
+                                    {owedToYou ? "Owed to you" : youOwe ? "You owe" : "Settled"}
+                                </div>
+                            )}
                         </div>
 
                         {/* Shared Groups & Breakdown Tree - Collapsible */}
@@ -430,7 +435,7 @@ const FriendCard = ({
                                                                     "text-[11px] font-black tabular-nums shrink-0 border-b-2 border-black/5 transition-colors group-hover:border-black/30",
                                                                     amount > 0 ? "text-green-600" : "text-orange-600"
                                                                 )}>
-                                                                    ₹{Math.abs(amount).toFixed(2)}
+                                                                    {formatMoney(amount, balance?.currency ?? group.currency)}
                                                                 </span>
                                                             )}
                                                         </div>
@@ -451,15 +456,17 @@ const FriendCard = ({
                 >
                     <p className={cn(
                         "text-[9px] font-black uppercase tracking-[0.1em] mb-1 opacity-50 text-center",
-                        friend.net_balance > 0 ? "text-green-700" : friend.net_balance < 0 ? "text-orange-700" : "text-gray-500"
+                        isMixed ? "text-gray-500" : owedToYou ? "text-green-700" : youOwe ? "text-orange-700" : "text-gray-500"
                     )}>
                         Balance
                     </p>
-                    <p className={cn(
-                        "text-lg sm:text-xl font-black tabular-nums leading-none tracking-tighter text-center",
-                        friend.net_balance > 0 ? "text-green-600" : friend.net_balance < 0 ? "text-orange-600" : "text-black"
-                    )}>
-                        ₹{Math.abs(friend.net_balance).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    <p className={cn("font-black tabular-nums tracking-tighter text-center", balances.length > 1 ? "text-base leading-snug" : "text-lg sm:text-xl leading-none")}>
+                        <MoneyStack
+                            amounts={balances}
+                            emptyCurrency={friend.groups[0]?.currency ?? DEFAULT_CURRENCY}
+                            signed={isMixed}
+                            colored
+                        />
                     </p>
                 </div>
 

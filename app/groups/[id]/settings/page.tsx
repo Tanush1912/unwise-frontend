@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, useAddPlaceholderMember } from "@/hooks/use-groups"
+import { useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, useUpdateGroupCurrency, useAddPlaceholderMember } from "@/hooks/use-groups"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -40,6 +40,8 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
+import { CURRENCIES, formatMoney } from "@/lib/currency"
+import { CurrencySelect } from "@/components/currency-select"
 import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { AddGroupMemberDialog } from "@/components/add-group-member-dialog"
@@ -61,6 +63,7 @@ export default function GroupSettingsPage() {
     const removeMemberAction = useRemoveMember(groupId)
     const deleteGroupAction = useDeleteGroup()
     const updateGroupAction = useUpdateGroup(groupId)
+    const updateCurrencyAction = useUpdateGroupCurrency(groupId)
     const handleError = useApiErrorHandler()
     const { uploadAvatar, isUploading: isUploadingAvatar } = useAvatarUpload()
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -284,6 +287,22 @@ export default function GroupSettingsPage() {
         }
     }
 
+    const handleCurrencyChange = (currency: string) => {
+        const previous = group.currency
+        updateCurrencyAction.mutate(currency, {
+            onSuccess: () => {
+                const name = CURRENCIES.find((c) => c.code === currency)?.name
+                toast.success(`Now in ${name}. Amounts stay the same.`, {
+                    action: {
+                        label: "Undo",
+                        onClick: () => updateCurrencyAction.mutate(previous, { onError: (error) => handleError(error) }),
+                    },
+                })
+            },
+            onError: (error) => handleError(error),
+        })
+    }
+
     const getInitials = (name: string) => {
         return name
             .split(" ")
@@ -364,6 +383,16 @@ export default function GroupSettingsPage() {
                     </Button>
                 </div>
 
+                <div className="bg-white border-4 border-black rounded-3xl p-5 flex items-center justify-between gap-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                    <label htmlFor="currency" className="text-lg font-bold">Currency</label>
+                    <CurrencySelect
+                        id="currency"
+                        value={updateCurrencyAction.isPending ? updateCurrencyAction.variables : group.currency}
+                        onChange={handleCurrencyChange}
+                        className="w-auto font-bold"
+                    />
+                </div>
+
                 {/* Group Members Section */}
                 <div className="space-y-4">
                     <h3 className="text-xl font-black text-[#424242]">Group members</h3>
@@ -436,7 +465,7 @@ export default function GroupSettingsPage() {
                                                 "text-xl font-black",
                                                 owed ? "text-[#3E7C61]" : owes ? "text-[#E53935]" : "text-black"
                                             )}>
-                                                ₹{Math.abs(member.balance).toFixed(2)}
+                                                {formatMoney(member.balance, group.currency)}
                                             </p>
                                         </div>
                                         {member.is_placeholder && (
@@ -734,6 +763,7 @@ export default function GroupSettingsPage() {
 
             {/* Splitwise Import Dialog */}
             <SplitwiseImportDialog
+                currency={group.currency}
                 groupId={groupId}
                 members={group.members}
                 isOpen={isImportDialogOpen}

@@ -10,6 +10,7 @@ import {
     DialogDescription,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { formatMoney } from "@/lib/currency"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
     Select,
@@ -50,6 +51,7 @@ interface ImportResponse {
 
 interface SplitwiseImportDialogProps {
     groupId: string
+    currency: string
     members: Member[]
     isOpen: boolean
     onClose: () => void
@@ -59,6 +61,7 @@ type Step = "upload" | "preview" | "mapping" | "importing" | "success"
 
 export const SplitwiseImportDialog = ({
     groupId,
+    currency,
     members,
     isOpen,
     onClose,
@@ -289,7 +292,7 @@ export const SplitwiseImportDialog = ({
                     <p className="text-[10px] font-bold text-muted-foreground uppercase">Payments</p>
                 </div>
                 <div className="flex-1 bg-gray-100 border-2 border-black rounded-lg p-2 text-center min-w-0 overflow-hidden">
-                    <p className="text-lg font-black truncate">₹{(previewData?.total_amount || 0).toFixed(0)}</p>
+                    <p className="text-lg font-black truncate">{formatMoney(previewData?.total_amount || 0, currency, 0)}</p>
                     <p className="text-[10px] font-bold text-muted-foreground uppercase">Total</p>
                 </div>
             </div>

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { useExpenseStore } from "@/store/expense-store"
+import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -13,9 +14,10 @@ interface ExpenseReviewProps {
   onBack?: () => void
   groupMembers?: Array<{ id: string; name: string }>
   currentUserId?: string
+  currency: string
 }
 
-export const ExpenseReview = ({ onSubmit, onBack, groupMembers = [], currentUserId }: ExpenseReviewProps) => {
+export const ExpenseReview = ({ onSubmit, onBack, groupMembers = [], currentUserId, currency }: ExpenseReviewProps) => {
   const {
     receiptItems,
     totalAmount,
@@ -127,14 +129,14 @@ export const ExpenseReview = ({ onSubmit, onBack, groupMembers = [], currentUser
               <div key={item.id} className="border-b-2 border-black pb-3 last:border-0">
                 <div className="flex justify-between mb-2">
                   <span className="font-medium">{item.name}</span>
-                  <span className="font-semibold">₹{item.price.toFixed(2)}</span>
+                  <span className="font-semibold">{formatMoney(item.price, currency)}</span>
                 </div>
                 {item.assignedUsers.length > 0 && (
                   <div className="text-sm text-muted-foreground pl-2">
                     {item.assignedUsers.map((userId) => (
                       <div key={userId} className="flex justify-between">
                         <span>{getUserName(userId)}:</span>
-                        <span>₹{splitAmount.toFixed(2)}</span>
+                        <span>{formatMoney(splitAmount, currency)}</span>
                       </div>
                     ))}
                   </div>
@@ -150,7 +152,7 @@ export const ExpenseReview = ({ onSubmit, onBack, groupMembers = [], currentUser
           <div className="space-y-2">
             <div className="flex justify-between">
               <span className="font-semibold">Total Amount:</span>
-              <span className="font-bold text-lg">₹{totalAmount.toFixed(2)}</span>
+              <span className="font-bold text-lg">{formatMoney(totalAmount, currency)}</span>
             </div>
             {Object.keys(userTotals).length > 0 && (
               <div className="pt-2 border-t-2 border-black space-y-1">
@@ -158,7 +160,7 @@ export const ExpenseReview = ({ onSubmit, onBack, groupMembers = [], currentUser
                 {Object.entries(userTotals).map(([userId, amount]) => (
                   <div key={userId} className="flex justify-between text-sm">
                     <span>{getUserName(userId)}:</span>
-                    <span className="font-semibold">₹{amount.toFixed(2)}</span>
+                    <span className="font-semibold">{formatMoney(amount, currency)}</span>
                   </div>
                 ))}
               </div>

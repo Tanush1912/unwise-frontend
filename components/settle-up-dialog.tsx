@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { currencySymbol, formatMoney } from "@/lib/currency"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -34,6 +35,7 @@ interface Member {
 interface SettleUpDialogProps {
   groupId: string
   members: Member[]
+  currency: string
   isOpen: boolean
   onClose: () => void
   prefillPayerId?: string
@@ -45,6 +47,7 @@ interface SettleUpDialogProps {
 export const SettleUpDialog = ({
   groupId,
   members,
+  currency,
   isOpen,
   onClose,
   prefillPayerId,
@@ -89,7 +92,7 @@ export const SettleUpDialog = ({
     }
 
     if (numAmount > MAX_AMOUNT) {
-      toast.error(`Amount exceeds maximum limit of ₹${MAX_AMOUNT.toLocaleString()}`)
+      toast.error(`Amount exceeds maximum limit of ${formatMoney(MAX_AMOUNT, currency, 0)}`)
       return
     }
 
@@ -253,7 +256,7 @@ export const SettleUpDialog = ({
           <div className="space-y-2">
             <Label htmlFor="amount" className="text-sm font-bold">Amount</Label>
             <div className="relative text-center">
-              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-black text-black">₹</span>
+              <span className="absolute left-4 top-1/2 -translate-y-1/2 text-2xl font-black text-black">{currencySymbol(currency)}</span>
               <Input
                 id="amount"
                 type="number"
@@ -262,7 +265,7 @@ export const SettleUpDialog = ({
                 onChange={(e) => setAmount(e.target.value)}
                 step="0.01"
                 min="0"
-                className="pl-10 pr-4 py-4 text-2xl font-black text-center border-2 border-black h-auto"
+                className="px-14 py-4 text-2xl font-black text-center border-2 border-black h-auto"
               />
             </div>
           </div>

@@ -2,6 +2,7 @@
 
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { formatMoney } from "@/lib/currency"
 import { Plus } from "lucide-react"
 
 interface Member {
@@ -30,6 +31,7 @@ interface BalanceSummary {
 interface BalancesViewProps {
   members: Member[]
   currentUserId: string
+  currency: string
   debts?: Debt[]
   summary?: BalanceSummary
   onSettleUp: (payer: { id: string; name: string }, recipient: { id: string; name: string }, amount: number) => void
@@ -40,6 +42,7 @@ interface BalancesViewProps {
 export const BalancesView = ({
   members,
   currentUserId,
+  currency,
   debts: pairwiseDebts = [],
   onSettleUp,
   onRecordPayment,
@@ -98,13 +101,13 @@ export const BalancesView = ({
                     {member.balance > 0 ? (
                       <>
                         <span className="font-medium text-muted-foreground px-1"> {isMe ? "get back" : "gets back"} </span>
-                        <span className="text-green-600 font-black tracking-tight">₹{member.balance.toFixed(2)}</span>
+                        <span className="text-green-600 font-black tracking-tight">{formatMoney(member.balance, currency)}</span>
                         <span className="font-medium text-muted-foreground px-1"> in total </span>
                       </>
                     ) : member.balance < 0 ? (
                       <>
                         <span className="font-medium text-muted-foreground px-1"> {isMe ? "owe" : "owes"} </span>
-                        <span className="text-orange-600 font-black tracking-tight">₹{Math.abs(member.balance).toFixed(2)}</span>
+                        <span className="text-orange-600 font-black tracking-tight">{formatMoney(member.balance, currency)}</span>
                         <span className="font-medium text-muted-foreground px-1"> in total </span>
                       </>
                     ) : (
@@ -137,7 +140,7 @@ export const BalancesView = ({
                           <p className="text-sm">
                             <span className="font-bold">{debt.from_user.id === currentUserId ? "You" : debt.from_user.name}</span>
                             <span className="text-muted-foreground">{debt.from_user.id === currentUserId ? " owe " : " owes "}</span>
-                            <span className="text-green-600 font-bold">₹{debt.amount.toFixed(2)}</span>
+                            <span className="text-green-600 font-bold">{formatMoney(debt.amount, currency)}</span>
                             <span className="text-muted-foreground"> to </span>
                             <span className="font-semibold">{member.id === currentUserId ? "you" : member.name}</span>
                           </p>
@@ -184,7 +187,7 @@ export const BalancesView = ({
                           <p className="text-sm">
                             <span className="font-bold">{member.id === currentUserId ? "You" : member.name}</span>
                             <span className="text-muted-foreground">{member.id === currentUserId ? " owe " : " owes "}</span>
-                            <span className="text-orange-600 font-bold">₹{debt.amount.toFixed(2)}</span>
+                            <span className="text-orange-600 font-bold">{formatMoney(debt.amount, currency)}</span>
                             <span className="text-muted-foreground"> to </span>
                             <span className="font-semibold">{debt.to_user.id === currentUserId ? "you" : debt.to_user.name}</span>
                           </p>

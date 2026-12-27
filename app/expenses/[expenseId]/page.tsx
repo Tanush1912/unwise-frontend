@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { useQueryClient } from "@tanstack/react-query"
 import { useExpenseDetails, useDeleteExpense } from "@/hooks/use-groups"
+import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
 import { ExpenseChat } from "@/components/expense-chat"
@@ -193,7 +194,7 @@ export default function ExpensePage() {
                                 <span className="text-2xl">🧾</span>
                             </div>
                             <h2 className="text-2xl font-bold leading-tight">{expense.description}</h2>
-                            <p className="text-4xl font-black">₹{expense.amount.toFixed(2)}</p>
+                            <p className="text-4xl font-black">{formatMoney(expense.amount, expense.currency)}</p>
                             <div className="inline-block px-3 py-1 bg-gray-100 border border-black rounded-full text-sm font-medium">
                                 Paid by <span className="font-bold">{expense.paidBy.name}</span>
                             </div>
@@ -219,7 +220,7 @@ export default function ExpensePage() {
                                             </div>
                                             <span className="font-bold">{split.userName}</span>
                                         </div>
-                                        <span className="font-bold">₹{split.amount.toFixed(2)}</span>
+                                        <span className="font-bold">{formatMoney(split.amount, expense.currency)}</span>
                                     </div>
                                 ))}
                             </div>
@@ -278,6 +279,7 @@ export default function ExpensePage() {
                     <SettleUpDialog
                         groupId={groupId}
                         members={groupMembers}
+                        currency={expense.currency}
                         isOpen={showSettleDialog}
                         onClose={() => {
                             setShowSettleDialog(false)

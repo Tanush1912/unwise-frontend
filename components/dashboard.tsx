@@ -23,6 +23,8 @@ import { cn } from "@/lib/utils"
 import { useDashboard, DashboardResponse, fetchGroups, fetchGroupDetails, fetchExpenseDetails } from "@/hooks/use-groups"
 import { fetchFriends } from "@/hooks/use-friends"
 import { DashboardLoading } from "./dashboard-loading"
+import { MoneyStack } from "./money-stack"
+import { CurrencyAmount, DEFAULT_CURRENCY, formatMoney, sumByCurrency } from "@/lib/currency"
 import { useEffect, useMemo } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 
@@ -124,18 +126,12 @@ export const Dashboard = () => {
     }
   }, [user?.id, queryClient, data?.recent_activity])
 
-  const { totalOwe, totalOwed, netBalance } = useMemo(() => {
-    const groups = data?.groups || []
-    let owe = 0
-    let owed = 0
-    groups.forEach(g => {
-      if (g.my_balance_in_group > 0) owed += g.my_balance_in_group
-      else if (g.my_balance_in_group < 0) owe += Math.abs(g.my_balance_in_group)
-    })
+  const { owe, owed, net } = useMemo(() => {
+    const balances = (data?.groups || []).map(g => ({ currency: g.currency, amount: g.my_balance_in_group }))
     return {
-      totalOwe: owe,
-      totalOwed: owed,
-      netBalance: owed - owe
+      owe: sumByCurrency(balances.filter(b => b.amount < 0)),
+      owed: sumByCurrency(balances.filter(b => b.amount > 0)),
+      net: sumByCurrency(balances),
     }
   }, [data?.groups])
 
@@ -171,6 +167,10 @@ export const Dashboard = () => {
       .toUpperCase()
       .slice(0, 2)
   }
+
+  const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
+  const joinMoney = (amounts: CurrencyAmount[]) =>
+    amounts.map(({ currency, amount }) => formatMoney(amount, currency)).join(" + ") || formatMoney(0, emptyCurrency)
 
   const isEverythingEmpty = groups.length === 0 && recent_activity.length === 0
 
@@ -249,15 +249,15 @@ export const Dashboard = () => {
         >
           <div className="text-center">
             <p className="text-sm font-semibold text-muted-foreground mb-2">Total Balance</p>
-            <p className="text-5xl font-bold text-black mb-6">
-              {netBalance >= 0 ? "+" : ""}₹{(Number(netBalance) || 0).toFixed(2)}
+            <p className={cn("font-bold text-black mb-6", net.length > 1 ? "text-3xl" : "text-5xl")}>
+              <MoneyStack amounts={net} emptyCurrency={emptyCurrency} signed />
             </p>
-            <div className="flex items-center justify-center gap-4">
+            <div className="flex flex-wrap items-center justify-center gap-4">
               <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
-                You owe: ₹{(Number(totalOwe) || 0).toFixed(2)}
+                You owe: {joinMoney(owe)}
               </span>
               <span className="px-4 py-2 bg-gray-100 border-2 border-black rounded-lg text-xs font-semibold text-black">
-                Owed: ₹{(Number(totalOwed) || 0).toFixed(2)}
+                Owed: {joinMoney(owed)}
               </span>
             </div>
           </div>
@@ -358,7 +358,7 @@ export const Dashboard = () => {
                     <p className="font-bold text-base mb-1 truncate text-black">{activity.description}</p>
                     <div className="flex items-center gap-2">
                       <p className="text-xs text-muted-foreground">
-                        {(activity?.action_text || "").replace(/\$/g, "₹")}
+                        {activity.action_text}
                       </p>
                     </div>
                     <p className="text-xs text-muted-foreground">
@@ -370,7 +370,7 @@ export const Dashboard = () => {
 
                   <div className="text-right shrink-0">
                     <p className="font-bold text-lg text-black">
-                      {isExpense ? "-" : "+"}₹{(Number(activity?.amount) || 0).toFixed(2)}
+                      {isExpense ? "-" : "+"}{formatMoney(activity.amount, activity.currency)}
                     </p>
                   </div>
                 </div>

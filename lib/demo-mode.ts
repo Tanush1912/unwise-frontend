@@ -6,6 +6,8 @@
 // auth can never succeed. Activated by ?demo=true (persisted for the
 // session so in-app navigation keeps working).
 
+import { formatMoney } from "./currency"
+
 const DEMO_FLAG = "unwise-demo"
 
 export const isDemoMode = (): boolean => {
@@ -51,6 +53,7 @@ interface DemoTx {
   id: string
   description: string
   total_amount: number
+  currency: string
   paid_by_user: { id: string; name: string; email: string }
   date: string
   date_iso: string
@@ -85,6 +88,7 @@ function makeTx(opts: {
   type?: string
   category?: string
   explanation?: string
+  currency?: string
 }): DemoTx {
   const share = Math.round((opts.amount / opts.splitWith.length) * 100) / 100
   const isPayer = opts.paidBy.id === ME.id
@@ -94,6 +98,7 @@ function makeTx(opts: {
     id: txId(),
     description: opts.description,
     total_amount: opts.amount,
+    currency: opts.currency || "GBP",
     paid_by_user: { id: opts.paidBy.id, name: opts.paidBy.name, email: opts.paidBy.email },
     // ISO yyyy-MM-dd — components use this for grouping keys and parseISO.
     date: opts.when.slice(0, 10),
@@ -125,7 +130,7 @@ const flatTxs: DemoTx[] = [
     groupId: "g-flat",
     category: "Groceries",
     explanation:
-      "You paid ₹86.40 and split it equally three ways. Maya and Arjun each owe you ₹28.80 for their shares.",
+      "You paid £86.40 and split it equally three ways. Maya and Arjun each owe you £28.80 for their shares.",
   }),
   makeTx({
     description: "Electricity bill — October",
@@ -167,6 +172,7 @@ const tripTxs: DemoTx[] = [
     splitWith: [ME, MAYA, SOFIA],
     when: daysAgo(12),
     groupId: "g-trip",
+    currency: "EUR",
     category: "Travel",
   }),
   makeTx({
@@ -176,9 +182,10 @@ const tripTxs: DemoTx[] = [
     splitWith: [ME, MAYA, SOFIA],
     when: daysAgo(10, 21),
     groupId: "g-trip",
+    currency: "EUR",
     category: "Food & Drink",
     explanation:
-      "You covered dinner (₹96.75) for the three of you. Maya and Sofia each owe you ₹32.25.",
+      "You covered dinner (€96.75) for the three of you. Maya and Sofia each owe you €32.25.",
   }),
   makeTx({
     description: "Tram tickets + museums",
@@ -187,6 +194,7 @@ const tripTxs: DemoTx[] = [
     splitWith: [ME, MAYA, SOFIA],
     when: daysAgo(9, 15),
     groupId: "g-trip",
+    currency: "EUR",
     category: "Entertainment",
   }),
 ]
@@ -196,6 +204,7 @@ const store = {
     {
       id: "g-flat",
       name: "Flat 4B",
+      default_currency: "GBP",
       total_balance: 14.75,
       total_spend: 206.3,
       has_debts: true,
@@ -213,6 +222,7 @@ const store = {
     {
       id: "g-trip",
       name: "Lisbon Trip",
+      default_currency: "EUR",
       total_balance: -32.1,
       total_spend: 425.25,
       has_debts: true,
@@ -284,6 +294,7 @@ export async function resolveDemoRequest(
       groups: store.groups.map((g) => ({
         id: g.id,
         name: g.name,
+        currency: g.default_currency,
         my_balance_in_group: g.total_balance,
         last_activity_at: g.transactions[0]?.date_iso || daysAgo(1),
       })),
@@ -294,11 +305,12 @@ export async function resolveDemoRequest(
           id: tx.id,
           description: tx.description,
           amount: tx.total_amount,
+          currency: tx.currency,
           type: tx.type === "PAYMENT" ? "PAYMENT" : "EXPENSE",
           action_text:
             tx.paid_by_user.id === ME.id
-              ? `You paid ₹${tx.total_amount.toFixed(2)}`
-              : `${tx.paid_by_user.name} paid ₹${tx.total_amount.toFixed(2)}`,
+              ? `You paid ${formatMoney(tx.total_amount, tx.currency)}`
+              : `${tx.paid_by_user.name} paid ${formatMoney(tx.total_amount, tx.currency)}`,
           created_at: tx.created_at,
           date: tx.date_iso.split("T")[0],
         })),
@@ -314,6 +326,12 @@ export async function resolveDemoRequest(
     if (!sub && method === "GET") {
       const { transactions: _t, debts: _d, ...g } = group
       return json(g)
+    }
+    if (sub === "currency") {
+      const { currency } = JSON.parse(String(options.body))
+      group.default_currency = currency
+      group.transactions.forEach((tx) => { tx.currency = currency })
+      return json({ success: true })
     }
     if (sub === "balances") {
       const owedToMe = group.debts
@@ -353,7 +371,7 @@ export async function resolveDemoRequest(
       explanation:
         tx?.explanation ||
         (tx
-          ? `${tx.paid_by_user.name === ME.name ? "You" : tx.paid_by_user.name} paid ₹${tx.total_amount.toFixed(2)} for "${tx.description}", split equally between ${tx.splits.length} people (₹${tx.splits[0]?.amount.toFixed(2)} each).`
+          ? `${tx.paid_by_user.name === ME.name ? "You" : tx.paid_by_user.name} paid ${formatMoney(tx.total_amount, tx.currency)} for "${tx.description}", split equally between ${tx.splits.length} people (${formatMoney(tx.splits[0]?.amount, tx.currency)} each).`
           : "This is a demo expense — in the real product this explanation is generated by AI from the receipt and split data."),
     })
   }
@@ -385,6 +403,7 @@ export async function resolveDemoRequest(
         splitWith: group.members.map((m) => ({ id: m.id, name: m.name, email: m.email })),
         when: new Date().toISOString(),
         groupId: group.id,
+        currency: group.default_currency,
       })
       group.transactions.unshift(tx)
       return json(tx, 201)
@@ -399,25 +418,25 @@ export async function resolveDemoRequest(
         id: MAYA.id,
         name: MAYA.name,
         email: MAYA.email,
-        net_balance: 24.5,
-        groups: store.groups.map((g) => ({ id: g.id, name: g.name, avatar_url: null })),
-        group_balances: [{ group_id: "g-flat", group_name: "Flat 4B", amount: 24.5 }],
+        balances: [{ currency: "GBP", amount: 24.5 }],
+        groups: store.groups.map((g) => ({ id: g.id, name: g.name, avatar_url: null, currency: g.default_currency })),
+        group_balances: [{ group_id: "g-flat", group_name: "Flat 4B", currency: "GBP", amount: 24.5 }],
       },
       {
         id: ARJUN.id,
         name: ARJUN.name,
         email: ARJUN.email,
-        net_balance: -9.75,
-        groups: [{ id: "g-flat", name: "Flat 4B", avatar_url: null }],
-        group_balances: [{ group_id: "g-flat", group_name: "Flat 4B", amount: -9.75 }],
+        balances: [{ currency: "GBP", amount: -9.75 }],
+        groups: [{ id: "g-flat", name: "Flat 4B", avatar_url: null, currency: "GBP" }],
+        group_balances: [{ group_id: "g-flat", group_name: "Flat 4B", currency: "GBP", amount: -9.75 }],
       },
       {
         id: SOFIA.id,
         name: SOFIA.name,
         email: SOFIA.email,
-        net_balance: -32.1,
-        groups: [{ id: "g-trip", name: "Lisbon Trip", avatar_url: null }],
-        group_balances: [{ group_id: "g-trip", group_name: "Lisbon Trip", amount: -32.1 }],
+        balances: [{ currency: "EUR", amount: -32.1 }],
+        groups: [{ id: "g-trip", name: "Lisbon Trip", avatar_url: null, currency: "EUR" }],
+        group_balances: [{ group_id: "g-trip", group_name: "Lisbon Trip", currency: "EUR", amount: -32.1 }],
       },
     ])
   }
