@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
 import { CurrencySelect } from "@/components/currency-select"
 import { VoiceAssignButton } from "@/components/voice-assign-button"
-import { formatMoney, MAX_AMOUNT } from "@/lib/currency"
+import { formatMoney, formatSigned, MAX_AMOUNT } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -156,7 +156,7 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
                     <div className="flex items-start justify-between">
                       <div className="flex-1">
                         <h3 className="font-semibold text-lg">{item.name}</h3>
-                        <p className="text-2xl font-bold">{formatMoney(item.price, currency)}</p>
+                        <p className="text-2xl font-bold">{formatSigned(item.price, currency)}</p>
                       </div>
                       <Button
                         variant="ghost"
@@ -189,7 +189,7 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
                     {isAssigned && (
                       <div className="pt-3 border-t-2 border-black">
                         <p className="text-sm font-medium text-muted-foreground">
-                          {formatMoney(splitAmount, currency)} per person ({item.assignedUsers.length} {item.assignedUsers.length === 1 ? "person" : "people"})
+                          {formatSigned(splitAmount, currency)} per person ({item.assignedUsers.length} {item.assignedUsers.length === 1 ? "person" : "people"})
                         </p>
                       </div>
                     )}

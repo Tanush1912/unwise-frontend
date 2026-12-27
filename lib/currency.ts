@@ -66,6 +66,9 @@ export const formatMoney = (amount: number, code: string, decimals = 2) => {
   })
 }
 
+/** For receipt lines, where a discount is negative. */
+export const formatSigned = (amount: number, code: string) => (amount < 0 ? "-" : "") + formatMoney(amount, code)
+
 /** Adds amounts up per currency. There are no exchange rates, so ₹ and € never mix. */
 export const sumByCurrency = (amounts: CurrencyAmount[]): CurrencyAmount[] => {
   const totals = new Map<string, number>()

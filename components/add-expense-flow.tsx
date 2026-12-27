@@ -36,6 +36,7 @@ import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
 
 interface SavedExpense {
+  updated_at: string
   description: string
   total_amount: number
   currency: string
@@ -135,6 +136,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
     gcTime: 0,
   })
   const [isLoaded, setIsLoaded] = useState(!expenseId)
+  // Kept when saving is tried again, so a lost connection cannot add the expense twice.
+  const [newId] = useState(() => crypto.randomUUID())
+  /** The items as loaded. While these and the total are untouched, so is everyone's share. */
+  const loadedItemsRef = useRef("")
 
   useEffect(() => resetReceipt, [resetReceipt])
 
@@ -165,6 +170,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
       pricesIncludeTax: items.reduce((sum, item) => sum + item.price, 0) >= savedExpense.total_amount - 0.005,
     })
     if (savedExpense.split_method === "ITEMIZED" && hasAssignments) {
+      loadedItemsRef.current = JSON.stringify(items)
       setIsItemized(true)
       setReceiptStep("verify")
     }
@@ -179,16 +185,16 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
   const members = useMemo(() => {
     const current = detailsData?.group.members ?? []
     const isRepeated = (name: string) => current.filter((m) => m.name === name).length > 1
-    const list = current.map((m) => ({
+    const list = current.map((m, i) => ({
       id: m.id,
-      name: isRepeated(m.name) ? `${m.name} (${m.is_placeholder ? "guest" : m.email})` : m.name,
+      name: !isRepeated(m.name) ? m.name :
+        m.is_placeholder ? `${m.name} (guest ${i + 1})` : `${m.name} (${m.email})`,
     }))
     // People who left the group stay on the expenses they were part of.
     const involved = [...(savedExpense?.payers ?? []), ...(savedExpense?.splits ?? [])].map((p) => p.user_id)
     const left = Array.from(new Set(involved)).filter((id) => !current.some((m) => m.id === id))
     return [...list, ...left.map((id) => ({ id, name: "Someone who left" }))]
   }, [detailsData, savedExpense])
-  const currentMemberIds = useMemo(() => detailsData?.group.members.map((m) => m.id) ?? [], [detailsData])
 
   const defaultCurrency = detailsData?.group.currency ?? DEFAULT_CURRENCY
   const currency = pickedCurrency ?? (internalGroupId && lastCurrency.get(internalGroupId, defaultCurrency)) ?? defaultCurrency
@@ -257,7 +263,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
       setIsReceiptOpen(true)
       return
     }
-    const shares = isItemized ? receiptShares(receiptItems, total) : splitShares(split, total, currentMemberIds)
+    // Working the shares out again could change them: claiming a placeholder adds two people's
+    // shares together, which the items alone do not show.
+    const isUntouchedReceipt = isItemized && total === savedExpense?.total_amount && JSON.stringify(receiptItems) === loadedItemsRef.current
+    const shares = isUntouchedReceipt ? loadSplit({ ...savedExpense, split_method: "EXACT_AMOUNT" }).amounts :
+      isItemized ? receiptShares(receiptItems, total) : splitShares(split, total, members.map((m) => m.id))
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
       openSplit()
@@ -266,7 +276,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
 
     const { tax, cgst, sgst, serviceCharge, receiptImageUrl } = useExpenseStore.getState()
     // An old receipt without assignments stays a receipt as long as its amounts are untouched.
-    const isOldReceipt = savedExpense?.split_method === "ITEMIZED" && !isItemized && total === savedExpense.total_amount
+    const isOldReceipt = savedExpense?.split_method === "ITEMIZED" && !loadedItemsRef.current && total === savedExpense.total_amount
     const keepsReceipt = isItemized || isOldReceipt
     const date = pickedDate ?? (expenseId ? null : new Date())
 
@@ -276,6 +286,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId }: { groupId
       const response = await authFetch(expenseId ? `/api/expenses/${expenseId}` : "/api/expenses", {
         method: expenseId ? "PUT" : "POST",
         body: JSON.stringify({
+          ...(savedExpense ? { version: savedExpense.updated_at } : { id: newId }),
           group_id: internalGroupId,
           total_amount: total,
           currency,

@@ -49,7 +49,8 @@ export default function ExpensePage() {
     const [showReceiptLightbox, setShowReceiptLightbox] = useState(false)
     const [isDeleting, setIsDeleting] = useState(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
-    const [showSettleDialog, setShowSettleDialog] = useState(false)
+    /** The payment being edited, as loaded when Edit was tapped. */
+    const [payment, setPayment] = useState<Pick<React.ComponentProps<typeof SettleUpDialog>, "prefill" | "editing"> | null>(null)
     const [groupMembers, setGroupMembers] = useState<GroupMember[]>([])
     const [groupId, setGroupId] = useState<string>("")
 
@@ -76,12 +77,21 @@ export default function ExpensePage() {
                 const groupData = await groupRes.json()
 
                 setGroupId(expenseData.group_id)
-                setGroupMembers(groupData.members?.map((m: any) => ({
+                const payerId = expenseData.payers[0].user_id
+                const recipientId = expenseData.splits[0].user_id
+                const members: GroupMember[] = (groupData.members ?? []).map((m: any) => ({
                     id: m.id,
                     name: m.name || m.email,
                     avatar_url: m.avatar_url
-                })) || [])
-                setShowSettleDialog(true)
+                }))
+                for (const id of [payerId, recipientId]) {
+                    if (!members.some((m) => m.id === id)) members.push({ id, name: "Someone who left" })
+                }
+                setGroupMembers(members)
+                setPayment({
+                    prefill: { payerId, recipientId, amount: expenseData.total_amount, currency: expenseData.currency },
+                    editing: { id: expense.id, version: expenseData.updated_at, description: expenseData.description },
+                })
                 return
             }
 
@@ -187,7 +197,11 @@ export default function ExpensePage() {
                             <h2 className="text-2xl font-bold leading-tight">{expense.description}</h2>
                             <p className="text-4xl font-black">{formatMoney(expense.amount, expense.currency)}</p>
                             <div className="inline-block px-3 py-1 bg-gray-100 border border-black rounded-full text-sm font-medium">
-                                Paid by <span className="font-bold">{expense.paidBy.name}</span>
+                                Paid by <span className="font-bold">
+                                    {expense.payers.length > 1
+                                        ? expense.payers.map((p) => `${p.userName} (${formatMoney(p.amount, expense.currency)})`).join(", ")
+                                        : expense.paidBy.name}
+                                </span>
                             </div>
                         </div>
 
@@ -266,23 +280,17 @@ export default function ExpensePage() {
                 )}
 
                 {/* Settle Up Dialog for editing repayments */}
-                {expense && showSettleDialog && (
+                {payment && (
                     <SettleUpDialog
                         groupId={groupId}
                         members={groupMembers}
                         currency={expense.currency}
-                        isOpen={showSettleDialog}
+                        isOpen
                         onClose={() => {
-                            setShowSettleDialog(false)
+                            setPayment(null)
                             refetch()
                         }}
-                        prefill={{
-                            payerId: expense.paidBy.id,
-                            recipientId: expense.splits[0]?.userId,
-                            amount: expense.amount,
-                            currency: expense.currency,
-                        }}
-                        editingExpenseId={expense.id}
+                        {...payment}
                     />
                 )}
 

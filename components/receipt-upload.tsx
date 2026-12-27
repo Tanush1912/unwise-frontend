@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
 import { Button } from "@/components/ui/button"
 import { Camera, X } from "lucide-react"
@@ -43,6 +43,12 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
   const [preview, setPreview] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
   const { setReceipt } = useExpenseStore()
+  const isMountedRef = useRef(true)
+
+  useEffect(() => {
+    isMountedRef.current = true
+    return () => { isMountedRef.current = false }
+  }, [])
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
@@ -60,6 +66,8 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
       formData.append("image", file)
 
       const data = await apiRequestFormData("/scan-receipt", formData) as ScanReceiptResponse
+      // Closed or moved on to another expense: this receipt no longer belongs anywhere.
+      if (!isMountedRef.current) return
       const detectedTaxInclusive = detectTaxInclusive(data)
       const transformedItems = (data.items || []).map((item, index) => ({
         id: `item-${index}`,
@@ -72,7 +80,10 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
       setReceipt({
         receiptItems: transformedItems,
         // Some receipts have no readable total.
-        totalAmount: data.total || transformedItems.reduce((sum, item) => sum + item.price, 0),
+        totalAmount: data.total || Math.round((
+          transformedItems.reduce((sum, item) => sum + item.price, 0) +
+          (detectedTaxInclusive ? 0 : (data.tax || (data.cgst || 0) + (data.sgst || 0)) + (data.service_charge || 0))
+        ) * 100) / 100,
         receiptImageUrl: data.receipt_image_url || null,
         tax: data.tax || 0,
         cgst: data.cgst || 0,
@@ -84,6 +95,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
       onUploaded(data.currency || undefined)
     } catch (error) {
       console.error("Error scanning receipt:", error)
+      if (!isMountedRef.current) return
       toast.error("Could not read this receipt. Please try again.")
       handleRemove()
     } finally {

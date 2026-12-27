@@ -152,14 +152,14 @@ export const SplitMethodDrawer = ({
                     )}
                   >
                     <Checkbox
-                      id={`equal-${member.id}`}
+                      aria-label={member.name}
                       checked={equalIds.includes(member.id)}
                       onCheckedChange={(checked) => handleEqualChange(member.id, checked as boolean)}
                       className="h-6 w-6 border-2 border-black data-[state=checked]:bg-black"
                     />
-                    <label htmlFor={`equal-${member.id}`} className="flex-1 font-bold text-lg cursor-pointer">
+                    <span className="flex-1 font-bold text-lg">
                       {member.name}
-                    </label>
+                    </span>
                     {equalIds.includes(member.id) && (
                       <span className="font-black text-black">{formatMoney(shares[member.id] ?? 0, currency)}</span>
                     )}

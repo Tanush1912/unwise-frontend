@@ -1,7 +1,7 @@
 "use client"
 
 import { useExpenseStore } from "@/store/expense-store"
-import { formatMoney } from "@/lib/currency"
+import { formatMoney, formatSigned } from "@/lib/currency"
 import { Amounts, receiptShares, splitAmount } from "@/lib/split"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -76,14 +76,14 @@ export const ExpenseReview = ({
               <div key={item.id} className="border-b-2 border-black pb-3 last:border-0">
                 <div className="flex justify-between mb-2">
                   <span className="font-medium">{item.name}</span>
-                  <span className="font-semibold">{formatMoney(item.price, currency)}</span>
+                  <span className="font-semibold">{formatSigned(item.price, currency)}</span>
                 </div>
                 {item.assignedUsers.length > 0 && (
                   <div className="text-sm text-muted-foreground pl-2">
                     {item.assignedUsers.map((userId, i) => (
                       <div key={userId} className="flex justify-between">
                         <span>{getUserName(userId)}:</span>
-                        <span>{formatMoney(shares[i], currency)}</span>
+                        <span>{formatSigned(shares[i], currency)}</span>
                       </div>
                     ))}
                   </div>

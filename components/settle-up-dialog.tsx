@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import {
   Dialog,
@@ -42,7 +42,8 @@ interface SettleUpDialogProps {
   onClose: () => void
   debts?: Debt[]
   prefill?: { payerId: string; recipientId: string; amount: number; currency: string }
-  editingExpenseId?: string
+  /** The payment being edited, exactly as it was just loaded. */
+  editing?: { id: string; version: string; description: string }
 }
 
 export const SettleUpDialog = ({
@@ -53,18 +54,23 @@ export const SettleUpDialog = ({
   onClose,
   debts = [],
   prefill,
-  editingExpenseId,
+  editing,
 }: SettleUpDialogProps) => {
   const [payerId, setPayerId] = useState<string>("")
   const [recipientId, setRecipientId] = useState<string>("")
   const [amount, setAmount] = useState<string>("")
   const [currency, setCurrency] = useState(defaultCurrency)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const isSubmittingRef = useRef(false)
+  /** The debts on screen when this opened. Whether this settles one of them is decided from
+   *  these, so an error and a refresh cannot turn it into an extra payment. */
+  const [openedDebts, setOpenedDebts] = useState<Debt[]>([])
   const queryClient = useQueryClient()
   const { user } = useAuth()
 
   useEffect(() => {
     if (!isOpen) return
+    setOpenedDebts(debts)
     // Without a chosen debt, suggest one of yours, starting with what you owe.
     const debt = debts.find((d) => d.from_user.id === user?.id) ?? debts.find((d) => d.to_user.id === user?.id)
     setPayerId(prefill?.payerId ?? debt?.from_user.id ?? user?.id ?? "")
@@ -87,20 +93,24 @@ export const SettleUpDialog = ({
       return
     }
 
-
+    if (isSubmittingRef.current) return
+    isSubmittingRef.current = true
     setIsSubmitting(true)
     try {
       let response
-      if (editingExpenseId) {
+      if (editing) {
         const payload = {
           type: "PAYMENT",
-          description: `Payment from ${payer?.name} to ${recipient?.name}`,
+          version: editing.version,
+          description: payerId === prefill?.payerId && recipientId === prefill?.recipientId
+            ? editing.description
+            : `Payment from ${payer?.name} to ${recipient?.name}`,
           total_amount: numAmount,
           currency,
           payers: [{ user_id: payerId, amount_paid: numAmount }],
           splits: [{ user_id: recipientId, amount: numAmount }],
         }
-        response = await authFetch(`/api/expenses/${editingExpenseId}`, {
+        response = await authFetch(`/api/expenses/${editing.id}`, {
           method: "PUT",
           headers: {
             "Content-Type": "application/json",
@@ -110,7 +120,7 @@ export const SettleUpDialog = ({
       } else {
         // Settling a debt from the list is checked against the current balances. Any other
         // amount is recorded as typed.
-        const isListedDebt = debts.some((d) =>
+        const isListedDebt = openedDebts.some((d) =>
           d.from_user.id === payerId && d.to_user.id === recipientId && d.currency === currency && numAmount <= d.amount)
         const payload = isListedDebt
           ? { payments: [{ from_user_id: payerId, to_user_id: recipientId, amount: numAmount, currency }] }
@@ -125,7 +135,7 @@ export const SettleUpDialog = ({
       }
 
       if (response.ok) {
-        toast.success(editingExpenseId ? "Payment updated successfully!" : "Payment recorded successfully!")
+        toast.success(editing ? "Payment updated successfully!" : "Payment recorded successfully!")
 
         await invalidateBalances(queryClient)
         onClose()
@@ -135,12 +145,16 @@ export const SettleUpDialog = ({
       } else {
         const error = await response.json().catch(() => ({}))
         toast.error(error.error || "Could not save this payment")
-        if (response.status === 409) await invalidateBalances(queryClient)
+        if (response.status === 409) {
+          await invalidateBalances(queryClient)
+          onClose()
+        }
       }
     } catch (error) {
       console.error("Error with payment:", error)
-      toast.error(editingExpenseId ? "Failed to update payment" : "Failed to record payment")
+      toast.error(editing ? "Failed to update payment" : "Failed to record payment")
     } finally {
+      isSubmittingRef.current = false
       setIsSubmitting(false)
     }
   }
@@ -162,7 +176,7 @@ export const SettleUpDialog = ({
       <DialogContent className="border-2 border-black sm:max-w-[425px]">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold">
-            {editingExpenseId ? "Edit Payment" : "Record a Payment"}
+            {editing ? "Edit Payment" : "Record a Payment"}
           </DialogTitle>
         </DialogHeader>
 
@@ -266,7 +280,7 @@ export const SettleUpDialog = ({
             disabled={!payerId || !recipientId || payerId === recipientId || !amount || parseFloat(amount) <= 0 || isSubmitting}
             className="flex-1 h-12 text-base font-semibold"
           >
-            {isSubmitting ? "Saving..." : editingExpenseId ? "Update Payment" : "Save Payment"}
+            {isSubmitting ? "Saving..." : editing ? "Update Payment" : "Save Payment"}
           </Button>
         </div>
       </DialogContent>

@@ -1,6 +1,5 @@
 "use client"
 
-import { useState } from "react"
 import { Sparkles, Loader2, MessageSquareText, RefreshCcw } from "lucide-react"
 import { useQuery } from "@tanstack/react-query"
 import { authFetch } from "@/lib/auth-fetch"
@@ -64,7 +63,6 @@ const debtChanges = (before: Debt[], after: Debt[]) => {
 function InsightCard({ expense, members }: { expense: Expense; members: Member[] }) {
     const payer = members.find(m => m.id === expense.paidBy.id)
     const isRepayment = expense.type === "repayment"
-    const [isRequested, setIsRequested] = useState(false)
 
     const recipient = isRepayment
         ? members.find(m => m.id === expense.splits[0]?.userId)
@@ -88,12 +86,7 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
     const explanation = data?.explanation
     const changes = data ? debtChanges(data.before, data.after) : []
 
-    const handleFetch = () => {
-        setIsRequested(true)
-        refetch()
-    }
-
-    const showExplanation = explanation || (isRequested && loading) || error
+    const showExplanation = explanation || loading || error
 
     return (
         <div className="border-4 border-black rounded-2xl overflow-hidden shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white transition-all">
@@ -121,9 +114,9 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                     </div>
                 </div>
 
-                {!explanation && !isRequested && (
+                {!explanation && !loading && !error && (
                     <button
-                        onClick={handleFetch}
+                        onClick={() => refetch()}
                         className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white rounded-xl border-2 border-black text-xs font-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:translate-y-[-2px] hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-y-0 active:shadow-none transition-all whitespace-nowrap"
                     >
                         <Sparkles className="h-3.5 w-3.5" />
@@ -131,7 +124,7 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                     </button>
                 )}
 
-                {isRequested && loading && !explanation && (
+                {loading && !explanation && (
                     <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 rounded-xl border-2 border-black border-dashed">
                         <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         <span className="text-[10px] font-black uppercase">Thinking...</span>

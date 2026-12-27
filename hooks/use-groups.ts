@@ -514,11 +514,13 @@ export const useUpdateGroup = (groupId: string) => {
 }
 
 // Returned by onSuccess so a mutation stays pending until fresh balances have loaded.
-export const invalidateBalances = (queryClient: QueryClient) => Promise.all(
-    ["group", "groups", "dashboard", "friends", "expense", "expense-explanation"].map((key) =>
+export const invalidateBalances = (queryClient: QueryClient) => Promise.all([
+    ...["group", "groups", "dashboard", "friends", "expense"].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] })
-    )
-)
+    ),
+    // These only load when asked for, so an outdated one has to go away.
+    queryClient.resetQueries({ queryKey: ["expense-explanation"] }),
+])
 
 /** Debts estimated in one currency at today's rates, with the exact debts as parts. */
 export const useSimplifiedDebts = (groupId: string, currency: string, enabled: boolean) =>
