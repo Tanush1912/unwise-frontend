@@ -62,7 +62,8 @@ export const ClipHint = ({ file, isUseful = true, className }: ClipHintProps) =>
         <div className="flex items-center">
           <button onClick={toggle} aria-expanded={isOpen} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 py-2 pl-3 text-left active:opacity-60">
             <Owl isBlack isAwake={false} className="h-9 w-8 shrink-0" />
-            <span className="min-w-0 font-black leading-tight">{topic.title}</span>
+            {/* Not only the title: that can be the name of the button right below, which does it. */}
+            <span className="min-w-0 font-black leading-tight">How to {topic.title[0].toLowerCase() + topic.title.slice(1)}</span>
           </button>
           <button onClick={sendAway} aria-label="Do not show this again" className="flex h-14 w-12 shrink-0 items-center justify-center active:opacity-60"><X className="h-5 w-5" strokeWidth={2.5} /></button>
         </div>
