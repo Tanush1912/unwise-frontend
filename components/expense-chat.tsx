@@ -244,7 +244,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
     return (
         <div className="flex flex-col h-[500px] border-t-2 border-black bg-gray-50">
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-6">
+            <div className="flex-1 overflow-y-auto overscroll-contain p-4 space-y-6">
                 {isLoading ? (
                     <div className="flex items-center justify-center h-full">
                         <div className="animate-spin h-8 w-8 border-4 border-black border-t-transparent rounded-full" />

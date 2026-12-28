@@ -4,6 +4,7 @@ import * as React from "react"
 import { Drawer as DrawerPrimitive } from "vaul"
 
 import { cn } from "@/lib/utils"
+import { keepFromLock } from "@/lib/scroll"
 
 function Drawer({
   ...props
@@ -51,6 +52,16 @@ function DrawerOverlay({
   )
 }
 
+/**
+ * A finger that moves down a little before it goes up would drag the sheet for as long as it touches,
+ * and scroll nothing. So what can scroll never drags. The bar on top does, and so does a short sheet.
+ */
+const keepScrolling = (event: React.PointerEvent) => {
+  for (let el = event.target as Element | null; el && el !== event.currentTarget; el = el.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(el).overflowY)) el.toggleAttribute("data-vaul-no-drag", el.scrollHeight > el.clientHeight + 1)
+  }
+}
+
 function DrawerContent({
   className,
   children,
@@ -61,8 +72,12 @@ function DrawerContent({
       <DrawerOverlay />
       <DrawerPrimitive.Content
         data-slot="drawer-content"
+        onPointerDownCapture={keepScrolling}
+        onTouchMove={keepFromLock}
         className={cn(
           "group/drawer-content bg-background fixed z-[60] flex h-auto flex-col border-2 border-black",
+          // Or iPhones give the whole gesture to the page behind, when it starts with a move down.
+          "[&_.overflow-y-auto]:overscroll-contain",
           "data-[vaul-drawer-direction=top]:inset-x-0 data-[vaul-drawer-direction=top]:top-0 data-[vaul-drawer-direction=top]:mb-24 data-[vaul-drawer-direction=top]:max-h-[80vh] data-[vaul-drawer-direction=top]:rounded-b-xl data-[vaul-drawer-direction=top]:border-b-2",
           "data-[vaul-drawer-direction=bottom]:inset-x-0 data-[vaul-drawer-direction=bottom]:bottom-0 data-[vaul-drawer-direction=bottom]:mt-24 data-[vaul-drawer-direction=bottom]:max-h-[80vh] data-[vaul-drawer-direction=bottom]:rounded-t-xl data-[vaul-drawer-direction=bottom]:border-t-2",
           "data-[vaul-drawer-direction=right]:inset-y-0 data-[vaul-drawer-direction=right]:right-0 data-[vaul-drawer-direction=right]:w-3/4 data-[vaul-drawer-direction=right]:border-l-2 data-[vaul-drawer-direction=right]:sm:max-w-sm",
@@ -71,7 +86,8 @@ function DrawerContent({
         )}
         {...props}
       >
-        <div className="bg-muted mx-auto mt-4 hidden h-2 w-[100px] shrink-0 rounded-full group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
+        {/* Larger to the finger than to the eye. */}
+        <div className="bg-muted relative z-10 mx-auto mt-4 hidden h-2 w-[100px] shrink-0 rounded-full after:absolute after:-inset-x-24 after:-inset-y-4 group-data-[vaul-drawer-direction=bottom]/drawer-content:block" />
         {children}
       </DrawerPrimitive.Content>
     </DrawerPortal>
