@@ -6,10 +6,9 @@ import { Suspense } from "react"
 import { Dashboard } from "@/components/dashboard"
 import { BottomNav } from "@/components/bottom-nav"
 import { useAuth } from "@/contexts/auth-context"
-import { useRouter, useSearchParams } from "next/navigation"
+import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
-import { supabase } from "@/lib/supabase"
 import { DashboardLoading } from "@/components/dashboard-loading"
 import { WelcomeFilm } from "@/components/welcome-film"
 import { filmWaits, markFilmSeen, shouldSeeFilm } from "@/lib/film"
@@ -17,32 +16,7 @@ import { filmWaits, markFilmSeen, shouldSeeFilm } from "@/lib/film"
 function HomeContent() {
   const { user, loading } = useAuth()
   const router = useRouter()
-  const searchParams = useSearchParams()
   const [isFilmDone, setIsFilmDone] = useState(false)
-
-  useEffect(() => {
-    const handleOAuthCallback = async () => {
-      const code = searchParams.get('code')
-      if (code) {
-        try {
-          const { data, error } = await supabase.auth.exchangeCodeForSession(code)
-          if (error) {
-            console.error('OAuth callback error:', error)
-            return
-          }
-          if (data.session) {
-            await supabase.auth.refreshSession()
-            await new Promise(resolve => setTimeout(resolve, 1000))
-            router.replace('/')
-          }
-        } catch (error) {
-          console.error('Error handling OAuth callback:', error)
-        }
-      }
-    }
-
-    handleOAuthCallback()
-  }, [searchParams, router])
 
   useEffect(() => {
     if (!loading && !user) {

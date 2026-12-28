@@ -9,9 +9,13 @@ const PAGES = [
 /** Checking for a new version costs a request, so not every time the app comes to the front. */
 const CHECK_EVERY = 10 * 60 * 1000
 
+/** Saved with the pages, or the app on the phone would run without it. */
+let policy: string | null = null
+
 const load = async (path: string) => {
   const response = await fetch(path, { cache: "no-store", credentials: "same-origin" })
   if (!response.ok || response.redirected) throw new Error(`${path} answered with ${response.status}`)
+  policy = response.headers.get("Content-Security-Policy")
   return response.text()
 }
 /** The server sends the page's data in pieces, and the name of a file can be cut in two. */
@@ -41,7 +45,7 @@ const update = async () => {
       // Style sheets name the fonts.
       const styles = await Promise.all(files.filter((file) => file.endsWith(".css")).map(async (file) => (await cache.match(file))!.text()))
       await cache.addAll([...new Set(styles.flatMap(filesIn))].filter((file) => !files.includes(file)))
-      await Promise.all(pages.map((html, i) => cache.put(PAGES[i], new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8" } }))))
+      await Promise.all(pages.map((html, i) => cache.put(PAGES[i], new Response(html, { headers: { "Content-Type": "text/html; charset=utf-8", ...(policy && { "Content-Security-Policy": policy }) } }))))
       await cache.put("/complete", new Response("yes"))
     } catch (error) {
       await caches.delete(name)

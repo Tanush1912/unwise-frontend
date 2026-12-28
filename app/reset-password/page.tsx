@@ -1,8 +1,9 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { supabase } from "@/lib/supabase"
+import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -16,23 +17,8 @@ export default function ResetPasswordPage() {
     const [showPassword, setShowPassword] = useState(false)
     const [isSubmitting, setIsSubmitting] = useState(false)
     const [isSuccess, setIsSuccess] = useState(false)
-    const [isValidSession, setIsValidSession] = useState<boolean | null>(null)
-
-    useEffect(() => {
-        const checkSession = async () => {
-            const { data: { session } } = await supabase.auth.getSession()
-            setIsValidSession(!!session)
-        }
-        checkSession()
-
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-            if (event === "PASSWORD_RECOVERY") {
-                setIsValidSession(true)
-            }
-        })
-
-        return () => subscription.unsubscribe()
-    }, [])
+    const { user, loading } = useAuth()
+    const isValidSession = loading ? null : !!user
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()

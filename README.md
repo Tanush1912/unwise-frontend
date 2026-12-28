@@ -49,7 +49,6 @@ unwise-frontend/
 │   └── use-friends.ts      # Friend management queries/mutations
 ├── lib/
 │   ├── auth-fetch.ts       # Authenticated API wrapper
-│   └── server-api.ts       # Backend proxy logic
 └── store/
     └── expense-store.ts    # Zustand store for the multi-step expense flow
 ```

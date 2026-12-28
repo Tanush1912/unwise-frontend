@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Toaster } from "@/components/ui/sonner";
+import { DemoBar } from "@/components/demo-bar"
 import { AuthProvider } from "@/contexts/auth-context";
 import { Connection } from "@/components/connection"
 import { QueryProvider } from "@/components/providers/query-provider";
@@ -48,6 +49,7 @@ export default function RootLayout({
       >
         <AuthProvider>
           <QueryProvider>
+            <DemoBar />
             <Connection />
             {children}
             <Toaster position="top-center" />

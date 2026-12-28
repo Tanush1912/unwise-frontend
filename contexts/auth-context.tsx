@@ -3,7 +3,9 @@
 import { createContext, useContext, useEffect, useState } from "react"
 import { User, Session } from "@supabase/supabase-js"
 import { toast } from "sonner"
-import { endSession, hasStoredSession, oauthReturn, storedUser, supabase } from "@/lib/supabase"
+import { endSession, hasStoredSession, oauthReturn, personIn, signInStarted, storedUser, supabase } from "@/lib/supabase"
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
+import { Button } from "@/components/ui/button"
 import { forgetData, forgetOtherTickets, keepData, restoreData } from "@/lib/saved-data"
 import { useRouter, usePathname } from "next/navigation"
 import { getQueryClient } from "@/components/providers/query-provider"
@@ -40,6 +42,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   const [user, setUser] = useState<User | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
+  /** A sign-in that did not start on this device, waiting for a yes. */
+  const [arrival, setArrival] = useState<{ email?: string; answer: (isWanted: boolean) => void } | null>(null)
   const router = useRouter()
   const pathname = usePathname()
 
@@ -88,18 +92,18 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     // has a session, that means waiting for the network, not signing in again.
     const restoreSession = async () => {
       for (let attempt = 1; isActive; attempt++) {
-        let { data: { session } } = await supabase.auth.getSession()
         const { isPending, accessToken, refreshToken } = oauthReturn
-        if (!session && isPending && accessToken && refreshToken) {
-          const { data } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })
-          session = data.session
-        }
+        let session: Session | null = null
+        if (isPending && accessToken && refreshToken) session = (await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken })).data.session
+        else session = (await supabase.auth.getSession()).data.session
 
-        const canRetry = hasStoredSession() || (isPending && !!accessToken && attempt < 5)
+        const canRetry = isPending && accessToken ? attempt < 5 : hasStoredSession()
         if (session || !canRetry) {
-          if (!session && isPending) toast.error("Google sign in didn't finish. Please try again.")
-          // The client only removes the tokens from the address when its own first try worked.
-          if (isPending) window.history.replaceState(null, "", window.location.pathname)
+          if (!session && isPending) {
+            toast.error("Signing in didn't finish. Please try again.")
+            // Whoever was signed in before still is.
+            session = (await supabase.auth.getSession()).data.session
+          }
           oauthReturn.isPending = false
           toast.dismiss("reconnecting")
           apply(session)
@@ -112,7 +116,19 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         })
       }
     }
+    const askAboutArrival = async () => {
+      const { accessToken } = oauthReturn
+      // Not in the history or the address for longer than it takes to read it.
+      if (oauthReturn.isPending) window.history.replaceState(null, "", window.location.pathname)
+      if (!accessToken) return
+      const { id, email } = personIn(accessToken)
+      const isExpected = signInStarted.take() || (!!id && id === known?.id)
+      if (isExpected || await new Promise<boolean>((answer) => setArrival({ email, answer }))) return
+      Object.assign(oauthReturn, { isPending: false, accessToken: null, refreshToken: null })
+    }
     const start = async () => {
+      await askAboutArrival()
+      if (!isActive) return
       // Shows what this phone knows at once. Whether the session is still good turns out later.
       // Not when someone just comes back from Google, because that can be another person.
       if (known && !oauthReturn.isPending) await show(known, null)
@@ -170,6 +186,17 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   return (
     <AuthContext.Provider value={{ user, session, loading, signOut, refreshUser }}>
       {children}
+      <AlertDialog open={!!arrival}>
+        <AlertDialogContent aria-describedby={undefined} className="border-4 border-black p-6 sm:max-w-[425px]">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-center text-2xl font-black">Sign in as {arrival?.email ?? "someone else"}?</AlertDialogTitle>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="mt-4 flex-col gap-3 sm:flex-col">
+            <Button onClick={() => { arrival?.answer(true); setArrival(null) }} className="h-14 rounded-xl font-black">Sign in</Button>
+            <AlertDialogCancel onClick={() => { arrival?.answer(false); setArrival(null) }} className="h-14 rounded-xl border-2 border-black font-black hover:bg-gray-100">That is not me</AlertDialogCancel>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </AuthContext.Provider>
   )
 }

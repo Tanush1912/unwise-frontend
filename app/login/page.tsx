@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { supabase } from "@/lib/supabase"
+import { signInStarted, supabase } from "@/lib/supabase"
 import { toast } from "sonner"
 import { useAuth } from "@/contexts/auth-context"
 import { Owl } from "@/components/owl"
@@ -101,6 +101,7 @@ export default function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true)
+    signInStarted.set()
     try {
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
