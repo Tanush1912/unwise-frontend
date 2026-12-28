@@ -130,7 +130,7 @@ const TicketForm = ({ groupId, members, ticket, pages, name, onDone }: TicketFor
           <Calendar mode="single" selected={day ? parseISO(day) : undefined} defaultMonth={day ? parseISO(day) : undefined} onSelect={(next) => { setDay(next ? isoDay(next) : null); setIsPicking(false) }} />
         </PopoverContent>
       </Popover>
-      {others.length > 0 && (
+      {/* Also for someone who is still alone: others can join later. */}
         <fieldset>
           <legend className="mb-2 font-bold">Who can see it?</legend>
           <div className="flex flex-wrap gap-2">
@@ -142,7 +142,6 @@ const TicketForm = ({ groupId, members, ticket, pages, name, onDone }: TicketFor
             })}
           </div>
         </fieldset>
-      )}
       <Button type="submit" disabled={!title.trim() || save.isPending} className="h-14 w-full rounded-xl bg-black text-base font-bold text-white hover:bg-gray-800">
         {save.isPending && <Loader2 className="h-5 w-5 animate-spin" />} Save
       </Button>

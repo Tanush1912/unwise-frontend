@@ -21,6 +21,14 @@ export const isDemoMode = (): boolean => {
   }
 }
 
+export const endDemo = () => {
+  try {
+    sessionStorage.removeItem(DEMO_FLAG)
+  } catch {
+    // Then it was never remembered either.
+  }
+}
+
 export const DEMO_USER = {
   id: "demo-user",
   email: "demo@unwise.app",

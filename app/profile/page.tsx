@@ -281,7 +281,7 @@ export default function ProfilePage() {
                 <AlertDialogContent className="border-4 border-black p-6 sm:max-w-[425px]">
                     <AlertDialogHeader>
                         <AlertDialogTitle className="text-center text-2xl font-black">Delete your account?</AlertDialogTitle>
-                        <AlertDialogDescription className="text-center font-medium text-gray-700">All your data goes, and nobody can bring it back.</AlertDialogDescription>
+                        <AlertDialogDescription className="text-center font-medium text-gray-700">Your name, email, messages and tickets are removed for good. Old bills stay for the others, from a "Deleted user".</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter className="mt-4 flex-col gap-3 sm:flex-col">
                         <AlertDialogCancel className="h-14 rounded-xl border-4 border-black font-black hover:bg-gray-100">Cancel</AlertDialogCancel>
