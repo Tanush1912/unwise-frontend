@@ -78,5 +78,11 @@ export const forgetOtherTickets = (userId?: string) =>
 
 export const forgetData = (userId: string) => {
   drafts.forget(userId)
+  try {
+    // The next person on this phone must not send these taps, or start in this group.
+    for (const key of ["unwise-unsent-taps", "unwise-last-group"]) localStorage.removeItem(key)
+  } catch {
+    // Without storage there is nothing to remove.
+  }
   return Promise.all([deviceStore.remove(keyOf(userId)), deviceStore.removeAll(ticketsPrefix(userId))]).then(() => {}, () => {})
 }

@@ -213,7 +213,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
             channelRef.current?.send({
                 type: "broadcast",
                 event: "typing",
-                payload: { userId: currentUserId, userName: user?.email?.split("@")[0] || "Someone" },
+                payload: { userId: currentUserId, userName: user?.user_metadata?.full_name || user?.user_metadata?.name || "Someone" },
             })
         }
 
