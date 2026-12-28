@@ -158,15 +158,19 @@ const inForm = new Set<string>()
  * Sends a new bill that this phone has already stored, so that closing the app, a lost answer or half of one never
  * leaves a bill that nobody knows about. Whatever is not a clear answer is left to the queue, and then `saved` is null.
  */
-export const sendNew = async (item: Omit<Waiting, "rev" | "kind" | "tried"> & { body: ExpenseBody }): Promise<{ saved: SavedExpense | null; refused: string[] }> => {
+export const sendNew = async (item: Omit<Waiting, "rev" | "kind" | "tried"> & { body: ExpenseBody }, onStored: () => void): Promise<{ saved: SavedExpense | null; refused: string[] }> => {
   inForm.add(item.expenseId)
   try {
     // Private windows can refuse storage. With a connection it can still be saved.
     await wait({ ...item, kind: "add", tried: [item.body] }).catch(() => {})
     const stored = waitingFor(item.expenseId, item.userId)
+    if (stored) onStored()
     try {
       const saved = await send("/api/expenses", "POST", { ...item.body, id: item.expenseId }, SAVES_WITHIN) as SavedExpense
-      const refused = await sendExtras({ ...item, kind: "add", rev: "" })
+      // Under this ID the server can have an earlier version from this phone, whose answer was lost.
+      const mine: Waiting = stored ?? { ...item, kind: "add", rev: "", tried: [toBody(saved)] }
+      if (await settleAdd(mine, saved)) return { saved: null, refused: [] }
+      const refused = await sendExtras(mine)
       if (stored) await forget(stored)
       return { saved, refused }
     } catch (error) {
@@ -220,7 +224,8 @@ const isTemporary = (error: unknown) => !(error instanceof ApiError) || error.st
 /** What goes with a bill once the server has it. Returns what the server refused. */
 const sendExtras = async ({ expenseId, groupId, body, place, every, changesNext, isSuggestion }: Waiting) => {
   const steps: [unknown, () => Promise<unknown>, string][] = [
-    [place, () => send(`/api/expenses/${expenseId}/memory`, "PUT", { place, note: "" }), "is saved, but without its place"],
+    // Sent again later, it must not replace what someone has written since.
+    [place, () => send(`/api/expenses/${expenseId}/memory`, "PUT", { place, only_first: true }), "is saved, but without its place"],
     [every, () => send(`/api/expenses/${expenseId}/repeat`, "POST", { every, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), "is saved, but it does not repeat"],
     // Nothing is lost when this fails: the suggestion is only offered again.
     [isSuggestion, () => send(`/api/groups/${groupId}/suggestions/${expenseId}`, "DELETE").catch(() => {}), ""],

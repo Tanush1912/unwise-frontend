@@ -77,6 +77,12 @@ test("the explanation of a share ends at that share", () => {
 test("a shared plate is one plate, split by everyone on it", () => {
   const tile = { id: "t", name: "Fries", emoji: "", kind: "food" as const, is_shared: true, counts: { robin: 1, asha: 1 } }
   assert.equal(tileTotal(tile), 1)
-  const { items } = tabItems([{ name: "Fries", price: 12, tile }, { name: "Extra cheese", price: 3, tile }], (id) => id, [])
+  const { items } = tabItems([{ name: "Fries", price: 12, tiles: [tile] }, { name: "Extra cheese", price: 3, tiles: [tile] }], (id) => id, [])
   assert.deepEqual(receiptShares(items, 15, [], "GBP"), { robin: 7.5, asha: 7.5 })
+})
+
+test("two shared plates on one line of the bill", () => {
+  const plate = (id: string, ...people: string[]) => ({ id, name: id, emoji: "", kind: "food" as const, is_shared: true, counts: Object.fromEntries(people.map((p) => [p, 1])) })
+  const { items } = tabItems([{ name: "2 x Nachos", price: 24, tiles: [plate("Nachos", "asha", "ben"), plate("Nachos 2", "asha", "chen")] }], (id) => id, [])
+  assert.deepEqual(receiptShares(items, 24, [], "GBP"), { asha: 12, ben: 6, chen: 6 })
 })

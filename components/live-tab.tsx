@@ -10,7 +10,7 @@ import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Owl, OwlMood } from "@/components/owl"
 import { TabSource, TabTile, useLiveTab } from "@/hooks/use-tab"
-import { emojiFor, tileTotal } from "@/lib/tab-items"
+import { dishOf, emojiFor, tileTotal } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
 import { initialsOf } from "@/lib/names"
 
@@ -102,6 +102,8 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
   const [asking, setAsking] = useState<TabTile | null>(null)
 
   const orderRef = useRef<{ key: string; id: string } | null>(null)
+  // Closed without an answer, the next one is another order.
+  useEffect(() => { if (!asking && !adding) orderRef.current = null }, [asking, adding])
 
   const latest = tab?.latest[0]
   const seenRef = useRef<string>(undefined)
@@ -131,7 +133,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
   const people = who === EVERYONE ? tab.people.map((p) => p.id) : [who]
   const order = (tile: Pick<TabTile, "name" | "emoji" | "kind" | "is_shared">, onDone: () => void, who = people) => {
     // The same ID when the same thing is tried again, because the first try can have arrived.
-    const key = JSON.stringify([tile, who])
+    const key = JSON.stringify([dishOf(tile), tile.is_shared, who])
     if (orderRef.current?.key !== key) orderRef.current = { key, id: crypto.randomUUID() }
     // Whoever adds something is having it.
     addTile.mutate({ ...tile, id: orderRef.current.id, user_ids: who }, {
@@ -145,7 +147,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
   const sharers = asking?.is_shared ? tab.people.map((p) => p.id).filter((id) => asking.counts[id] > 0) : people
   const orderToShare = (tile: TabTile) => {
     const name = tile.name.replace(/ \d+$/, "")
-    const plates = tiles.filter((t) => t.is_shared && t.name.replace(/ \d+$/, "").toLowerCase() === name.toLowerCase()).length
+    const plates = tiles.filter((t) => t.is_shared && dishOf(t) === dishOf(tile)).length
     order({ name: plates > 0 ? `${name.slice(0, MOST_LETTERS - 3)} ${plates + 1}` : name, emoji: tile.emoji, kind: tile.kind, is_shared: true }, () => setAsking(null), sharers)
   }
   const tapped = (tile: TabTile, by: 1 | -1) => {

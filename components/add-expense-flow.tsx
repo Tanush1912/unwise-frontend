@@ -526,15 +526,16 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     try {
       // Without a version, the bill was only on this phone when the form opened, and can have been sent since.
       if (waitingFor(expenseId, user?.id) || (savedExpense && !savedExpense.updated_at)) return await saveForLater()
-      if (!tab && !canSend()) {
-        await saveForLater()
+      // A phone that refuses to store it can only try to send it.
+      if (!tab && !canSend() && await saveForLater().then(() => true, () => false)) {
         saidOffline()
         return
       }
       if (canDraft) {
-        // From here on the queue has the bill, and no longer the draft: two places would disagree about it.
+        const { saved, refused } = await sendNew({ expenseId: newId, userId: user!.id, groupId: internalGroupId, body, ...(place && { place }), ...(repeat && { every: repeat }) },
+          // From here on the queue has the bill, and no longer the draft: two places would disagree about it.
+          finishDraft)
         finishDraft()
-        const { saved, refused } = await sendNew({ expenseId: newId, userId: user!.id, groupId: internalGroupId, body, ...(place && { place }), ...(repeat && { every: repeat }) })
         lastCurrency.set(internalGroupId, currency, defaultCurrency)
         if (saved) toast.success("Expense added!")
         else saidOffline()
@@ -717,12 +718,13 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         {isRestored && (
           <div className="flex min-h-12 items-center justify-between gap-3 border-t-2 border-black bg-[#FFF6CC] px-5 font-bold">
             Where you left off
-            <button onClick={startOver} className="h-12 shrink-0 underline underline-offset-4">Start over</button>
+            <button onClick={startOver} disabled={isSaving} className="h-12 shrink-0 underline underline-offset-4">Start over</button>
           </div>
         )}
       </header>
 
-      <div className="flex-1 flex flex-col justify-center px-6 space-y-8 max-w-md mx-auto w-full pb-32">
+      {/* What is being saved cannot change any more. */}
+      <div inert={isSaving} className="flex-1 flex flex-col justify-center px-6 space-y-8 max-w-md mx-auto w-full pb-32">
         {/* Description Field */}
         <div className="flex items-center gap-4">
           <div className="h-12 w-12 border-2 border-black rounded-xl flex items-center justify-center bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] shrink-0">
@@ -789,7 +791,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       </div>
 
       {/* Date & Toolbar Row (Splitwise Style) */}
-      <div className="fixed bottom-[184px] left-0 right-0 px-4 py-2 bg-white flex items-center justify-between border-t border-gray-100 z-20">
+      <div inert={isSaving} className="fixed bottom-[184px] left-0 right-0 px-4 py-2 bg-white flex items-center justify-between border-t border-gray-100 z-20">
         <Popover>
           <PopoverTrigger asChild>
             <button className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-transparent hover:border-black/10 hover:bg-gray-50 transition-all active:scale-95">
