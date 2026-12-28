@@ -35,6 +35,8 @@ import { CodeDrawer } from "@/components/code-drawer"
 import { SuggestionsBar } from "@/components/suggestions-bar"
 import { TabBar } from "@/components/tab-bar"
 import { BudgetBar, BudgetDrawer } from "@/components/budget"
+import { matchBill } from "@/lib/search"
+import { NothingFound } from "@/components/nothing-found"
 import { useBudget } from "@/hooks/use-budget"
 import { TicketsBar } from "@/components/tickets"
 import { WaitingBar } from "@/components/waiting"
@@ -80,15 +82,10 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
 
-  const filteredExpenses = expenses.filter(expense => {
-    if (!searchQuery) return true
-    const query = searchQuery.toLowerCase()
-    return (
-      expense.description.toLowerCase().includes(query) ||
-      expense.amount.toString().includes(query) ||
-      expense.paidBy.name.toLowerCase().includes(query)
-    )
-  })
+  const matches = searchQuery ? expenses.map((e) => ({ e, match: matchBill(e, searchQuery) })).filter(({ match }) => match) : []
+  const filteredExpenses = searchQuery ? matches.map(({ e }) => e) : expenses
+  /** The receipt line that was found, by bill. */
+  const foundItems = Object.fromEntries(matches.map(({ e, match }) => [e.id, match?.item]))
 
   // Spending in different currencies cannot be added up, so the stats show one at a time.
   const spendCurrencies = Array.from(new Set(expenses.filter(e => e.type === "expense").map(e => e.currency))).sort()
@@ -123,8 +120,9 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const answerTrip = useAnswerTrip(groupId ?? "")
   const showStory = useShowStory(groupId ?? "")
   const [isCodeOpen, setIsCodeOpen] = useState(false)
-  const [seenTrip, setSeenTrip] = useState<string | null>(null)
-  const offer = hasStory(wrapped) && wrapped.offer_key !== seenTrip ? wrapped.offer : undefined
+  /** Every offer that was put away, because an older one can come back after a newer one. */
+  const [seenOffers, setSeenOffers] = useState<string[]>([])
+  const offer = hasStory(wrapped) && !seenOffers.includes(wrapped.offer_key ?? "") ? wrapped.offer : undefined
 
   useEffect(() => {
     if (data && groupId) rememberGroup(groupId)
@@ -132,7 +130,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
   useEffect(() => {
     try {
-      setSeenTrip(localStorage.getItem(wrappedSeenKey(groupId)))
+      setSeenOffers(localStorage.getItem(wrappedSeenKey(groupId))?.split(",") ?? [])
     } catch {
       // Private windows can refuse storage. The story is offered again.
     }
@@ -140,9 +138,10 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
   const markTripSeen = () => {
     if (!wrapped?.offer_key) return
-    setSeenTrip(wrapped.offer_key)
+    const seen = [...seenOffers, wrapped.offer_key].slice(-10)
+    setSeenOffers(seen)
     try {
-      localStorage.setItem(wrappedSeenKey(groupId), wrapped.offer_key)
+      localStorage.setItem(wrappedSeenKey(groupId), seen.join(","))
     } catch {
       // It stays away until the page is opened again.
     }
@@ -345,19 +344,20 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           </div>
 
           <TabsContent value="list" className="mt-0">
-            <ExpenseListView
+            {searchQuery && matches.length === 0 ? <NothingFound query={searchQuery} onClear={() => setSearchQuery("")} /> : <ExpenseListView
               expenses={filteredExpenses}
+              foundItems={foundItems}
               currentUserId={currentUserId}
-            />
+            />}
           </TabsContent>
 
           <TabsContent value="timeline" className="mt-0">
-            <ExpenseTimelineView
+            {searchQuery && matches.length === 0 ? <NothingFound query={searchQuery} onClear={() => setSearchQuery("")} /> : <ExpenseTimelineView
               groupId={groupId}
               expenses={filteredExpenses}
               isSearching={!!searchQuery}
               currentUserId={currentUserId}
-            />
+            />}
           </TabsContent>
 
           <TabsContent value="balances" className="mt-0">
@@ -401,20 +401,11 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           </TabsContent>
 
           <TabsContent value="tea" className="mt-0">
-            <TeaView groupId={groupId} members={group.members} currentUserId={currentUserId} onStory={(facts, dates) => setStory({ facts, dates })} />
+            <TeaView billCount={expenses.filter((e) => e.type === "expense").length} groupId={groupId} members={group.members} currentUserId={currentUserId} onStory={(facts, dates) => setStory({ facts, dates })} />
           </TabsContent>
         </Tabs>
 
         <div className="h-40" />
-
-        <Button
-          onClick={() => router.push(`/expenses/add?groupId=${groupId}`)}
-          aria-label="Add a bill"
-          className="fixed bottom-32 right-6 h-14 w-14 rounded-full bg-black text-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] z-50 hover:bg-gray-800 transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-          size="icon"
-        >
-          <Plus className="h-6 w-6" />
-        </Button>
 
         {story && (
           <WrappedStory
@@ -461,6 +452,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
             handleRefresh()
           }}
           debts={group.debts}
+          couples={group.couples}
           prefill={debtToSettle && {
             payerId: debtToSettle.from_user.id,
             recipientId: debtToSettle.to_user.id,

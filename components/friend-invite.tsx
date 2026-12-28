@@ -7,6 +7,7 @@ import { DashboardLoading } from "@/components/dashboard-loading"
 import { BrokenLink } from "@/components/shared-group"
 import { useSharedProfile } from "@/hooks/use-links"
 import { agreedInvite } from "@/lib/links"
+import { initialsOf } from "@/lib/names"
 
 export const FriendInvite = ({ code }: { code: string }) => {
   const router = useRouter()
@@ -17,7 +18,7 @@ export const FriendInvite = ({ code }: { code: string }) => {
     <main className="min-h-[100svh] bg-[#FFD60A] flex flex-col items-center justify-center gap-6 p-6 text-center">
       <Avatar className="h-32 w-32 border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)]">
         <AvatarImage src={profile.avatar_url} className="object-cover" />
-        <AvatarFallback className="bg-white text-4xl font-black">{profile.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+        <AvatarFallback className="bg-white text-4xl font-black">{initialsOf(profile.name, 1)}</AvatarFallback>
       </Avatar>
       <h1 className="max-w-sm text-4xl font-black italic uppercase tracking-tighter leading-[0.95] text-balance break-words">
         Split bills with {profile.name}

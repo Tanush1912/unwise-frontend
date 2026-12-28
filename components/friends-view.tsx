@@ -4,7 +4,7 @@ import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { NotOnPhone } from "@/components/connection"
 import { useFriends, useRemoveFriend, Friend } from "@/hooks/use-friends"
-import { isComing } from "@/hooks/use-groups"
+import { isComing, useGroups } from "@/hooks/use-groups"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { QrCode, Trash2, Smile, Users, Plus, Loader2 } from "lucide-react"
@@ -28,6 +28,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
+import { initialsOf } from "@/lib/names"
 
 const getAccentColor = (name: string) => {
     let hash = 0
@@ -41,6 +42,7 @@ const getAccentColor = (name: string) => {
 export const FriendsView = () => {
     const router = useRouter()
     const { data: friends, isPending, isPaused, refetch } = useFriends()
+    const { data: groups } = useGroups()
     const { mutate: removeFriend } = useRemoveFriend()
 
     const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
@@ -58,7 +60,7 @@ export const FriendsView = () => {
             net: sumByCurrency(balances),
         }
     }, [friends])
-    const emptyCurrency = friends?.[0]?.groups[0]?.currency ?? DEFAULT_CURRENCY
+    const emptyCurrency = friends?.[0]?.groups[0]?.currency ?? groups?.[0]?.currency ?? DEFAULT_CURRENCY
 
     const [isCodeOpen, setIsCodeOpen] = useState(false)
 
@@ -118,7 +120,7 @@ export const FriendsView = () => {
                 <div className="max-w-2xl mx-auto px-4 py-4">
                     <div className="flex items-center justify-between mb-4 gap-4">
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                            <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
+                            <Owl isBlack isAwake={false} className="h-10 w-[35px] shrink-0 max-[359px]:hidden" />
                             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Friends</h1>
                         </div>
                         {isRemoveMode ? (
@@ -173,7 +175,7 @@ export const FriendsView = () => {
                         </div>
                         <h2 className="text-3xl font-black mb-3 italic uppercase tracking-tighter">Loneliness detected!</h2>
                         <p className="text-lg font-bold text-[#757575] mb-8 max-w-sm mx-auto">
-                            Unwise is better with friends. Add your buddies to start tracking shared expenses.
+                            Add someone to see everything between you two.
                         </p>
                         <Button
                             className="bg-black text-white hover:bg-gray-800 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] rounded-xl font-bold h-14 px-10 text-xl"
@@ -198,13 +200,11 @@ export const FriendsView = () => {
                     </div>
                 )}
 
-                <Button
-                    onClick={() => setIsAddDialogOpen(true)}
-                    className="fixed bottom-28 right-6 h-16 w-16 rounded-2xl bg-black text-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] z-40 hover:bg-gray-800 transition-all active:shadow-none active:translate-x-1 active:translate-y-1"
-                    size="icon"
-                >
-                    <Plus className="h-8 w-8" />
-                </Button>
+                {!!friends?.length && (
+                    <Button variant="outline" onClick={() => setIsAddDialogOpen(true)} className="mt-5 h-14 w-full rounded-xl border-2 border-black text-base font-bold">
+                        <Plus className="h-5 w-5" strokeWidth={3} /> Add a friend
+                    </Button>
+                )}
             </div>
 
             <AddFriendDialog isOpen={isAddDialogOpen} onClose={() => setIsAddDialogOpen(false)} />
@@ -335,7 +335,7 @@ const FriendCard = ({
                     <Avatar className="h-14 w-14 sm:h-16 sm:w-16 rounded-xl border-2 border-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] bg-white transition-transform group-hover:scale-105 overflow-hidden">
                         <AvatarImage src={friend.avatar_url || friend.avatar || undefined} className="object-cover rounded-xl" />
                         <AvatarFallback className="flex items-center justify-center font-black bg-blue-100 text-blue-700 rounded-xl">
-                            {friend.name.slice(0, 2).toUpperCase()}
+                            {initialsOf(friend.name)}
                         </AvatarFallback>
                     </Avatar>
                 </div>
@@ -395,7 +395,7 @@ const FriendCard = ({
                                                                 <Avatar className="h-5 w-5 border border-black bg-white shrink-0 shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]">
                                                                     <AvatarImage src={group.avatar_url || undefined} className="object-cover" />
                                                                     <AvatarFallback className="bg-gray-100 text-[8px] font-black">
-                                                                        {(group.name || "??").slice(0, 2).toUpperCase()}
+                                                                        {initialsOf(group.name)}
                                                                     </AvatarFallback>
                                                                 </Avatar>
                                                                 <div className="flex flex-col min-w-0">

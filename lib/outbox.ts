@@ -1,5 +1,5 @@
 import { create } from "zustand"
-import { authFetch, OfflineError } from "@/lib/auth-fetch"
+import { authFetch, OfflineError, SAVES_WITHIN } from "@/lib/auth-fetch"
 import { ApiError, parseApiError } from "@/lib/api-error"
 import { deviceStore } from "@/lib/device-store"
 import { ExpenseBody, fromBody, isSameBill, isSameMoney, mergeBills, SavedExpense, toBody, withArrived } from "@/lib/outbox-merge"
@@ -127,8 +127,8 @@ export const alsoChangeNext = async (expenseId: string, userId: string, recurrin
 }
 
 const ANSWERS_WITHIN = 20_000
-const send = async (url: string, method = "GET", body?: unknown) => {
-  const response = await authFetch(url, { method, within: ANSWERS_WITHIN, ...(body !== undefined && { body: JSON.stringify(body) }) })
+const send = async (url: string, method = "GET", body?: unknown, within = ANSWERS_WITHIN) => {
+  const response = await authFetch(url, { method, within, ...(body !== undefined && { body: JSON.stringify(body) }) })
   if (!response.ok) throw await parseApiError(response)
   return response.json()
 }
@@ -148,6 +148,38 @@ const whoChanged = async (id: string) => {
     return names[last?.user_id]?.split(" ")[0] as string | undefined
   } catch {
     return undefined
+  }
+}
+
+/** Bills that a form in this window is sending right now. After a reload nobody does, and the queue goes on with them. */
+const inForm = new Set<string>()
+
+/**
+ * Sends a new bill that this phone has already stored, so that closing the app, a lost answer or half of one never
+ * leaves a bill that nobody knows about. Whatever is not a clear answer is left to the queue, and then `saved` is null.
+ */
+export const sendNew = async (item: Omit<Waiting, "rev" | "kind" | "tried"> & { body: ExpenseBody }, onStored: () => void): Promise<{ saved: SavedExpense | null; refused: string[] }> => {
+  inForm.add(item.expenseId)
+  try {
+    // Private windows can refuse storage. With a connection it can still be saved.
+    await wait({ ...item, kind: "add", tried: [item.body] }).catch(() => {})
+    const stored = waitingFor(item.expenseId, item.userId)
+    if (stored) onStored()
+    try {
+      const saved = await send("/api/expenses", "POST", { ...item.body, id: item.expenseId }, SAVES_WITHIN) as SavedExpense
+      // Under this ID the server can have an earlier version from this phone, whose answer was lost.
+      const mine: Waiting = stored ?? { ...item, kind: "add", rev: "", tried: [toBody(saved)] }
+      if (await settleAdd(mine, saved)) return { saved: null, refused: [] }
+      const refused = await sendExtras(mine)
+      if (stored) await forget(stored)
+      return { saved, refused }
+    } catch (error) {
+      if (isTemporary(error) && stored) return { saved: null, refused: [] }
+      if (stored) await forget(stored)
+      throw error
+    }
+  } finally {
+    inForm.delete(item.expenseId)
   }
 }
 
@@ -192,7 +224,8 @@ const isTemporary = (error: unknown) => !(error instanceof ApiError) || error.st
 /** What goes with a bill once the server has it. Returns what the server refused. */
 const sendExtras = async ({ expenseId, groupId, body, place, every, changesNext, isSuggestion }: Waiting) => {
   const steps: [unknown, () => Promise<unknown>, string][] = [
-    [place, () => send(`/api/expenses/${expenseId}/memory`, "PUT", { place, note: "" }), "is saved, but without its place"],
+    // Sent again later, it must not replace what someone has written since.
+    [place, () => send(`/api/expenses/${expenseId}/memory`, "PUT", { place, only_first: true }), "is saved, but without its place"],
     [every, () => send(`/api/expenses/${expenseId}/repeat`, "POST", { every, time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone }), "is saved, but it does not repeat"],
     // Nothing is lost when this fails: the suggestion is only offered again.
     [isSuggestion, () => send(`/api/groups/${groupId}/suggestions/${expenseId}`, "DELETE").catch(() => {}), ""],
@@ -259,7 +292,7 @@ export const sendOutbox = async (userId: string): Promise<Sent> => {
       for (const { expenseId } of useOutbox.getState().items.filter((item) => item.userId === userId)) {
         // Read again each time, because the ones before it took a while.
         const item = waitingFor(expenseId, userId)
-        if (!item || item.problem) continue
+        if (!item || item.problem || inForm.has(expenseId)) continue
         try {
           // Noted first: if the answer gets lost, the change can be there all the same.
           const { body, tried = [] } = item

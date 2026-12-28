@@ -10,10 +10,12 @@ import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { Input } from "@/components/ui/input"
 import { Owl, OwlMood } from "@/components/owl"
 import { TabSource, TabTile, useLiveTab } from "@/hooks/use-tab"
-import { emojiFor, tileTotal } from "@/lib/tab-items"
+import { dishOf, emojiFor, tileTotal } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
+import { initialsOf } from "@/lib/names"
 
 const EVERYONE = "everyone"
+const MOST_LETTERS = 30
 const SECTIONS = [
   { kind: "food", title: "Food", example: "Nachos" },
   { kind: "drink", title: "Drinks", example: "Lime soda" },
@@ -47,14 +49,14 @@ const Tile = ({ tile, people, onChange }: TileProps) => {
         className="w-full h-[132px] rounded-2xl border-[3px] border-black bg-white p-2.5 text-left shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] flex flex-col touch-manipulation select-none"
       >
         <span className="text-[2.125rem] leading-none">{tile.emoji}</span>
-        <span className="mt-1.5 w-full font-black text-[15px] leading-tight line-clamp-2 break-words">{tile.name}</span>
+        <span className="mt-1.5 w-full font-black text-[15px] leading-tight [overflow-wrap:anywhere]"><span className={tile.is_shared ? "line-clamp-1" : "line-clamp-2"}>{tile.name}</span>{tile.is_shared && <span className="block text-xs font-bold text-black/60">to share</span>}</span>
       </motion.button>
       <motion.span
         key={total}
         initial={isStill ? false : { scale: 1.5 }}
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 500, damping: 16 }}
-        className={cn("absolute bottom-2 left-3 text-3xl leading-none font-black tabular-nums tracking-tighter pointer-events-none", total === 0 && "opacity-20")}
+        className={cn("absolute bottom-2 left-3 leading-none font-black tabular-nums tracking-tighter pointer-events-none", total > 99 ? "text-xl" : "text-3xl", total === 0 && "opacity-20")}
       >
         {total}
       </motion.span>
@@ -96,6 +98,12 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
   const [who, setWho] = useState(meId)
   const [adding, setAdding] = useState<(typeof SECTIONS)[number] | null>(null)
   const [newName, setNewName] = useState("")
+  /** Tapped for everyone, which can mean two things. */
+  const [asking, setAsking] = useState<TabTile | null>(null)
+
+  const orderRef = useRef<{ key: string; id: string } | null>(null)
+  // Closed without an answer, the next one is another order.
+  useEffect(() => { if (!asking && !adding) orderRef.current = null }, [asking, adding])
 
   const latest = tab?.latest[0]
   const seenRef = useRef<string>(undefined)
@@ -123,6 +131,41 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
 
   const nameOf = (id: string) => (id === meId ? "You" : tab.people.find((p) => p.id === id)?.name.split(" ")[0] ?? "Someone")
   const people = who === EVERYONE ? tab.people.map((p) => p.id) : [who]
+  const order = (tile: Pick<TabTile, "name" | "emoji" | "kind" | "is_shared">, onDone: () => void, who = people) => {
+    // The same ID when the same thing is tried again, because the first try can have arrived.
+    const key = JSON.stringify([dishOf(tile), tile.is_shared, who])
+    if (orderRef.current?.key !== key) orderRef.current = { key, id: crypto.randomUUID() }
+    // Whoever adds something is having it.
+    addTile.mutate({ ...tile, id: orderRef.current.id, user_ids: who }, {
+      onSuccess: () => {
+        orderRef.current = null
+        onDone()
+      },
+    })
+  }
+  /** Everybody on the plate that is asked about, when it is about another one. */
+  const sharers = asking?.is_shared ? tab.people.map((p) => p.id).filter((id) => asking.counts[id] > 0) : people
+  const orderToShare = (tile: TabTile) => {
+    const name = tile.name.replace(/ \d+$/, "")
+    const plates = tiles.filter((t) => t.is_shared && dishOf(t) === dishOf(tile)).length
+    order({ name: plates > 0 ? `${name.slice(0, MOST_LETTERS - 3)} ${plates + 1}` : name, emoji: tile.emoji, kind: tile.kind, is_shared: true }, () => setAsking(null), sharers)
+  }
+  const tapped = (tile: TabTile, by: 1 | -1) => {
+    if (by === -1) return change(tile.id, people.filter((id) => tile.counts[id] > 0), -1)
+    if (!tile.is_shared) return people.length > 1 ? setAsking(tile) : change(tile.id, people, 1)
+    // Joining the plate. Whoever is on it already can only mean another one.
+    const joining = people.filter((id) => !tile.counts[id])
+    if (joining.length > 0) change(tile.id, joining, 1)
+    else setAsking(tile)
+  }
+  const submitNew = (isShared: boolean) => {
+    const name = newName.trim()
+    if (!name || !adding || addTile.isPending) return
+    order({ name, emoji: emojiFor(name, adding.kind), kind: adding.kind, is_shared: isShared }, () => {
+      setNewName("")
+      setAdding(null)
+    })
+  }
   const total = tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)
   const latestTile = tiles.find((t) => t.id === latest?.tile_id)
   const mood: OwlMood = isCheering ? "dancing" : total >= DIZZY_AT ? "dizzy" : "idle"
@@ -160,7 +203,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
             <button key={person.id} role="radio" aria-checked={who === person.id} onClick={() => setWho(person.id)} className="w-[68px] shrink-0 flex flex-col items-center gap-1">
               <Avatar className={cn("h-12 w-12 border-2 border-black transition-transform", who === person.id ? "ring-4 ring-black scale-105" : "opacity-60")}>
                 <AvatarImage src={person.avatar_url} className="object-cover" />
-                <AvatarFallback className="bg-white font-black">{person.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+                <AvatarFallback className="bg-white font-black">{initialsOf(person.name, 1)}</AvatarFallback>
               </Avatar>
               <span className="w-full truncate text-center text-xs font-bold">{nameOf(person.id)}</span>
             </button>
@@ -187,7 +230,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
             </div>
             <div className="mt-1 grid grid-cols-3 sm:grid-cols-4 gap-2.5">
               {tiles.filter((tile) => tile.kind === section.kind).map((tile) => (
-                <Tile key={tile.id} tile={tile} people={people} onChange={(by) => change(tile.id, by === 1 ? people : people.filter((id) => tile.counts[id] > 0), by)} />
+                <Tile key={tile.id} tile={tile} people={people} onChange={(by) => tapped(tile, by)} />
               ))}
             </div>
           </section>
@@ -201,7 +244,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
               <motion.li key={person.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-4 py-3 flex items-start gap-3">
                 <span className="w-20 shrink-0 truncate font-black">{nameOf(person.id)}</span>
                 <span className="flex-1 flex flex-wrap justify-end gap-x-3 gap-y-1">
-                  {had.map((t) => <span key={t.id} className="font-bold tabular-nums whitespace-nowrap">{t.emoji} {t.counts[person.id]}</span>)}
+                  {had.map((t) => <span key={t.id} className="font-bold tabular-nums whitespace-nowrap">{t.emoji} {t.is_shared ? "shared" : t.counts[person.id]}</span>)}
                 </span>
               </motion.li>
             ))}
@@ -221,25 +264,51 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
             className="mx-auto w-full max-w-md px-6 pt-5 pb-8 space-y-4"
             onSubmit={(event) => {
               event.preventDefault()
-              const name = newName.trim()
-              if (!name || !adding || addTile.isPending) return
-              addTile.mutate({ name, emoji: emojiFor(name, adding.kind), kind: adding.kind }, {
-                onSuccess: () => {
-                  setNewName("")
-                  setAdding(null)
-                },
-              })
+              submitNew(people.length > 1)
             }}
           >
-            <DrawerTitle className="text-2xl font-black tracking-tight">What did you order?</DrawerTitle>
+            <DrawerTitle className="text-2xl font-black tracking-tight">{people.length > 1 ? "What did everyone order?" : who === meId ? "What did you order?" : `What did ${nameOf(who)} order?`}</DrawerTitle>
             <div className="flex gap-3">
               <span className="h-14 w-14 shrink-0 rounded-xl border-2 border-black flex items-center justify-center text-3xl">{emojiFor(newName, adding?.kind)}</span>
-              <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} autoFocus placeholder={adding?.example} aria-label="Name" className="h-14 rounded-xl border-2 border-black text-lg font-bold" />
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={MOST_LETTERS} autoFocus placeholder={adding?.example} aria-label="Name" className="h-14 rounded-xl border-2 border-black text-lg font-bold" />
             </div>
-            <Button type="submit" disabled={!newName.trim() || addTile.isPending} className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
-              {addTile.isPending && <Loader2 className="h-5 w-5 animate-spin" />} Add to the tab
-            </Button>
+            <div className="flex gap-3">
+              <Button type="submit" disabled={!newName.trim() || addTile.isPending} className="flex-1 h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
+                {addTile.isPending && <Loader2 className="h-5 w-5 animate-spin" />} {people.length > 1 ? "One to share" : "Add to the tab"}
+              </Button>
+              {people.length > 1 && <Button type="button" variant="outline" onClick={() => submitNew(false)} disabled={!newName.trim() || addTile.isPending} className="flex-1 h-14 rounded-xl border-2 border-black text-base font-bold">One each</Button>}
+            </div>
           </form>
+        </DrawerContent>
+      </Drawer>
+
+      <Drawer open={!!asking} onOpenChange={(open) => !open && setAsking(null)}>
+        <DrawerContent aria-describedby={undefined}>
+          <div className="mx-auto w-full max-w-md px-6 pt-5 pb-8">
+            <DrawerTitle className="text-2xl font-black tracking-tight">{asking?.emoji} {asking?.is_shared ? `Another ${asking.name.replace(/ \d+$/, "")}?` : `${asking?.name} for everyone`}</DrawerTitle>
+            <div className="mt-5 grid grid-cols-2 gap-3">
+              <button onClick={() => asking && orderToShare(asking)} disabled={addTile.isPending} className="flex h-24 flex-col items-center justify-center rounded-2xl border-2 border-black bg-[#FFD60A] active:scale-[0.97] transition-transform disabled:opacity-60">
+                <span className="text-lg font-black">One to share</span>
+                <span className="font-semibold">1 plate, {sharers.length} {sharers.length === 1 ? "person" : "people"}</span>
+              </button>
+              <button
+                onClick={() => {
+                  if (!asking) return
+                  const name = asking.name.replace(/ \d+$/, "")
+                  const own = asking.is_shared ? tiles.find((t) => !t.is_shared && t.name.toLowerCase() === name.toLowerCase()) : asking
+                  // It can be there from a first try whose answer was lost. Then this is still the same order.
+                  if (!own || own.id === orderRef.current?.id) return order({ name, emoji: asking.emoji, kind: asking.kind, is_shared: false }, () => setAsking(null))
+                  change(own.id, people, 1)
+                  setAsking(null)
+                }}
+                disabled={addTile.isPending}
+                className="flex h-24 flex-col items-center justify-center rounded-2xl border-2 border-black active:scale-[0.97] transition-transform"
+              >
+                <span className="text-lg font-black">{people.length > 1 ? "One each" : `Just for ${who === meId ? "you" : nameOf(who)}`}</span>
+                <span className="font-semibold">{people.length} ordered</span>
+              </button>
+            </div>
+          </div>
         </DrawerContent>
       </Drawer>
     </main>

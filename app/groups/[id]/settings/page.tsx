@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { invalidateBalances, useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, useUpdateGroupCurrency, useAddPlaceholderMember } from "@/hooks/use-groups"
+import { invalidateBalances, useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, usePickGroupType, useUpdateGroupCurrency, useAddPlaceholderMember } from "@/hooks/use-groups"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -65,9 +65,12 @@ import { standIn } from "@/lib/couples"
 import { RecurringDrawer } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
 import { useRouteId } from "@/hooks/use-route-id"
+import { useWrapped } from "@/hooks/use-wrapped"
+import { GroupTypePicker } from "@/components/group-type-picker"
 import { useBudget } from "@/hooks/use-budget"
 import { CodeDrawer } from "@/components/code-drawer"
 import { AssignPlaceholdersDialog } from "@/components/assign-placeholders-dialog"
+import { initialsOf } from "@/lib/names"
 
 export default function GroupSettingsPage() {
     const params = useParams()
@@ -83,6 +86,8 @@ export default function GroupSettingsPage() {
     const deleteGroupAction = useDeleteGroup()
     const updateGroupAction = useUpdateGroup(groupId)
     const updateCurrencyAction = useUpdateGroupCurrency(groupId)
+    const { data: wrapped } = useWrapped(groupId)
+    const pickType = usePickGroupType(groupId)
     const handleError = useApiErrorHandler()
     const { uploadAvatar, isUploading: isUploadingAvatar } = useAvatarUpload()
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -165,7 +170,7 @@ export default function GroupSettingsPage() {
 
         try {
             await addPlaceholderAction.mutateAsync(placeholderName.trim())
-            toast.success("Placeholder added successfully")
+            toast.success("Guest added")
             setPlaceholderName("")
             setIsAddPlaceholderDialogOpen(false)
         } catch (error) {
@@ -179,7 +184,7 @@ export default function GroupSettingsPage() {
 
         try {
             await removeMemberAction.mutateAsync(memberToDelete.id)
-            toast.success("Placeholder removed")
+            toast.success("Guest removed")
             setMemberToDelete(null)
             setIsConfirmRemoveOpen(false)
         } catch (error) {
@@ -351,14 +356,6 @@ export default function GroupSettingsPage() {
         }
     }
 
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map((n) => n[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2)
-    }
 
     return (
         <div className="h-[100dvh] overflow-y-auto bg-[#F8F9FA] pb-32">
@@ -417,7 +414,7 @@ export default function GroupSettingsPage() {
                     </div>
 
                     <div className="flex-1 min-w-0">
-                        <h2 className="text-2xl font-black truncate">{group.name}</h2>
+                        <h2 className="text-2xl leading-tight font-black line-clamp-3 [overflow-wrap:anywhere]">{group.name}</h2>
                     </div>
                     <Button
                         variant="link"
@@ -441,6 +438,11 @@ export default function GroupSettingsPage() {
                     />
                 </div>
 
+                <div className="bg-white border-4 border-black rounded-3xl p-5 space-y-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                    <h3 className="text-lg font-bold">Type</h3>
+                    <GroupTypePicker value={pickType.isPending ? pickType.variables : wrapped?.group_type} onChange={(type) => pickType.mutate(type, { onError: (error) => handleError(error) })} />
+                </div>
+
                 {/* Group Members Section */}
                 <div className="space-y-4">
                     <h3 className="text-xl font-black text-[#424242]">Group members</h3>
@@ -450,7 +452,7 @@ export default function GroupSettingsPage() {
                             onClick={() => setIsCodeOpen(true)}
                             className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
                         >
-                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-[#FFD60A]">
+                            <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-[#FFD60A]">
                                 <QrCode className="h-6 w-6" />
                             </div>
                             <span className="text-lg font-bold">Invite with a link or code</span>
@@ -461,7 +463,7 @@ export default function GroupSettingsPage() {
                             onClick={() => setIsAddDialogOpen(true)}
                             className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
                         >
-                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                            <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                                 <UserPlus className="h-6 w-6" />
                             </div>
                             <span className="text-lg font-bold">Add people to group</span>
@@ -472,10 +474,10 @@ export default function GroupSettingsPage() {
                             onClick={() => setIsAddPlaceholderDialogOpen(true)}
                             className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
                         >
-                            <div className="h-12 w-12 rounded-full border-2 border-black border-dashed flex items-center justify-center bg-white">
+                            <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black border-dashed flex items-center justify-center bg-white">
                                 <VenetianMask className="h-6 w-6" />
                             </div>
-                            <span className="text-lg font-bold">Add placeholder</span>
+                            <span className="text-lg font-bold">Add a guest</span>
                         </button>
 
                         {/* Members List */}
@@ -488,7 +490,7 @@ export default function GroupSettingsPage() {
                                     <Avatar className="h-14 w-14 border-4 border-black shrink-0">
                                         <AvatarImage src={member.avatar_url || undefined} alt={member.name} className="object-cover" />
                                         <AvatarFallback className="bg-black text-white font-bold text-lg">
-                                            {getInitials(member.name)}
+                                            {initialsOf(member.name)}
                                         </AvatarFallback>
                                     </Avatar>
 
@@ -567,7 +569,7 @@ export default function GroupSettingsPage() {
                     onClick={() => setIsBudgetOpen(true)}
                     className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
                 >
-                    <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                    <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                         <Gauge className="h-6 w-6" />
                     </div>
                     <span className="flex-1 text-lg font-bold">Budget</span>
@@ -579,7 +581,7 @@ export default function GroupSettingsPage() {
                         onClick={() => setIsCouplesOpen(true)}
                         className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
                     >
-                        <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                        <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                             <Heart className="h-6 w-6" />
                         </div>
                         <span className="flex-1 text-lg font-bold">Couples who settle together</span>
@@ -592,7 +594,7 @@ export default function GroupSettingsPage() {
                         onClick={() => setIsRecurringOpen(true)}
                         className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
                     >
-                        <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                        <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                             <Repeat className="h-6 w-6" />
                         </div>
                         <span className="flex-1 text-lg font-bold">Repeating bills</span>
@@ -604,7 +606,7 @@ export default function GroupSettingsPage() {
                     onClick={() => setIsTicketsOpen(true)}
                     className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
                 >
-                    <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                    <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                         <Ticket className="h-6 w-6" />
                     </div>
                     <span className="flex-1 text-lg font-bold">Tickets</span>
@@ -616,7 +618,7 @@ export default function GroupSettingsPage() {
                         onClick={() => setIsReceiptsOpen(true)}
                         className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
                     >
-                        <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                        <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                             <ReceiptText className="h-6 w-6" />
                         </div>
                         <span className="flex-1 text-lg font-bold">Receipts</span>
@@ -635,7 +637,7 @@ export default function GroupSettingsPage() {
                             disabled={isExporting}
                             className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left disabled:opacity-50"
                         >
-                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                            <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                                 {isExporting ? (
                                     <Loader2 className="h-6 w-6 animate-spin" />
                                 ) : (
@@ -650,7 +652,7 @@ export default function GroupSettingsPage() {
                             disabled={isMakingReport}
                             className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left disabled:opacity-50"
                         >
-                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-gray-100">
+                            <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-gray-100">
                                 {isMakingReport ? <Loader2 className="h-6 w-6 animate-spin" /> : <FileText className="h-6 w-6" />}
                             </div>
                             <span className="text-lg font-bold">Report as PDF</span>
@@ -661,7 +663,7 @@ export default function GroupSettingsPage() {
                             onClick={() => setIsImportDialogOpen(true)}
                             className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
                         >
-                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-gray-100">
+                            <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-gray-100">
                                 <FileUp className="h-6 w-6 text-black" />
                             </div>
                             <div className="flex-1">
@@ -676,12 +678,11 @@ export default function GroupSettingsPage() {
                                 onClick={() => setIsAssignPlaceholdersDialogOpen(true)}
                                 className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
                             >
-                                <div className="h-12 w-12 rounded-full border-2 border-black border-dashed flex items-center justify-center bg-black-50">
+                                <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black border-dashed flex items-center justify-center bg-black-50">
                                     <Users className="h-6 w-6 text-black" />
                                 </div>
                                 <div className="flex-1">
-                                    <span className="text-lg font-bold block">Assign placeholders</span>
-                                    <span className="text-sm text-muted-foreground">Link virtual users to real accounts</span>
+                                    <span className="text-lg font-bold block">Move a guest's bills to their account</span>
                                 </div>
                             </button>
                         )}
@@ -691,7 +692,7 @@ export default function GroupSettingsPage() {
                             onClick={handleLeaveGroupClick}
                             className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
                         >
-                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                            <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                                 <LogOut className="h-6 w-6 text-red-500" />
                             </div>
                             <span className="text-lg font-bold text-red-500">Leave group</span>
@@ -702,7 +703,7 @@ export default function GroupSettingsPage() {
                             onClick={handleDeleteGroupClick}
                             className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left"
                         >
-                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                            <div className="h-12 w-12 shrink-0 rounded-full border-2 border-black flex items-center justify-center bg-white">
                                 <Trash2 className="h-6 w-6 text-red-500" />
                             </div>
                             <span className="text-lg font-bold text-red-500">Delete group</span>
@@ -722,7 +723,7 @@ export default function GroupSettingsPage() {
 
             {/* Edit Group Name Dialog */}
             <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0 overflow-hidden">
+                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0">
                     <div className="p-6 space-y-6">
                         <DialogHeader>
                             <DialogTitle className="text-2xl font-black">Edit group name</DialogTitle>
@@ -765,13 +766,11 @@ export default function GroupSettingsPage() {
 
             {/* Add Placeholder Dialog */}
             <Dialog open={isAddPlaceholderDialogOpen} onOpenChange={setIsAddPlaceholderDialogOpen}>
-                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0 overflow-hidden">
+                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0">
                     <div className="p-6 space-y-6">
                         <DialogHeader>
-                            <DialogTitle className="text-2xl font-black">Add placeholder</DialogTitle>
-                            <DialogDescription className="text-[#757575] font-bold">
-                                Create a virtual member for someone without an account. Only available in this group.
-                            </DialogDescription>
+                            <DialogTitle className="text-2xl font-black">Add a guest</DialogTitle>
+                            <DialogDescription className="text-[#757575] font-bold">For someone without an account</DialogDescription>
                         </DialogHeader>
 
                         <div className="space-y-2">
@@ -811,7 +810,7 @@ export default function GroupSettingsPage() {
                 <AlertDialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0 overflow-hidden gap-0">
                     <div className="p-6 space-y-4">
                         <AlertDialogHeader>
-                            <AlertDialogTitle className="text-2xl font-black text-red-600">Remove placeholder?</AlertDialogTitle>
+                            <AlertDialogTitle className="text-2xl font-black text-red-600">Remove guest?</AlertDialogTitle>
                             <AlertDialogDescription className="text-black font-bold text-base">
                                 Are you sure you want to remove <span className="underline decoration-2 decoration-red-500">{memberToDelete?.name}</span> from the group? This cannot be undone.
                             </AlertDialogDescription>

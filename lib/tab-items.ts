@@ -7,15 +7,24 @@ export interface BillLine {
   price: number
 }
 
-export const tileTotal = (tile: TabTile) => Object.values(tile.counts).reduce((sum, count) => sum + count, 0)
+/** How often it was ordered. A shared tile is one plate, however many people are on it. */
+export const tileTotal = (tile: TabTile) => (tile.is_shared ? Math.min(1, peopleOn(tile)) : Object.values(tile.counts).reduce((sum, count) => sum + count, 0))
+/** "Fries 2" is another plate of "Fries". */
+export const dishOf = (tile: Pick<TabTile, "name">) => tile.name.replace(/ \d+$/, "").toLowerCase()
+export const peopleOn = (tile: TabTile) => Object.values(tile.counts).filter((count) => count > 0).length
 
 /**
  * Turns lines of the bill into items with people on them. A line is shared by how often each
  * person tapped its tile, which fits both "three beers for Asha, one for Ben" and "one plate of
- * nachos for four people".
+ * nachos for four people". One line can also be several tiles, like "2 x Nachos" for two shared plates.
  */
-export const tabItems = (lines: (BillLine & { tile?: TabTile })[], nameOf: (id: string) => string, everyone: string[]) => {
-  const itemsOf = ({ name, price, tile }: (typeof lines)[number]): Omit<ReceiptItem, "id">[] => {
+export const tabItems = (lines: (BillLine & { tiles: TabTile[] })[], nameOf: (id: string) => string, everyone: string[]) => {
+  const itemsOf = ({ name, price, tiles }: (typeof lines)[number]): Omit<ReceiptItem, "id">[] => {
+    if (tiles.length > 1) {
+      const prices = splitAmount(price, tiles.map(tileTotal))
+      return tiles.flatMap((tile, i) => itemsOf({ name: `${name} (${i + 1})`, price: prices[i], tiles: [tile] }))
+    }
+    const [tile] = tiles
     const people = Object.entries(tile?.counts ?? {}).filter(([, count]) => count > 0).sort(([a], [b]) => a.localeCompare(b))
     // A discount belongs to everybody. Anything else unknown is for the group to decide.
     if (people.length === 0) return [{ name, price, assignedUsers: price < 0 ? everyone : [] }]

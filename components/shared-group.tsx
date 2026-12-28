@@ -16,10 +16,11 @@ import { TabBar } from "@/components/tab-bar"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroups } from "@/hooks/use-groups"
 import { SharedGroup, useSharedGroup, useSuggest, useClaimItems } from "@/hooks/use-links"
-import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, formatSigned } from "@/lib/currency"
+import { fitMoney, balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, formatSigned } from "@/lib/currency"
 import { forViewer, partnerOf, standIn } from "@/lib/couples"
 import { agreedInvite } from "@/lib/links"
 import { cn } from "@/lib/utils"
+import { initialsOf } from "@/lib/names"
 
 const JUST_LOOKING = "nobody"
 const meKey = (code: string) => `unwise-shared-me:${code}`
@@ -42,7 +43,6 @@ export const sharedMe = {
   },
 }
 /** Without the "(guest 2)" of someone with the same name as another. */
-const initials = (name: string) => name.replace(/ \(.*\)$/, "").split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 
 export const BrokenLink = ({ message }: { message: string }) => {
   const router = useRouter()
@@ -58,14 +58,14 @@ export const BrokenLink = ({ message }: { message: string }) => {
 const Face = ({ member, className }: { member: SharedGroup["members"][number]; className?: string }) => (
   <Avatar className={cn("border-2 border-black", className)}>
     <AvatarImage src={member.avatar_url} className="object-cover" />
-    <AvatarFallback className="bg-white font-black">{initials(member.name)}</AvatarFallback>
+    <AvatarFallback className="bg-white font-black">{initialsOf(member.name)}</AvatarFallback>
   </Avatar>
 )
 
 const WhoAreYou = ({ group, onPick }: { group: SharedGroup; onPick: (id: string) => void }) => (
   <main className="min-h-[100svh] bg-[#FFD60A] px-6 pt-[calc(env(safe-area-inset-top)+3rem)] pb-10 flex flex-col items-center">
     <Owl isBlack isFull className="h-36 w-[130px]" />
-    <p className="mt-5 text-lg font-bold text-center break-words">{group.name}</p>
+    <p className="mt-5 text-lg font-bold text-center [overflow-wrap:anywhere]">{group.name}</p>
     <h1 className="text-4xl font-black italic uppercase tracking-tighter leading-[0.95] text-center">Which one are you?</h1>
     <div className="mt-8 w-full max-w-md flex flex-wrap justify-center gap-x-3 gap-y-5">
       {group.members.filter((m) => m.is_guest).map((member) => (
@@ -254,6 +254,8 @@ export const SharedGroupView = ({ code }: { code: string }) => {
   const debtorName = (person: { id: string; name: string }) => (partnerOf(group.couples, person.id) ? undefined : group.members.find((m) => m.id === person.id)?.name) ?? person.name
   const debts = forViewer(group.debts, group.couples, me?.id)
   const myDebts = me ? debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
+  /** Whoever is not in the group has no reason to read its bills. */
+  const isClosed = group.hides_bills || !me
   const join = () => {
     agreedInvite.set(code)
     router.push(`/j/${code}/join${me ? `?me=${me.id}` : ""}`)
@@ -265,21 +267,23 @@ export const SharedGroupView = ({ code }: { code: string }) => {
         <div className="mx-auto max-w-2xl">
           <div className="flex items-center gap-3">
             <Owl className="h-11 w-[38px]" />
-            <h1 className="min-w-0 text-3xl font-black italic uppercase tracking-tighter leading-none line-clamp-2 break-words">{group.name}</h1>
+            <h1 className="min-w-0 text-3xl font-black italic uppercase tracking-tighter leading-none line-clamp-2 [overflow-wrap:anywhere]">{group.name}</h1>
           </div>
           {me && (
             <div className="mt-6">
               <p className="text-lg font-bold">
                 Hi {me.name}. <button onClick={() => pick(null)} className="text-white/60 underline underline-offset-4">Not you?</button>
               </p>
-              {myDebts.length === 0 ? (
+              {group.hides_bills ? (
+                <p className="mt-1 text-4xl font-black tracking-tighter leading-none">Join to see your bills</p>
+              ) : myDebts.length === 0 ? (
                 <p className="mt-1 text-4xl font-black tracking-tighter">You&apos;re settled up</p>
               ) : myDebts.map((debt) => {
                 const isOwing = debt.from_user.id === me.id
                 return (
                   <p key={`${debt.from_user.id}-${debt.to_user.id}-${debt.currency}`} className="mt-2">
                     <span className="block font-bold text-white/70">{isOwing ? `You owe ${debtorName(debt.to_user)}` : `${debtorName(debt.from_user)} owes you`}</span>
-                    <span className={cn("block text-4xl font-black tracking-tighter", isOwing ? "text-[#FFD60A]" : "text-green-400")}>{formatMoney(debt.amount, debt.currency)}</span>
+                    <span className={cn("block font-black leading-tight tracking-tighter", isOwing ? "text-[#FFD60A]" : "text-green-400")} style={fitMoney([formatMoney(debt.amount, debt.currency)], 36, "3rem")}>{formatMoney(debt.amount, debt.currency)}</span>
                   </p>
                 )
               })}
@@ -290,7 +294,13 @@ export const SharedGroupView = ({ code }: { code: string }) => {
 
       {group.has_open_tab && me && <TabBar onOpen={() => router.push(`/j/${code}/tab`)} />}
 
-      <div className="mx-auto max-w-2xl">
+      {isClosed ? (
+        <div className="flex flex-col items-center gap-5 px-6 pt-16 text-center">
+          <Owl isBlack isFull className="h-40 w-[145px]" />
+          {!me && <p className="max-w-xs text-2xl font-black tracking-tight text-balance">Join to see the bills and who owes what</p>}
+          {!me && guests.length > 0 && <button onClick={() => pick(null)} className="h-11 font-bold underline decoration-2 underline-offset-4">Pick your name</button>}
+        </div>
+      ) : <div className="mx-auto max-w-2xl">
         <h2 className="px-5 pt-6 pb-2 text-xl font-black">Everyone</h2>
         <ul className="divide-y-2 divide-black border-y-2 border-black">
           {/* A couple has one balance, so also one row. */}
@@ -331,7 +341,7 @@ export const SharedGroupView = ({ code }: { code: string }) => {
             <SharedBill key={`${bill.id}-${bill.version}`} code={code} bill={bill} me={me} nameOf={nameOf} />
           ))}
         </ul>
-      </div>
+      </div>}
 
       <div className="fixed inset-x-0 bottom-0 z-40 bg-white border-t-4 border-black px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
         <div className="mx-auto max-w-2xl flex gap-3">

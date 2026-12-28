@@ -3,7 +3,7 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { animate, AnimatePresence, motion, useReducedMotion } from "framer-motion"
-import { differenceInCalendarDays, format, parseISO } from "date-fns"
+import { differenceInCalendarDays, differenceInCalendarMonths, format, parseISO } from "date-fns"
 import { Bone, Cherry, Eye, EyeOff, Fish, Glasses, Share, Shell, Umbrella, X } from "lucide-react"
 import { toast } from "sonner"
 import { Owl } from "@/components/owl"
@@ -62,9 +62,12 @@ const dateRange = (from: string, to: string) => {
 }
 
 const dayCount = ({ from, to }: WrappedFacts) => differenceInCalendarDays(parseISO(to), parseISO(from)) + 1
-/** Within a week the weekday says enough. */
+/** Whole months, or years when it has two of the same month. */
+const hasMonths = (facts: WrappedFacts) => (facts.days[0]?.date.length ?? 10) <= "2026-03".length
+const hasYears = (facts: WrappedFacts) => facts.days[0]?.date.length === "2026".length
+/** Within a week the weekday says enough, and in a year the month does. */
 const dayName = (facts: WrappedFacts, date: string, isShort = false) =>
-  format(parseISO(date), dayCount(facts) <= 7 ? (isShort ? "EEE" : "EEEE") : (isShort ? "d MMM" : "d MMMM"))
+  hasYears(facts) ? date : hasMonths(facts) ? format(parseISO(`${date}-01`), !isShort ? "MMMM" : facts.days.length > 8 ? "MMMMM" : "MMM") : format(parseISO(date), dayCount(facts) <= 7 ? (isShort ? "EEE" : "EEEE") : (isShort ? "d MMM" : "d MMMM"))
 
 const Intro = ({ title, facts }: CardProps) => (
   <div className={cn(CARD, "bg-black text-white text-center")}>
@@ -91,15 +94,17 @@ const Total = ({ facts }: CardProps) => {
     return () => run.stop()
   }, [facts.total, isStill])
   const days = dayCount(facts)
+  const time = facts.night ? (isLate(facts) ? "one night" : "one day") : days === 1 ? "one day" :
+    hasMonths(facts) ? `${differenceInCalendarMonths(parseISO(facts.to), parseISO(facts.from)) + 1} months` : `${days} days`
   const about = facts.is_estimate ? "≈" : ""
   return (
     <div className={cn(CARD, "bg-[#FFD60A]")}>
-      <Rise className="text-3xl font-black italic uppercase tracking-tighter">Together you spent</Rise>
+      <Rise className="text-3xl font-black italic uppercase tracking-tighter">{facts.people === 2 ? "The two of you spent" : "Together you spent"}</Rise>
       <div className="font-black tracking-tighter tabular-nums whitespace-nowrap leading-tight" style={fitted(about + formatMoney(facts.total, facts.currency, 0), 84)}>
         {about}{formatMoney(Math.round(amount), facts.currency, 0)}
       </div>
       <Rise delay={1.5} className="mt-1 text-lg font-semibold text-black/70">
-        in {days === 1 ? "one day" : `${days} days`}. About {formatMoney(facts.total / facts.people, facts.currency, 0)} each.
+        in {time}. About {formatMoney(facts.total / facts.people, facts.currency, 0)} each.
       </Rise>
       {facts.is_estimate && (
         // The rate provider's terms require this link.
@@ -158,6 +163,37 @@ const Days = ({ facts }: CardProps) => {
   )
 }
 
+/** The torn edge at the bottom of a receipt. */
+const TORN = `polygon(0 0, 100% 0, ${Array.from({ length: 21 }, (_, i) => `${100 - i * 5}% calc(100% - ${i % 2 ? 0 : 9}px)`).join(", ")})`
+
+/** Not every day out ends at night. */
+const isLate = (facts: WrappedFacts) => dayCount(facts) > 1 || !!facts.night?.some(({ time }) => time && time >= "20:00")
+
+/** The whole night on one long receipt, line by line. */
+const Night = ({ facts }: CardProps) => (
+  <div className={cn(CARD, "bg-white")}>
+    <Title>{isLate(facts) ? "How it got this late" : "Where the day went"}</Title>
+    <div className="flex-1 min-h-0 mt-5 overflow-hidden">
+      <motion.div
+        initial={{ clipPath: "inset(0 0 100% 0)" }}
+        animate={{ clipPath: "inset(0 0 0% 0)" }}
+        transition={{ duration: 0.3 + facts.night!.length * 0.42, delay: 0.4, ease: "linear" }}
+      >
+      <ol className="bg-black text-white px-5 pt-5 pb-8 tabular-nums" style={{ clipPath: TORN }}>
+        {facts.night!.map((line, i) => (
+          <li key={i} className="flex items-baseline gap-3 py-[min(0.95svh,0.5rem)]">
+            <span className="w-[3.25rem] shrink-0 text-lg font-black text-[#FFD60A]">{line.time}</span>
+            <span className="min-w-0 flex-1 line-clamp-2 break-words text-[17px] leading-tight font-bold">{line.name}</span>
+            <span className="shrink-0 font-semibold">{formatMoney(line.amount, facts.currency, Number.isInteger(line.amount) ? 0 : 2)}</span>
+          </li>
+        ))}
+      </ol>
+      </motion.div>
+    </div>
+    <div className="shrink-0 pt-3 [@media(max-height:640px)]:hidden"><Owl isBlack isFull mood="dizzy" look={{ x: 0, y: 0 }} className="h-[min(21svh,10rem)] aspect-[452/500] mx-auto" /></div>
+  </div>
+)
+
 const MAX_SLIPS = 12
 const Bank = ({ facts, nameOf }: CardProps) => {
   const most = facts.payers[0].bills
@@ -206,8 +242,6 @@ const Bank = ({ facts, nameOf }: CardProps) => {
   )
 }
 
-/** The torn edge at the bottom of the receipt. */
-const TORN = `polygon(0 0, 100% 0, ${Array.from({ length: 21 }, (_, i) => `${100 - i * 5}% calc(100% - ${i % 2 ? 0 : 9}px)`).join(", ")})`
 const Biggest = ({ facts: { biggest }, nameOf }: CardProps) => (
   <div className={cn(CARD, "bg-[#FFD60A]")}>
     <Title>The bill nobody wants to discuss</Title>
@@ -277,8 +311,9 @@ const STORY_SECONDS = 6
 const DECK: { Card: (props: CardProps) => ReactNode; isDark: boolean; isIn: (facts: WrappedFacts, stops: Stop[]) => boolean; seconds?: (stops: Stop[]) => number }[] = [
   { Card: Intro, isDark: true, isIn: () => true },
   { Card: Total, isDark: false, isIn: () => true },
-  { Card: Route, isDark: true, isIn: (_facts, stops) => stops.length > 0, seconds: (stops) => walkSeconds(stops.length) },
-  { Card: Days, isDark: false, isIn: (facts) => !!facts.worst_day },
+  { Card: Route, isDark: true, isIn: (facts, stops) => stops.length > 0 && !hasMonths(facts), seconds: (stops) => walkSeconds(stops.length) },
+  { Card: Night, isDark: false, isIn: (facts) => !!facts.night },
+  { Card: Days, isDark: false, isIn: (facts) => !!facts.worst_day && !facts.night },
   { Card: Bank, isDark: true, isIn: (facts) => !!facts.top_payer },
   { Card: Biggest, isDark: false, isIn: () => true },
   { Card: Wallet, isDark: true, isIn: (facts) => !!facts.never_paid },
@@ -312,7 +347,7 @@ const Summary = ({ title, rows, isMoneyHidden, onToggleMoney, onLeaveOut }: Summ
       transition={{ type: "spring", duration: 0.6, bounce: 0.3 }}
     >
       <Owl isBlack isFull mood="dancing" className="h-28 w-[101px] mx-auto [@media(max-height:640px)]:hidden" />
-      <h2 className="my-2.5 text-center font-black italic uppercase tracking-tighter leading-[0.95] line-clamp-2" style={fitted(title, 56, "14.5rem")}>{title}</h2>
+      <h2 className="my-2.5 text-center font-black italic uppercase tracking-tighter leading-[0.95] line-clamp-3 break-words" style={fitted(title, title.length > 14 ? 40 : 56, "14.5rem")}>{title}</h2>
       <dl className="text-[15px]">
         {rows.map(({ label, value, canLeaveOut, isAmount }) => (
           <div key={label} className="flex items-center justify-between gap-3 py-[7px] border-t-2 border-black">
@@ -379,7 +414,7 @@ export const WrappedStory = ({ title, facts, members, stops: givenStops = NO_STO
   const rows: Row[] = [
     { label: "Spent", value: isMoneyHidden ? HIDDEN_AMOUNT : (facts.is_estimate ? "≈" : "") + formatMoney(facts.total, facts.currency, 0), isAmount: true },
     ...(facts.top_payer ? [{ label: "Paid the most", value: nameOf(facts.top_payer) }] : []),
-    ...(facts.worst_day ? [{ label: "Worst day", value: dayName(facts, facts.worst_day) }] : []),
+    ...(facts.worst_day && !facts.night ? [{ label: hasYears(facts) ? "Worst year" : hasMonths(facts) ? "Worst month" : "Worst day", value: dayName(facts, facts.worst_day) }] : []),
     ...(facts.never_paid ? [{ label: "Missing wallet", value: `${nameOf(facts.never_paid.user_id)}'s`, canLeaveOut: true }] : []),
   ].filter(({ label }) => !leftOut.includes(label))
   const rowsKey = JSON.stringify(rows)

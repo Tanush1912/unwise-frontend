@@ -7,9 +7,11 @@ import { useRouter } from "next/navigation"
 import { Pizza, Beer, Coffee, UtensilsCrossed, Car, ShoppingBag, Banknote, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, CloudOff } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
+import { isInvolved, whoPaid } from "@/lib/search"
 
 interface ExpenseListViewProps {
   expenses: Expense[]
+  foundItems?: Record<string, string | undefined>
   currentUserId: string
 }
 import { CacheSnapshot, VList, VListHandle } from "virtua"
@@ -17,7 +19,7 @@ import { savedPlace, savePlace } from "@/lib/place"
 
 export const dayName = (day: Date) => format(day, isThisYear(day) ? "EEEE, MMMM d" : "EEEE, MMMM d, yyyy")
 
-export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProps) => {
+export const ExpenseListView = ({ expenses, foundItems, currentUserId }: ExpenseListViewProps) => {
   const router = useRouter()
   const [place] = useState(() => savedPlace<{ sortOrder: "newest" | "oldest"; offset: number; cache: CacheSnapshot }>("list"))
   const [sortOrder, setSortOrder] = useState(place?.sortOrder ?? "newest")
@@ -93,7 +95,7 @@ export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProp
                 </div>
                 <h3 className="text-xl font-black mb-2">No expenses here</h3>
                 <p className="text-muted-foreground max-w-[240px] font-medium">
-                  Add an expense using the button below to start tracking your group's spending!
+                  Tap the plus to add the first one.
                 </p>
               </div>
             )
@@ -140,6 +142,7 @@ export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProp
             <ExpenseListItem
               key={item.id}
               expense={item.data}
+              foundItem={foundItems?.[item.data.id]}
               currentUserId={currentUserId}
               onClick={() => open(item.data.id)}
             />
@@ -153,10 +156,12 @@ export const ExpenseListView = ({ expenses, currentUserId }: ExpenseListViewProp
 
 function ExpenseListItem({
   expense,
+  foundItem,
   currentUserId,
   onClick,
 }: {
   expense: Expense
+  foundItem?: string
   currentUserId: string
   onClick: () => void
 }) {
@@ -205,9 +210,9 @@ function ExpenseListItem({
           <Banknote className="h-5 w-5 text-black" />
         </div>
 
-        {/* Payment Description */}
-        <div className="flex-1 min-w-0">
-          <p className="text-base text-gray-700">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="min-w-0 flex-1 basis-24">
+          <p className="break-words text-base text-gray-700">
             <span className={cn("font-semibold", isPayer && "text-black")}>
               {payerName}
             </span>
@@ -215,22 +220,12 @@ function ExpenseListItem({
             <span className={cn("font-semibold", isRecipient && "text-black")}>
               {recipientName}
             </span>
-            <span className="text-gray-500"> </span>
-            <span className="font-bold text-black">{formatMoney(paymentAmount, expense.currency)}</span>
           </p>
         </div>
 
-        {/* Impact indicator for current user */}
-        {(isPayer || isRecipient) && (
-          <div className="shrink-0">
-            <p className={cn(
-              "text-sm font-bold",
-              isRecipient ? "text-green-600" : "text-orange-600"
-            )}>
-              {isRecipient ? "+" : "-"}{formatMoney(amount, expense.currency)}
-            </p>
-          </div>
-        )}
+        {/* No sign: getting money back is no gain, and paying it is no cost. */}
+        <p className="ml-auto text-lg font-bold">{formatMoney(paymentAmount, expense.currency)}</p>
+        </div>
       </button>
     )
   }
@@ -247,22 +242,24 @@ function ExpenseListItem({
         <Icon className="h-6 w-6" />
       </div>
 
-      {/* Middle Content */}
-      <div className="flex-1 min-w-0">
-        <p className="font-bold text-base truncate mb-1">
+      {/* A large amount goes below the name, instead of leaving no room for it. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="min-w-0 flex-1 basis-24">
+        <p className="font-bold text-base line-clamp-2 [overflow-wrap:anywhere] mb-1">
           {expense.description}
         </p>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {expense.isWaiting && <CloudOff className="h-3.5 w-3.5 shrink-0 text-black" strokeWidth={2.5} aria-label="Not sent yet" />}
-          paid by {expense.paidBy.name}
+          <span className="min-w-0 break-words">{whoPaid(expense, currentUserId)} paid {formatMoney(expense.amount, expense.currency)}</span>
         </p>
+        {foundItem && <p className="truncate text-sm font-semibold">{foundItem}</p>}
       </div>
 
       {/* Right Content */}
-      <div className="flex flex-col items-end ml-2 shrink-0">
+      <div className="ml-auto flex flex-col items-end">
         {amount === 0 ? (
           <p className="text-xs font-medium text-muted-foreground">
-            not involved
+            {isInvolved(expense, currentUserId) ? "you're even" : "not involved"}
           </p>
         ) : (
           <>
@@ -284,6 +281,7 @@ function ExpenseListItem({
             </p>
           </>
         )}
+      </div>
       </div>
     </button>
   )

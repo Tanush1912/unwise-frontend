@@ -4,12 +4,14 @@ import { useDeferredValue, useState } from "react"
 import { useRouter } from "next/navigation"
 import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query"
 import { format, parseISO } from "date-fns"
-import { ArrowLeft, Search } from "lucide-react"
-import { Owl } from "@/components/owl"
-import { GroupDetails, Expense } from "@/hooks/use-groups"
+import { ArrowLeft, ChevronRight, Search, Users } from "lucide-react"
+import { GroupDetails, Expense, useGroups } from "@/hooks/use-groups"
 import { authFetch, OfflineError } from "@/lib/auth-fetch"
 import { parseApiError } from "@/lib/api-error"
 import { formatMoney } from "@/lib/currency"
+import { savedPlace, savePlace } from "@/lib/place"
+import { matchBill } from "@/lib/search"
+import { NothingFound } from "@/components/nothing-found"
 import { cn } from "@/lib/utils"
 
 interface SearchResult {
@@ -30,22 +32,19 @@ const MOST = 50
 
 /** The same search over the bills that this phone has, for when there is no connection. */
 const searchPhone = (queryClient: QueryClient, query: string): SearchResult[] => {
-  const text = query.toLowerCase()
-  const amount = text.replaceAll(",", "")
   return queryClient.getQueriesData<{ group?: GroupDetails; expenses?: Expense[] }>({ queryKey: ["group"] }).flatMap(([, data]) => {
     if (!data?.group || !Array.isArray(data.expenses)) return []
     return data.expenses.flatMap((e) => {
-      const isMatch = e.description.toLowerCase().includes(text) || String(e.amount) === amount || e.paidBy.name.toLowerCase().includes(text)
-      const item = isMatch ? undefined : e.receipt_items?.find((i) => i.name.toLowerCase().includes(text))?.name
-      if (!isMatch && !item) return []
-      return [{ id: e.id, group_id: data.group!.id, group_name: data.group!.name, description: e.description, amount: e.amount, currency: e.currency, date: e.date, paid_by: e.paidBy.name, item }]
+      const match = matchBill(e, query)
+      if (!match) return []
+      return [{ id: e.id, group_id: data.group!.id, group_name: data.group!.name, description: e.description, amount: e.amount, currency: e.currency, date: e.date, paid_by: e.payers.map((p) => p.userName).join(" and "), item: match.item }]
     })
   }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, MOST)
 }
 
 export const SearchView = () => {
   const router = useRouter()
-  const [text, setText] = useState("")
+  const [text, setText] = useState(() => savedPlace<string>("search") ?? "")
   const query = useDeferredValue(text.trim())
   const queryClient = useQueryClient()
   const { data: results, isFetching, error } = useQuery({
@@ -69,6 +68,9 @@ export const SearchView = () => {
     staleTime: 0,
   })
 
+  const { data: groups = [] } = useGroups()
+  const foundGroups = query.length >= 2 ? groups.filter((group) => group.name.toLowerCase().includes(query.toLowerCase())) : []
+
   return (
     <main className="min-h-screen bg-white pb-16">
       <header className="sticky top-0 z-20 bg-white border-b-4 border-black px-3 py-3 pt-[calc(env(safe-area-inset-top)+0.75rem)]">
@@ -81,7 +83,10 @@ export const SearchView = () => {
               type="search"
               enterKeyHint="search"
               value={text}
-              onChange={(e) => setText(e.target.value)}
+              onChange={(e) => {
+                setText(e.target.value)
+                savePlace("search", e.target.value)
+              }}
               placeholder="Pizza, Goa taxi, 450, Asha"
               aria-label="Search all groups"
               className="w-full min-w-0 bg-transparent text-base font-bold outline-none placeholder:font-medium [&::-webkit-search-cancel-button]:hidden"
@@ -91,13 +96,19 @@ export const SearchView = () => {
       </header>
 
       <div className={cn("mx-auto max-w-2xl transition-opacity", isFetching && "opacity-60")}>
-        {error ? <p className="p-12 text-center font-bold">{error.message}</p> : results?.length === 0 && !isFetching ? (
-          <div className="pt-16 flex flex-col items-center gap-5 text-center">
-            <Owl isBlack isFull className="h-36 w-[130px]" />
-            <p className="px-6 text-xl font-black break-words">Nothing called &ldquo;{query}&rdquo;</p>
-          </div>
+        {error ? <p className="p-12 text-center font-bold">{error.message}</p> : results?.length === 0 && foundGroups.length === 0 && !isFetching ? (
+          <NothingFound query={query} />
         ) : (
           <ul className="divide-y-2 divide-black border-b-2 border-black empty:border-0">
+            {foundGroups.map((group) => (
+              <li key={group.id}>
+                <button onClick={() => router.push(`/groups/${group.id}`)} className="w-full px-5 py-3.5 flex items-center gap-4 text-left active:bg-gray-100">
+                  <Users className="h-5 w-5 shrink-0" strokeWidth={2.5} aria-label="Group" />
+                  <span className="flex-1 min-w-0 truncate font-bold">{group.name}</span>
+                  <ChevronRight className="h-5 w-5 shrink-0" strokeWidth={2.5} />
+                </button>
+              </li>
+            ))}
             {results?.map((result) => (
               <li key={result.id}>
                 <button onClick={() => router.push(`/expenses/${result.id}`)} className="w-full px-5 py-3.5 flex items-center gap-4 text-left active:bg-gray-100">

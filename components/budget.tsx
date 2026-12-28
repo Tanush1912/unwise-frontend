@@ -31,10 +31,12 @@ const describe = (budget: Budget) => {
   if (pace.phase === "before") return { title: `${money(pace.perDay)} a day from ${format(parseISO(budget.from), "d MMM")}`, detail: spent, isOver: false }
 
   const { daysToGo, leftToday, perDayAfter } = pace
-  if (leftToday < 0) return { title: `${money(leftToday)} over for today`, detail: `Then ${money(perDayAfter)} a day`, isOver: true }
+  if (pace.left < 0.005) return { title: "Budget used up", detail: spent, isOver: true }
+  const left = `${money(pace.left)} left of ${whole(budget.amount, budget.currency)}`
+  if (leftToday < 0) return { title: left, detail: `${money(perDayAfter)} a day from tomorrow`, isOver: false }
   return {
     title: `${money(leftToday)} left for today`,
-    detail: `${spent}, ${daysToGo === 1 ? "last day" : `${daysToGo} days to go`}`,
+    detail: `${left}, ${daysToGo === 1 ? "last day" : `${daysToGo} days to go`}`,
     isOver: false,
   }
 }
@@ -45,11 +47,11 @@ export const BudgetBar = ({ budget, onOpen }: { budget: Budget; onOpen: () => vo
   if (!text) return null
   return (
     <button onClick={onOpen} className="block w-full border-b-2 border-black bg-white px-5 py-3 text-left active:opacity-70 transition-opacity">
-      <span className={cn("block truncate text-lg font-black leading-tight first-letter:uppercase", text.isOver && "text-red-600")}>{text.title}</span>
+      <span className={cn("block break-words text-lg font-black leading-tight first-letter:uppercase", text.isOver && "text-red-600")}>{text.title}</span>
       <span className="mt-1.5 block h-2 overflow-hidden rounded-full bg-black/10">
         <span className={cn("block h-full rounded-full", text.isOver ? "bg-red-600" : "bg-black")} style={{ width: `${Math.min(100, (budget.spent / budget.amount) * 100)}%` }} />
       </span>
-      <span className="mt-1.5 block truncate text-sm font-medium text-black/60 first-letter:uppercase">{text.detail}</span>
+      <span className="mt-1.5 block break-words text-sm font-medium text-black/60 first-letter:uppercase">{text.detail}</span>
     </button>
   )
 }
@@ -118,7 +120,8 @@ export const BudgetDrawer = ({ groupId, currency: groupCurrency, expenses, isOpe
             />
           </div>
 
-          <Calendar mode="range" selected={range} onSelect={pickDay} defaultMonth={range?.from} className="mt-3 w-full px-0 [--cell-size:--spacing(10)]" />
+          <p className="mt-5 font-bold">First and last day</p>
+          <Calendar mode="range" selected={range} onSelect={pickDay} defaultMonth={range?.from} className="mt-1 w-full px-0 [--cell-size:--spacing(10)]" />
 
           {earlier > 0 && (
             <label className="flex min-h-11 items-center gap-3 font-bold">

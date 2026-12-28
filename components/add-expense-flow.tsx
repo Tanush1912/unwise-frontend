@@ -29,7 +29,7 @@ import { useExpenseStore } from "@/store/expense-store"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
 import { authFetch, canSend, OfflineError, SAVES_WITHIN } from "@/lib/auth-fetch"
-import { alsoChangeNext, wait, waitingFor } from "@/lib/outbox"
+import { alsoChangeNext, wait, waitingFor, sendNew } from "@/lib/outbox"
 import { NotOnPhone } from "@/components/connection"
 import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
@@ -42,6 +42,7 @@ import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
+import { drafts } from "@/lib/draft"
 import { tellApart } from "@/lib/names"
 import { ItemClaim, useItemClaims } from "@/hooks/use-links"
 import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
@@ -181,7 +182,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const claimRef = useRef<ItemClaim | null>(null)
   const [isLoaded, setIsLoaded] = useState(!expenseId)
   // Kept when saving is tried again, so a lost connection cannot add the expense twice.
-  const [newId] = useState(() => suggestion?.id ?? tab?.id ?? crypto.randomUUID())
+  const [newId, setNewId] = useState(() => suggestion?.id ?? tab?.id ?? crypto.randomUUID())
   // The items and split as loaded. While these and the total are untouched, so is everyone's share.
   const loadedItemsRef = useRef("")
   const loadedSplitRef = useRef<Split | null>(null)
@@ -279,6 +280,73 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     recentRef.current = { groupId: internalGroupId, ids: recentIds }
   }
   const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentRef.current?.ids ?? null })
+  const canDraft = !expenseId && !tab && !suggestion
+  /** The group whose draft this form shows now. */
+  const [draftGroupId, setDraftGroupId] = useState<string>()
+  /** The group that the draft is kept under. Another bill can already lie in the group that was picked since. */
+  const draftHomeRef = useRef<string>(undefined)
+  const [isRestored, setIsRestored] = useState(false)
+  const isDoneRef = useRef(false)
+  useEffect(() => {
+    if (!canDraft || !user || !internalGroupId || !detailsData || draftGroupId === internalGroupId) return
+    const isEmpty = !description.trim() && !amount && receiptItems.length === 0
+    const kept = drafts.get(user.id, internalGroupId)
+    const draft = isEmpty ? kept : null
+    // What was typed moves along to another group, unless a different bill lies there.
+    if (isEmpty || !kept || kept.id === newId) {
+      if (draftHomeRef.current) drafts.set(user.id, draftHomeRef.current, null)
+      draftHomeRef.current = internalGroupId
+    }
+    setDraftGroupId(internalGroupId)
+    if (!draft) return
+    const isHere = (ids: string[]) => ids.every((id) => detailsData.group.members.some((m) => m.id === id))
+    setNewId(draft.id)
+    setDescription(draft.description)
+    setAmount(draft.amount)
+    setPickedCurrency(draft.currency)
+    if (draft.payer && isHere(typeof draft.payer === "string" ? [draft.payer] : Object.keys(draft.payer))) setPickedPayer(draft.payer)
+    if (draft.split && isHere([...(draft.split.ids ?? []), ...Object.keys(draft.split.amounts), ...Object.keys(draft.split.percentages), ...Object.keys(draft.split.shares)])) setSplit(draft.split)
+    if (draft.date) setPickedDate(new Date(draft.date))
+    setRepeat(draft.repeat ?? null)
+    if (draft.receipt) {
+      setReceipt({ ...draft.receipt, receiptItems: draft.receipt.receiptItems?.map((item) => ({ ...item, assignedUsers: item.assignedUsers.filter((id) => isHere([id])) })) })
+      setIsItemized(true)
+      setReceiptStep("verify")
+    }
+    setIsRestored(true)
+  }, [canDraft, user, internalGroupId, detailsData, draftGroupId])
+
+  const keepDraft = () => {
+    // Not before the draft is in the form, or the empty form would replace it.
+    if (!canDraft || !user || !internalGroupId || draftGroupId !== internalGroupId || !draftHomeRef.current || isDoneRef.current) return
+    const hasReceipt = isItemized && receiptItems.length > 0
+    const { receiptImageUrl, place, tax, cgst, sgst, serviceCharge } = useExpenseStore.getState()
+    drafts.set(user.id, draftHomeRef.current, !description.trim() && !amount && !hasReceipt ? null : {
+      id: newId, description, amount, currency, payer: pickedPayer, split: pickedSplit, date: pickedDate?.toISOString() ?? null, repeat,
+      ...(hasReceipt && { receipt: { receiptItems, adjustments, totalAmount, rounding, receiptImageUrl, place, tax, cgst, sgst, serviceCharge } }),
+    })
+  }
+  useEffect(keepDraft, [canDraft, user, internalGroupId, draftGroupId, newId, description, amount, currency, pickedPayer, pickedSplit, pickedDate, repeat, isItemized, receiptItems, adjustments, totalAmount, rounding])
+
+  const finishDraft = () => {
+    if (!canDraft) return
+    isDoneRef.current = true
+    if (user && draftHomeRef.current) drafts.set(user.id, draftHomeRef.current, null)
+  }
+  const startOver = () => {
+    discardReceipt()
+    setDescription("")
+    setAmount("")
+    setPickedCurrency(null)
+    setPickedPayer(null)
+    setSplit(null)
+    setPickedDate(null)
+    setRepeat(null)
+    setNewId(crypto.randomUUID())
+    setIsRestored(false)
+    descriptionRef.current?.focus()
+  }
+
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
   const followsGroup = !expenseId && !pickedSplit && !isItemized && suggestedIds.length === 0
   const groupRule = detailsData && ruleOf(detailsData.group)
@@ -449,6 +517,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         ...(wasSent && { tried: [body] }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }), ...(suggestion && { isSuggestion: true }),
       })
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
+      finishDraft()
       if (savedExpense?.recurring_id && looksDifferent && (!recurring || recurring.some((r) => r.id === savedExpense.recurring_id))) return setIsAskingNext(true)
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()
@@ -457,9 +526,23 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     try {
       // Without a version, the bill was only on this phone when the form opened, and can have been sent since.
       if (waitingFor(expenseId, user?.id) || (savedExpense && !savedExpense.updated_at)) return await saveForLater()
-      if (!tab && !canSend()) {
-        await saveForLater()
+      // A phone that refuses to store it can only try to send it.
+      if (!tab && !canSend() && await saveForLater().then(() => true, () => false)) {
         saidOffline()
+        return
+      }
+      if (canDraft) {
+        const { saved, refused } = await sendNew({ expenseId: newId, userId: user!.id, groupId: internalGroupId, body, ...(place && { place }), ...(repeat && { every: repeat }) },
+          // From here on the queue has the bill, and no longer the draft: two places would disagree about it.
+          finishDraft)
+        finishDraft()
+        lastCurrency.set(internalGroupId, currency, defaultCurrency)
+        if (saved) toast.success("Expense added!")
+        else saidOffline()
+        refused.forEach((message) => toast.error(message))
+        await invalidateBalances(queryClient)
+        if (isItemized) router.push(`/groups/${internalGroupId}`)
+        else router.back()
         return
       }
       const response = await authFetch(expenseId ? `/api/expenses/${expenseId}` : "/api/expenses", {
@@ -468,6 +551,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         body: JSON.stringify({
           ...(savedExpense ? { version: savedExpense.updated_at } : { id: newId }),
           ...(tab && !ignoresTabRef.current && { tab_version: tab.version }),
+          ...(tab && { knows_shared_plates: true }),
           ...body,
         }),
       })
@@ -479,7 +563,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
       else toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // The expense is saved either way, and the place can still be added later.
-      if (place && !expenseId) await saveMemory(saved.id, { place }).catch(() => {})
+      if (place && !expenseId) await saveMemory(saved.id, { place, only_first: true }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
       // Also when it was saved a bit differently from what they picked.
@@ -507,6 +591,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       }
       if (error instanceof ApiError && error.code === "CONFLICT_006") setHasTabChanged(true)
       else toast.error(error instanceof Error ? error.message : "Could not save this expense")
+      // The bill was refused, so it is a draft again.
+      isDoneRef.current = false
+      keepDraft()
       isSavingRef.current = false
       setIsSaving(false)
     }
@@ -605,11 +692,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           </div>
 
           <div className="flex items-center justify-center">
-            <div className="flex items-center gap-2 px-4 py-1.5 border-2 border-black rounded-full bg-white text-sm font-medium">
-              <span className="text-muted-foreground">With you and:</span>
+            <div className="flex min-w-0 items-center gap-2 px-4 py-1.5 border-2 border-black rounded-full bg-white text-sm font-medium">
+              <span className="shrink-0 text-muted-foreground">With you and:</span>
               <button
                 // A tab or suggestion belongs to its group.
-                disabled={!!expenseId || !!tab || !!suggestion}
+                disabled={!!expenseId || !!tab || !!suggestion || isSaving}
                 onClick={() => {
                   // Everyone and everything picked so far belongs to the other group.
                   setPickedPayer(null)
@@ -618,19 +705,26 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
                   discardReceipt()
                   setPickedGroupId(null)
                 }}
-                className="flex items-center gap-1.5 hover:opacity-70 transition-opacity"
+                className="flex min-w-0 items-center gap-1.5 hover:opacity-70 transition-opacity"
               >
-                <div className="h-5 w-5 rounded-md bg-green-900 flex items-center justify-center">
+                <div className="h-5 w-5 shrink-0 rounded-md bg-green-900 flex items-center justify-center">
                   <Users className="h-3 w-3 text-white" />
                 </div>
-                <span className="font-bold">{detailsData?.group.name || "..."}</span>
+                <span className="truncate font-bold">{detailsData?.group.name || "..."}</span>
               </button>
             </div>
           </div>
         </div>
+        {isRestored && (
+          <div className="flex min-h-12 items-center justify-between gap-3 border-t-2 border-black bg-[#FFF6CC] px-5 font-bold">
+            Where you left off
+            <button onClick={startOver} disabled={isSaving} className="h-12 shrink-0 underline underline-offset-4">Start over</button>
+          </div>
+        )}
       </header>
 
-      <div className="flex-1 flex flex-col justify-center px-6 space-y-8 max-w-md mx-auto w-full pb-32">
+      {/* What is being saved cannot change any more. */}
+      <div inert={isSaving} className="flex-1 flex flex-col justify-center px-6 space-y-8 max-w-md mx-auto w-full pb-32">
         {/* Description Field */}
         <div className="flex items-center gap-4">
           <div className="h-12 w-12 border-2 border-black rounded-xl flex items-center justify-center bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] shrink-0">
@@ -676,14 +770,14 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             <span>Paid by</span>
             <button
               onClick={() => setIsPaidByOpen(true)}
-              className="px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+              className="max-w-full [overflow-wrap:anywhere] px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
             >
               {getPaidByLabel()}
             </button>
             <span>and split</span>
             <button
               onClick={openSplit}
-              className="px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+              className="max-w-full [overflow-wrap:anywhere] px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
             >
               {getSplitMethodLabel()}
             </button>
@@ -697,7 +791,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       </div>
 
       {/* Date & Toolbar Row (Splitwise Style) */}
-      <div className="fixed bottom-[184px] left-0 right-0 px-4 py-2 bg-white flex items-center justify-between border-t border-gray-100 z-20">
+      <div inert={isSaving} className="fixed bottom-[184px] left-0 right-0 px-4 py-2 bg-white flex items-center justify-between border-t border-gray-100 z-20">
         <Popover>
           <PopoverTrigger asChild>
             <button className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-transparent hover:border-black/10 hover:bg-gray-50 transition-all active:scale-95">
@@ -757,7 +851,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         </div>
       </div>
 
-      <div className="fixed bottom-24 left-0 right-0 px-4 pb-4 space-y-3 z-30">
+      <div className="fixed bottom-24 left-0 right-0 px-4 pb-4 space-y-3 z-30 bg-white">
         <Button
           onClick={save}
           disabled={!isValid || isSaving}
@@ -809,7 +903,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               </Button>
             )}
           </DrawerHeader>
-          <div className="overflow-y-auto p-4">
+          <div inert={isSaving} className="overflow-y-auto p-4">
             {receiptStep === "upload" && (
               <ReceiptUpload onUploaded={handleReceiptUploaded} />
             )}

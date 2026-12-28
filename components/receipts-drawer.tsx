@@ -32,7 +32,7 @@ export const ReceiptsDrawer = ({ expenses, isOpen, onClose }: { expenses: Expens
                 <img src={expense.receiptImage} alt="" loading="lazy" className="aspect-[3/4] w-full rounded-xl border-2 border-black bg-gray-100 object-cover object-top" />
                 <span className="mt-2 block truncate font-bold">{expense.description}</span>
                 <span className="block truncate text-sm text-muted-foreground">
-                  {formatMoney(expense.amount, expense.currency)}, {format(parseISO(expense.full_date), "d MMM yyyy")}
+                  {formatMoney(expense.amount, expense.currency)}, {format(parseISO(expense.date), "d MMM yyyy")}
                 </span>
               </button>
             ))}

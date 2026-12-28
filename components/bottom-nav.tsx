@@ -6,6 +6,7 @@ import { FloatingDock } from "@/components/ui/floating-dock"
 import { useAuth } from "@/contexts/auth-context"
 import { useDashboard } from "@/hooks/use-groups"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { initialsOf } from "@/lib/names"
 
 const UserAvatar = () => {
   const { user } = useAuth()
@@ -27,7 +28,7 @@ const UserAvatar = () => {
 
   const getInitials = () => {
     const name = data?.user?.name || user?.user_metadata?.full_name || user?.user_metadata?.name || user?.email || "U"
-    return name?.charAt(0)?.toUpperCase() || "U"
+    return initialsOf(name, 1)
   }
 
   return (
@@ -44,6 +45,8 @@ const UserAvatar = () => {
 
 export const BottomNav = () => {
   const pathname = usePathname()
+  // From a group, the bill is for that group.
+  const groupId = /^\/groups\/([0-9a-f-]{36})/.exec(pathname)?.[1]
 
   const navItems = [
     {
@@ -52,9 +55,10 @@ export const BottomNav = () => {
       href: "/",
     },
     {
-      title: "Add Expense",
-      icon: <Plus className="h-full w-full" />,
-      href: "/expenses/add",
+      title: "Add a bill",
+      icon: <Plus className="h-full w-full" strokeWidth={3} />,
+      href: groupId ? `/expenses/add?groupId=${groupId}` : "/expenses/add",
+      isMain: true,
     },
     {
       title: "Groups",

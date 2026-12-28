@@ -9,6 +9,8 @@ import { authFetch, canSend, OfflineError, SAVES_WITHIN } from "@/lib/auth-fetch
 import { useOutbox, wait, Waiting } from "@/lib/outbox"
 import { fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { parseApiError } from "@/lib/api-error"
+import type { GroupType } from "@/components/group-type-picker"
+import type { SavedAdjustment } from "@/lib/bill"
 import { useAuth } from "@/contexts/auth-context"
 import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
 import { DefaultSplit } from "@/lib/split"
@@ -148,6 +150,8 @@ export interface Expense {
     cgst?: number
     sgst?: number
     service_charge?: number
+    /** Discounts, charges and taxes, as the server stores them. */
+    adjustments?: SavedAdjustment[]
     explanation?: string
     payers: Array<{
         userId: string
@@ -235,7 +239,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             type: (tx.type?.toLowerCase() === "repayment" || tx.type?.toUpperCase() === "PAYMENT") ? "repayment" : "expense",
             expense_type: tx.type,
             user_share: Math.abs(tx.user_share || 0),
-            user_net_amount: tx.user_net_amount ?? tx.user_share ?? 0,
+            user_net_amount: tx.user_net_amount ?? 0,
             user_is_owed: tx.user_is_owed || false,
             user_is_lent: tx.user_is_lent || false,
             user_is_payer: tx.user_is_payer || false,
@@ -257,7 +261,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             service_charge: tx.service_charge,
             payers: (tx.payers || []).map((p) => ({
                 userId: p.user_id,
-                userName: p.user_name || "Unknown",
+                userName: p.user_name || members.find((m) => m.id === p.user_id)?.name || "Someone who left",
                 amount: p.amount_paid,
             })),
             created_at: tx.created_at,
@@ -388,6 +392,12 @@ export interface DashboardResponse {
         action_text: string
         created_at: string
         date?: string
+        /** The date as it was written down. These three are missing in what a phone saved before. */
+        day?: string
+        /** What it changed for this person: positive when they are owed. */
+        user_net?: number
+        is_involved?: boolean
+        paid_by?: string
         receipt_image_url?: string
     }>
 }
@@ -654,6 +664,18 @@ export const useSetDefaultSplit = (groupId?: string) => {
     })
 }
 
+export const usePickGroupType = (groupId: string) => {
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: async (type: GroupType) => {
+            const response = await authFetch(`/api/groups/${groupId}`, { method: "PUT", body: JSON.stringify({ type }) })
+            if (!response.ok) throw await parseApiError(response)
+        },
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["group", groupId, "wrapped"] }),
+    })
+}
+
 export const useUpdateGroupCurrency = (groupId: string) => {
     const queryClient = useQueryClient()
 
@@ -718,6 +740,7 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         amount: data.total_amount,
         currency: data.currency || DEFAULT_CURRENCY,
         date: data.date,
+        time: data.time,
         full_date: data.date_iso || data.date,
         paidBy: {
             id: data.payers?.[0]?.user_id || "unknown",
@@ -748,6 +771,7 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         sgst: data.sgst,
         service_charge: data.service_charge,
         tax: data.tax,
+        adjustments: (data as { adjustments?: SavedAdjustment[] }).adjustments,
         category: data.category,
         group_id: data.group_id,
         recurring_id: data.recurring_id,

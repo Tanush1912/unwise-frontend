@@ -26,14 +26,14 @@ export const BalanceHeader = ({ net, owe, owed, emptyCurrency }: BalanceHeaderPr
   }
 
   return (
-    <div className="flex items-center gap-6 overflow-hidden">
+    // Large amounts go to a second line: cut off, they would read as other amounts.
+    <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
       <div className="flex-1">
         <Label>Net Balance</Label>
         <p className="text-2xl font-black leading-none">
           <MoneyStack amounts={net} emptyCurrency={emptyCurrency} signed colored />
         </p>
       </div>
-      <div className="h-8 w-px bg-black opacity-10 shrink-0" />
       <div className="shrink-0">
         <Label>Owe</Label>
         <p className="text-xl font-bold text-orange-600 leading-none">

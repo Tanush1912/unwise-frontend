@@ -10,6 +10,7 @@ import { isComing, useGroups } from "@/hooks/use-groups"
 import { formatRound } from "@/lib/currency"
 import { add, CATEGORIES, columnLimit, daysBetween, daysFrom, isLong, monthOf, monthsFrom, rank } from "@/lib/trends"
 import { cn } from "@/lib/utils"
+import { initialsOf } from "@/lib/names"
 
 const LONGEST_TRIP = 31
 
@@ -83,15 +84,17 @@ export const MySpending = () => {
   const categories = rank(mine, (b) => b.category, (b) => b.share)
   // The bills come with the newest first, so the groups do too.
   const groupIds = [...new Set(mine.map((b) => b.group_id))]
+  /** Two of these do not fit beside each other on a phone. */
+  const areLong = [add(bills, (b) => b.share), add(bills, (b) => b.paid)].some((amount) => money(amount).length > 11)
   const friends = rank(mine.flatMap((b) => b.with), (id) => id, () => 1)
 
   return (
     <div className="pb-4">
       <h2 className="px-5 pb-3 text-xl font-black tracking-tight">Last 12 months</h2>
       {failed}
-      <dl className="grid grid-cols-2 border-t-2 border-black">
+      <dl className={cn("grid border-t-2 border-black", !areLong && "grid-cols-2")}>
         {[["Your share", add(bills, (b) => b.share)] as const, ["You paid", add(bills, (b) => b.paid)] as const].map(([label, amount], i) => (
-          <div key={label} className={cn("px-5 py-4", i > 0 && "border-l-2 border-black")}>
+          <div key={label} className={cn("px-5 py-4", i > 0 && (areLong ? "border-t-2 border-black" : "border-l-2 border-black"))}>
             <dt className="font-semibold text-[#666]">{label}</dt>
             <dd className="text-2xl leading-tight font-black tracking-tight tabular-nums [overflow-wrap:anywhere]">{money(amount)}</dd>
           </div>
@@ -111,8 +114,8 @@ export const MySpending = () => {
 
       {friends.length > 0 && (
         <section className="pt-6">
-          <h3 className="px-5 pb-1 text-xl font-black tracking-tight">With friends</h3>
-          <Few items={friends} noun="friends">
+          <h3 className="px-5 pb-1 text-xl font-black tracking-tight">People you shared bills with</h3>
+          <Few items={friends} noun="people">
             {([id, count]) => {
               const person = people.find((p) => p.id === id)
               const name = person?.name ?? "Someone who left"
@@ -120,7 +123,7 @@ export const MySpending = () => {
                 <div key={id} className="flex min-h-14 items-center gap-3 px-5 py-2">
                   <Avatar className="h-10 w-10 border-2 border-black">
                     <AvatarImage src={person?.avatar_url} className="object-cover" />
-                    <AvatarFallback className="bg-white font-black">{name[0]?.toUpperCase()}</AvatarFallback>
+                    <AvatarFallback className="bg-white font-black">{initialsOf(name, 1)}</AvatarFallback>
                   </Avatar>
                   <span className="min-w-0 flex-1 truncate font-bold">{name}</span>
                   <span className="shrink-0 font-semibold tabular-nums">{count} {count === 1 ? "bill" : "bills"}</span>

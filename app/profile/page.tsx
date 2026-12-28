@@ -29,6 +29,7 @@ import {
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { MySpending } from "@/components/my-spending"
 import { Owl } from "@/components/owl"
+import { initialsOf } from "@/lib/names"
 
 export default function ProfilePage() {
     const { user, loading, signOut } = useAuth()
@@ -158,7 +159,7 @@ export default function ProfilePage() {
                         <Avatar className="h-20 w-20 border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
                             <AvatarImage src={avatarUrl} className="object-cover" />
                             <AvatarFallback className="bg-orange-100 text-orange-600 font-black text-2xl">
-                                {displayName.slice(0, 2).toUpperCase()}
+                                {initialsOf(displayName)}
                             </AvatarFallback>
                         </Avatar>
 

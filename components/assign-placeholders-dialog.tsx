@@ -22,6 +22,7 @@ import { ArrowRight, Loader2, UserCheck, AlertCircle } from "lucide-react"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
 import { invalidateBalances } from "@/hooks/use-groups"
+import { initialsOf } from "@/lib/names"
 
 interface Member {
     id: string
@@ -52,14 +53,6 @@ export const AssignPlaceholdersDialog = ({
     const placeholders = members.filter(m => m.is_placeholder && !m.claimed_by)
     const realMembers = members.filter(m => !m.is_placeholder)
 
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map((n) => n[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2)
-    }
 
     const updateAssignment = (placeholderId: string, realMemberId: string | null) => {
         setAssignments(prev => {
@@ -110,14 +103,14 @@ export const AssignPlaceholdersDialog = ({
         setIsSaving(false)
 
         if (successCount > 0) {
-            toast.success(`Successfully assigned ${successCount} placeholder${successCount > 1 ? 's' : ''}`)
+            toast.success(successCount > 1 ? `Moved the bills of ${successCount} guests` : "Moved the bills")
             invalidateBalances(queryClient)
             setAssignments({})
             onClose()
         }
 
         if (errorCount > 0) {
-            toast.error(`Failed to assign ${errorCount} placeholder${errorCount > 1 ? 's' : ''}`)
+            toast.error(errorCount > 1 ? `Could not move the bills of ${errorCount} guests` : "Could not move the bills")
         }
     }
 
@@ -132,22 +125,16 @@ export const AssignPlaceholdersDialog = ({
     if (placeholders.length === 0) {
         return (
             <Dialog open={isOpen} onOpenChange={handleClose}>
-                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw] overflow-hidden">
+                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw]">
                     <DialogHeader>
-                        <DialogTitle className="text-2xl font-black">Assign Placeholders</DialogTitle>
-                        <DialogDescription className="font-medium">
-                            Link virtual users to real accounts
-                        </DialogDescription>
+                        <DialogTitle className="text-2xl font-black">Who has an account now?</DialogTitle>
                     </DialogHeader>
 
                     <div className="py-8 text-center">
                         <div className="h-16 w-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-black">
                             <UserCheck className="h-8 w-8 text-black" />
                         </div>
-                        <p className="font-bold text-lg">No placeholders to assign</p>
-                        <p className="text-muted-foreground mt-2">
-                            All virtual users have been claimed or there are none in this group.
-                        </p>
+                        <p className="font-bold text-lg">No guests left</p>
                     </div>
 
                     <Button onClick={handleClose} className="w-full h-12 font-bold">
@@ -160,11 +147,11 @@ export const AssignPlaceholdersDialog = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={handleClose}>
-            <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw] overflow-hidden">
+            <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw]">
                 <DialogHeader>
-                    <DialogTitle className="text-2xl font-black">Assign Placeholders</DialogTitle>
+                    <DialogTitle className="text-2xl font-black">Who has an account now?</DialogTitle>
                     <DialogDescription className="font-medium">
-                        Link virtual users to real group members. This transfers all their expenses.
+                        Their bills move to the account.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -172,7 +159,7 @@ export const AssignPlaceholdersDialog = ({
                     {/* Placeholder Mappings */}
                     <div className="space-y-1">
                         <p className="font-bold text-xs text-muted-foreground uppercase tracking-wider">
-                            {placeholders.length} placeholder{placeholders.length > 1 ? 's' : ''} to assign
+                            {placeholders.length} {placeholders.length > 1 ? "guests" : "guest"}
                         </p>
 
                         <div className="border-2 border-black rounded-lg overflow-hidden divide-y divide-gray-200 max-h-56 overflow-y-auto">
@@ -180,7 +167,7 @@ export const AssignPlaceholdersDialog = ({
                                 <div key={placeholder.id} className="flex items-center gap-2 p-2 bg-white">
                                     <div className="flex-1 min-w-0 overflow-hidden">
                                         <p className="font-semibold text-sm truncate">{placeholder.name}</p>
-                                        <p className="text-[10px] text-muted-foreground">Virtual user</p>
+                                        <p className="text-[10px] text-muted-foreground">Guest</p>
                                     </div>
 
                                     <ArrowRight className="h-3 w-3 text-muted-foreground shrink-0" />
@@ -191,12 +178,12 @@ export const AssignPlaceholdersDialog = ({
                                             updateAssignment(placeholder.id, value === "unassigned" ? null : value)
                                         }
                                     >
-                                        <SelectTrigger className="w-[120px] h-8 text-xs border border-gray-300 rounded-md">
+                                        <SelectTrigger className="w-[136px] h-8 text-xs border border-gray-300 rounded-md">
                                             <SelectValue placeholder="Select" />
                                         </SelectTrigger>
                                         <SelectContent>
                                             <SelectItem value="unassigned">
-                                                <span className="text-muted-foreground text-xs">Not assigned</span>
+                                                <span className="text-muted-foreground text-xs">Still a guest</span>
                                             </SelectItem>
                                             {realMembers.map((member) => {
                                                 const isAlreadyAssigned = assignedRealMemberIds.has(member.id) && assignments[placeholder.id] !== member.id
@@ -210,7 +197,7 @@ export const AssignPlaceholdersDialog = ({
                                                             <Avatar className="h-4 w-4">
                                                                 <AvatarImage src={member.avatar_url} />
                                                                 <AvatarFallback className="text-[6px] font-bold">
-                                                                    {getInitials(member.name)}
+                                                                    {initialsOf(member.name)}
                                                                 </AvatarFallback>
                                                             </Avatar>
                                                             <span className="text-xs truncate max-w-[70px]">{member.name}</span>
@@ -228,7 +215,7 @@ export const AssignPlaceholdersDialog = ({
                     <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-2">
                         <p className="text-[11px] font-medium text-yellow-800">
                             <AlertCircle className="h-3 w-3 inline mr-1" />
-                            Assigning a placeholder transfers all their expenses to the selected user. This cannot be undone.
+                            This cannot be undone.
                         </p>
                     </div>
 
@@ -252,7 +239,7 @@ export const AssignPlaceholdersDialog = ({
                                 </>
                             ) : (
                                 <>
-                                    Assign {pendingAssignmentsCount > 0 ? `(${pendingAssignmentsCount})` : ''}
+                                    Move {pendingAssignmentsCount > 0 ? `(${pendingAssignmentsCount})` : ''}
                                 </>
                             )}
                         </Button>

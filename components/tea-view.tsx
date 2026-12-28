@@ -6,6 +6,7 @@ import { Flame, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Owl } from "@/components/owl"
 import { WrapItUp } from "@/components/wrapped-entry"
 import { Member } from "@/hooks/use-groups"
 import { WrappedFacts } from "@/hooks/use-wrapped"
@@ -42,10 +43,14 @@ interface TeaViewProps {
   groupId: string
   members: Member[]
   currentUserId: string
+  billCount: number
   onStory: (facts: WrappedFacts, dates: { from: string; to: string }) => void
 }
 
-export const TeaView = ({ groupId, members, currentUserId, onStory }: TeaViewProps) => {
+/** What it takes to have a story. Keep in sync with the server's wrapped_service.go. */
+const FEWEST_BILLS = 5
+
+export const TeaView = ({ groupId, members, currentUserId, billCount, onStory }: TeaViewProps) => {
   const { data: awards, isError } = useQuery({
     // Under "group", so it refreshes whenever the group's expenses change.
     queryKey: ["group", groupId, "awards"],
@@ -82,7 +87,13 @@ export const TeaView = ({ groupId, members, currentUserId, onStory }: TeaViewPro
         </Button>
       </div>
 
-      <WrapItUp groupId={groupId} onStory={onStory} />
+      {billCount >= FEWEST_BILLS ? <WrapItUp groupId={groupId} onStory={onStory} /> : (
+        <div className="flex items-center gap-4 rounded-2xl border-2 border-dashed border-black px-5 py-4">
+          <Owl isBlack className="h-10 w-[35px] shrink-0" />
+          <span className="flex-1 font-black">Wrapped</span>
+          <span className="font-bold tabular-nums">{billCount} of {FEWEST_BILLS} bills</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-4">
         {awards.map((award) => {

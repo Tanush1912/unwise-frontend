@@ -13,6 +13,8 @@ export interface TabTile {
   kind: "food" | "drink"
   /** How many each person had, by user ID. */
   counts: Record<string, number>
+  /** One plate, shared by everyone on it. Another plate is another tile. */
+  is_shared?: boolean
 }
 
 export interface Tab {
@@ -172,7 +174,8 @@ export const useLiveTab = (source: TabSource) => {
   }, [oldest])
 
   const addTile = useMutation({
-    mutationFn: (tile: Pick<TabTile, "name" | "emoji" | "kind">) => request(source, "/tiles", tile),
+    /** Together with who ordered it, so that a lost connection never leaves it at zero. */
+    mutationFn: (tile: Pick<TabTile, "id" | "name" | "emoji" | "kind" | "is_shared"> & { user_ids: string[] }) => request(source, "/tiles", tile),
     onSuccess: () => {
       nudge()
       return reload()
@@ -185,7 +188,7 @@ export const useLiveTab = (source: TabSource) => {
     const counts = { ...tile.counts }
     pending.forEach((tap) => {
       if (tap.tileId !== tile.id || tab.recent.includes(tap.id)) return
-      tap.userIds.forEach((id) => { counts[id] = Math.max(0, (counts[id] ?? 0) + tap.change) })
+      tap.userIds.forEach((id) => { counts[id] = Math.min(tile.is_shared ? 1 : Infinity, Math.max(0, (counts[id] ?? 0) + tap.change)) })
     })
     return { ...tile, counts }
   }) ?? [], [tab, pending])

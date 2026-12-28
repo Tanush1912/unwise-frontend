@@ -3,24 +3,17 @@
 import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { Plane, Home, Heart, List, X, UserPlus, Plus, Search, Loader2, Check, Users } from "lucide-react"
+import { List, X, Plus, Search, Loader2, Check } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { authFetch } from "@/lib/auth-fetch"
 import { useSearchUsers, useFriends } from "@/hooks/use-friends"
 import { useGroups } from "@/hooks/use-groups"
 import { DEFAULT_CURRENCY } from "@/lib/currency"
+import { GroupType, GroupTypePicker } from "@/components/group-type-picker"
 import { CurrencySelect } from "@/components/currency-select"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-
-type GroupType = "home" | "trip" | "couple" | "other"
-
-const groupTypes = [
-  { value: "trip", label: "Trip", icon: Plane },
-  { value: "home", label: "Home", icon: Home },
-  { value: "couple", label: "Couple", icon: Heart },
-  { value: "other", label: "Other", icon: List },
-]
+import { initialsOf } from "@/lib/names"
 
 export const CreateGroupPage = () => {
   const router = useRouter()
@@ -28,14 +21,14 @@ export const CreateGroupPage = () => {
   const queryClient = useQueryClient()
 
   const [groupName, setGroupName] = useState("")
-  const [groupType, setGroupType] = useState<GroupType>("home")
+  const [groupType, setGroupType] = useState<GroupType>()
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const { data: groups } = useGroups()
   const currency = pickedCurrency ?? groups?.[0]?.currency ?? DEFAULT_CURRENCY
 
-  const [members, setMembers] = useState<{ who: string; label: string }[]>([])
+  const [members, setMembers] = useState<{ who: string; label: string; isGuest?: boolean }[]>([])
   const [searchQuery, setSearchQuery] = useState("")
 
   const debouncedQuery = useDebounce(searchQuery, 300)
@@ -43,25 +36,24 @@ export const CreateGroupPage = () => {
   const { data: searchResults, isLoading: isSearching } = useSearchUsers(debouncedQuery)
 
   /** An address that was typed, or the ID of someone they know. */
-  const handleAddMember = (who: string, label: string) => {
+  const handleAddMember = (who: string, label: string, isGuest = false) => {
     if (members.some((member) => member.who === who)) {
       toast.error("Member already added")
       return
     }
-    setMembers([...members, { who, label }])
+    setMembers([...members, { who, label, ...(isGuest && { isGuest }) }])
     setSearchQuery("")
   }
 
   const displayUsers = searchQuery && searchResults ? searchResults : friends || []
   
-  const addEmail = () => {
-    const email = searchQuery.trim().toLowerCase()
-    if (!email) return
-    if (!email.includes("@")) {
-      toast.error("Please enter a valid email")
-      return
-    }
-    handleAddMember(email, email)
+  const typed = searchQuery.trim()
+  /** An email address invites someone. A name is enough for a guest. */
+  const typedMember = () => typed.includes("@") ? { who: typed.toLowerCase(), label: typed.toLowerCase() } : { who: `guest:${typed.toLowerCase()}`, label: typed.slice(0, 50), isGuest: true }
+  const addTyped = () => {
+    if (!typed) return
+    const { who, label, isGuest } = typedMember()
+    handleAddMember(who, label, isGuest)
   }
 
   const handleSubmit = async () => {
@@ -70,15 +62,19 @@ export const CreateGroupPage = () => {
       return
     }
 
+    // A name that was typed but not added yet is somebody who comes along.
+    const everyone = typed && !members.some((member) => member.who === typedMember().who) ? [...members, typedMember()] : members
+
     setIsSubmitting(true)
     try {
       const response = await authFetch("/api/groups", {
         method: "POST",
         body: JSON.stringify({
           name: groupName.trim(),
-          type: groupType.toUpperCase(),
+          type: groupType,
           currency,
-          member_emails: members.map((member) => member.who),
+          member_emails: everyone.filter((member) => !member.isGuest).map((member) => member.who),
+          guests: everyone.filter((member) => member.isGuest).map((member) => member.label),
         }),
       })
 
@@ -153,34 +149,7 @@ export const CreateGroupPage = () => {
           <label className="text-sm font-bold text-gray-500 uppercase tracking-wider block">
             Type
           </label>
-          <div className="grid grid-cols-4 gap-4">
-            {groupTypes.map((type) => {
-              const Icon = type.icon
-              return (
-                <button
-                  key={type.value}
-                  onClick={() => setGroupType(type.value as GroupType)}
-                  className={cn(
-                    "flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all space-y-2",
-                    groupType === type.value
-                      ? "border-black bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] -translate-x-1 -translate-y-1"
-                      : "border-gray-200 bg-white hover:border-gray-300 text-gray-400"
-                  )}
-                >
-                  <Icon className={cn(
-                    "h-8 w-8",
-                    groupType === type.value ? "text-black" : "text-gray-400"
-                  )} />
-                  <span className={cn(
-                    "text-xs font-bold",
-                    groupType === type.value ? "text-black" : "text-gray-500"
-                  )}>
-                    {type.label}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
+          <GroupTypePicker value={groupType} onChange={(type) => setGroupType(type === groupType ? undefined : type)} />
         </div>
 
         <div className="space-y-4">
@@ -193,7 +162,7 @@ export const CreateGroupPage = () => {
         {/* Invite Members Section */}
         <div className="space-y-6">
           <label className="text-sm font-bold text-gray-500 uppercase tracking-wider block">
-            Invite Members
+            People
           </label>
 
           {/* Search Input */}
@@ -207,14 +176,15 @@ export const CreateGroupPage = () => {
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault()
-                  addEmail()
+                  addTyped()
                 }
               }}
               className="w-full bg-transparent border-b-2 border-black py-2 pl-8 text-lg focus:outline-none placeholder-gray-300"
             />
             {searchQuery && (
               <button
-                onClick={addEmail}
+                onClick={addTyped}
+                aria-label="Add"
                 className="absolute right-0 top-1/2 -translate-y-1/2 p-1 text-black hover:bg-gray-100 rounded-md"
               >
                 <Plus className="h-5 w-5" />
@@ -225,12 +195,12 @@ export const CreateGroupPage = () => {
           {/* Selected Members Chips */}
           {members.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {members.map(({ who, label }) => (
+              {members.map(({ who, label, isGuest }) => (
                 <div
                   key={who}
                   className="flex items-center gap-2 px-3 py-1.5 bg-black text-white rounded-xl text-sm font-bold border-2 border-black"
                 >
-                  <span>{label}</span>
+                  <span>{label}{isGuest && <span className="font-medium text-white/70"> guest</span>}</span>
                   <button
                     type="button"
                     onClick={() => setMembers(members.filter((member) => member.who !== who))}
@@ -274,7 +244,7 @@ export const CreateGroupPage = () => {
                         <Avatar className="h-10 w-10 border-2 border-black">
                           <AvatarImage src={user.avatar_url || (user as any).avatar} />
                           <AvatarFallback className="bg-orange-100 text-orange-700 font-bold text-sm">
-                            {getInitials(user.name)}
+                            {initialsOf(user.name)}
                           </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
@@ -288,10 +258,14 @@ export const CreateGroupPage = () => {
               </>
             )}
 
-            {!isFriendsLoading && !isSearching && displayUsers.length === 0 && searchQuery && (
-              <div className="text-center py-4 text-gray-500 font-medium">
-                No users found. Press Enter to invite by email.
-              </div>
+            {typed && (
+              <button type="button" onClick={addTyped} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left active:bg-gray-100">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-black"><Plus className="h-5 w-5" strokeWidth={2.5} /></span>
+                <span className="min-w-0">
+                  <span className="block truncate font-bold">{typed.includes("@") ? `Add ${typed}` : `Add ${typed} as a guest`}</span>
+                  {!typed.includes("@") && <span className="block text-sm font-medium text-gray-500">No account needed. They can join later.</span>}
+                </span>
+              </button>
             )}
           </div>
         </div>
@@ -316,11 +290,3 @@ function useDebounce<T>(value: T, delay: number): T {
   return debouncedValue
 }
 
-const getInitials = (name: string) => {
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2)
-}

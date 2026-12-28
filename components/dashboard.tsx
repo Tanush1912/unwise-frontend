@@ -26,10 +26,11 @@ import { useReadyPages } from "@/hooks/use-ready-pages"
 import { isComing, useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
-import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
+import { fitMoney, DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
 import { useState } from "react"
 import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
+import { initialsOf } from "@/lib/names"
 
 const getTimeAgo = (dateString: string): string => {
   try {
@@ -109,14 +110,6 @@ export const Dashboard = () => {
   // With nothing going on, the settled ones are better than an empty space.
   const shownGroups = activeGroups.length > 0 ? activeGroups : groups
 
-  const getInitials = (name: string) => {
-    return (name || "??")
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2)
-  }
 
   const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
 
@@ -128,7 +121,7 @@ export const Dashboard = () => {
         <div className="px-4 pt-6 pb-8">
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-3">
-              <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
+              <Owl isBlack isAwake={false} className="h-10 w-[35px] shrink-0 max-[359px]:hidden" />
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
             </div>
             <Avatar className="h-10 w-10 border-2 border-black cursor-pointer" onClick={() => router.push('/profile')}>
@@ -167,7 +160,7 @@ export const Dashboard = () => {
       <div className="px-4 pt-6 pb-8">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
-            <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
+            <Owl isBlack isAwake={false} className="h-10 w-[35px] shrink-0 max-[359px]:hidden" />
             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
           </div>
           <div className="flex items-center gap-2">
@@ -193,7 +186,7 @@ export const Dashboard = () => {
         >
           <div className="text-center">
             <p className="text-sm font-semibold text-muted-foreground mb-2">Total Balance</p>
-            <p className={cn("font-bold text-black", net.length > 1 ? "text-3xl" : "text-5xl")}>
+            <p className="font-bold leading-tight text-black" style={fitMoney(net.map((n) => `+${formatMoney(n.amount, n.currency)}`), net.length > 1 ? 30 : 48)}>
               <MoneyStack amounts={net} emptyCurrency={emptyCurrency} signed />
             </p>
             {/* With several currencies the signed amounts above already say this. */}
@@ -255,7 +248,7 @@ export const Dashboard = () => {
                       <Avatar className="h-12 w-12 border-2 border-black shrink-0">
                         {group.avatar_url && <AvatarImage src={group.avatar_url} className="object-cover" />}
                         <AvatarFallback className="bg-black text-white font-bold">
-                          {getInitials(group.name)}
+                          {initialsOf(group.name)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">
@@ -290,35 +283,40 @@ export const Dashboard = () => {
             recent_activity.map((activity) => {
               const { icon: Icon, color } = getCategoryIcon(activity.description, activity.type)
               const isExpense = activity.type === "EXPENSE"
+              const net = activity.user_net
 
               return (
                 <div
                   key={activity.id}
-                  onClick={() => router.push(isExpense ? `/expenses/${activity.id}` : "/groups")}
+                  onClick={() => router.push(`/expenses/${activity.id}`)}
                   className="flex items-center gap-4 p-4 bg-white border-2 border-black rounded-xl hover:bg-gray-50 transition-colors cursor-pointer"
                 >
                   <div className={cn("h-12 w-12 rounded-full flex items-center justify-center shrink-0 border-2 border-black", color)}>
                     <Icon className="h-6 w-6" />
                   </div>
 
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-base mb-1 truncate text-black">{activity.description}</p>
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs text-muted-foreground">
-                        {activity.action_text}
-                      </p>
-                    </div>
+                  {/* A large amount goes below the name, instead of leaving no room for it. */}
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-0 flex-1 basis-24">
+                    <p className="font-bold text-base mb-1 line-clamp-2 [overflow-wrap:anywhere] text-black">{activity.description}</p>
+                    <p className="break-words text-xs text-muted-foreground">
+                      {isExpense && activity.paid_by ? `${activity.paid_by} paid ${formatMoney(activity.amount, activity.currency)}` : activity.action_text}
+                    </p>
                     <p className="text-xs text-muted-foreground">
-                      {activity.date && activity.date !== activity.created_at.split('T')[0]
-                        ? `For ${format(parseISO(activity.date), "MMM d, yyyy")}`
+                      {activity.day && activity.day !== format(parseISO(activity.created_at), "yyyy-MM-dd")
+                        ? `For ${format(parseISO(activity.day), "MMM d, yyyy")}`
                         : getTimeAgo(activity.created_at)}
                     </p>
                   </div>
 
-                  <div className="text-right shrink-0">
-                    <p className="font-bold text-lg text-black">
-                      {isExpense ? "-" : "+"}{formatMoney(activity.amount, activity.currency)}
-                    </p>
+                  <div className="ml-auto text-right">
+                    {isExpense && net !== undefined ? net === 0 ? <p className="text-xs font-medium text-muted-foreground">{activity.is_involved ? "you're even" : "not involved"}</p> : (
+                      <>
+                        <p className={cn("text-xs font-semibold", net > 0 ? "text-green-600" : "text-orange-600")}>{net > 0 ? "you lent" : "you borrowed"}</p>
+                        <p className={cn("font-bold text-lg", net > 0 ? "text-green-600" : "text-orange-600")}>{net > 0 ? "+" : "-"}{formatMoney(net, activity.currency)}</p>
+                      </>
+                    ) : <p className="font-bold text-lg text-black">{formatMoney(activity.amount, activity.currency)}</p>}
+                  </div>
                   </div>
                 </div>
               )
@@ -326,15 +324,6 @@ export const Dashboard = () => {
           )}
         </div>
       </div>
-
-      <Button
-        onClick={() => router.push("/expenses/add")}
-        aria-label="Add a bill"
-        className="fixed bottom-28 right-4 h-14 w-14 rounded-full bg-black text-white border-2 border-black shadow-lg z-40 hover:bg-gray-800 transition-colors"
-        size="icon"
-      >
-        <Plus className="h-6 w-6" />
-      </Button>
     </div>
   )
 }

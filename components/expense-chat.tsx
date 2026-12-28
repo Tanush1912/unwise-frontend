@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/popover"
 import { toast } from "sonner"
 import { AnimatePresence, motion } from "framer-motion"
+import { initialsOf } from "@/lib/names"
 
 interface Reaction {
     emoji: string
@@ -267,7 +268,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
                                 <Avatar className="h-8 w-8 border-2 border-black shrink-0">
                                     <AvatarImage src={comment.user.avatar_url} />
                                     <AvatarFallback className="bg-white text-xs font-bold">
-                                        {comment.user.name?.substring(0, 2).toUpperCase()}
+                                        {initialsOf(comment.user.name)}
                                     </AvatarFallback>
                                 </Avatar>
 
@@ -287,7 +288,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
                                         <div
                                             onClick={() => setActiveCommentId(activeCommentId === comment.id ? null : comment.id)}
                                             className={cn(
-                                                "px-4 py-2 rounded-2xl border-2 border-black relative text-sm font-medium shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] cursor-pointer transition-all active:scale-95",
+                                                "px-4 py-2 rounded-2xl border-2 border-black relative [overflow-wrap:anywhere] text-sm font-medium shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] cursor-pointer transition-all active:scale-95",
                                                 isMe ? "bg-black text-white rounded-tr-none" : "bg-white text-black rounded-tl-none",
                                                 activeCommentId === comment.id ? "ring-2 ring-offset-2 ring-black" : ""
                                             )}
@@ -295,22 +296,17 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
                                             {comment.text}
                                         </div>
 
-                                        {/* Actions */}
-                                        <div
-                                            onClick={(e) => e.stopPropagation()}
-                                            className={cn(
-                                                "absolute top-0 transition-all duration-200 flex items-center gap-1 bg-white border border-black rounded-full px-1 shadow-sm -mt-3 z-10",
-                                                isMe ? "right-full mr-2" : "left-full ml-2",
-                                                activeCommentId === comment.id ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2 pointer-events-none group-hover:opacity-100 group-hover:translate-y-0 group-hover:pointer-events-auto"
-                                            )}>
+                                        {/* Below the message, where there is always room for them. */}
+                                        {activeCommentId === comment.id && <div className={cn("mt-2 flex items-center gap-1", isMe ? "justify-end" : "justify-start")}>
                                             <Popover>
                                                 <PopoverTrigger asChild>
-                                                    <Button variant="ghost" size="icon" className="h-6 w-6 rounded-full hover:bg-gray-100">
-                                                        <Smile className="h-3 w-3" />
+                                                    <Button variant="outline" size="icon" aria-label="React" className="h-11 w-11 rounded-full border-2 border-black">
+                                                        <Smile className="h-5 w-5" />
                                                     </Button>
                                                 </PopoverTrigger>
-                                                <PopoverContent className="w-auto p-0 border-none shadow-none bg-transparent">
+                                                <PopoverContent collisionPadding={8} className="w-[min(352px,calc(100vw-1rem))] [&_em-emoji-picker]:max-h-[var(--radix-popover-content-available-height)] p-0 border-none shadow-none bg-transparent">
                                                     <Picker
+                                                        dynamicWidth
                                                         data={loadEmoji}
                                                         onEmojiSelect={(emoji: any) => addReactionMutation.mutate({ commentId: comment.id, emoji: emoji.native })}
                                                         theme="light"
@@ -322,15 +318,16 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
 
                                             {isMe && (
                                                 <Button
-                                                    variant="ghost"
+                                                    variant="outline"
                                                     size="icon"
-                                                    className="h-6 w-6 rounded-full hover:bg-red-100 hover:text-red-600"
+                                                    aria-label="Delete message"
+                                                    className="h-11 w-11 rounded-full border-2 border-black text-red-600"
                                                     onClick={() => deleteMessageMutation.mutate(comment.id)}
                                                 >
-                                                    <Trash2 className="h-3 w-3" />
+                                                    <Trash2 className="h-5 w-5" />
                                                 </Button>
                                             )}
-                                        </div>
+                                        </div>}
 
                                         {/* Reactions */}
                                         {comment.reactions && comment.reactions.length > 0 && (

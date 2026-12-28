@@ -124,7 +124,7 @@ export const PaidByDrawer = ({
                         : "bg-white hover:bg-gray-100"
                     )}
                   >
-                    <span className="font-semibold text-base">{member.name}</span>
+                    <span className="min-w-0 font-semibold text-base [overflow-wrap:anywhere]">{member.name}</span>
                   </button>
                 ))}
               </div>
@@ -136,9 +136,9 @@ export const PaidByDrawer = ({
                 {members.map((member) => (
                     <div
                       key={member.id}
-                      className="flex items-center gap-3 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+                      className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
                     >
-                      <label className="font-bold text-lg flex-1 truncate">{member.name}</label>
+                      <label className="min-w-0 flex-1 basis-28 font-bold text-lg [overflow-wrap:anywhere]">{member.name}</label>
                       <div className="relative w-48 shrink-0">
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">{currencySymbol(currency).trim()}</span>
                         <Input
@@ -153,7 +153,7 @@ export const PaidByDrawer = ({
                     </div>
                   ))}
                 {totalAmount > 0 && (
-                  <div className="flex justify-between items-center p-4 bg-black text-white rounded-xl">
+                  <div className="flex flex-wrap justify-between items-center gap-x-3 p-4 bg-black text-white rounded-xl">
                     <span className="font-bold opacity-80">Remaining:</span>
                     <span className={cn("font-black text-2xl", remaining === 0 ? "text-green-400" : "text-orange-400")}>
                       {remaining < 0 && "-"}{formatMoney(remaining, currency)}

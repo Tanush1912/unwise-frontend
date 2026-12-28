@@ -1,3 +1,4 @@
+import { lastChange } from "@/lib/last-change"
 import { getAuthToken, BACKEND_URL } from './api-client'
 import { ApiError, parseApiError } from './api-error'
 import { isDemoMode, resolveDemoRequest } from './demo-mode'
@@ -113,13 +114,16 @@ export const authFetch = async (
   fetchOptions.signal?.addEventListener('abort', stop)
   let isTooLate = false
   const timer = limit && setTimeout(() => { isTooLate = true; stop() }, limit)
+  const isChange = !!fetchOptions.method && fetchOptions.method !== 'GET'
+  // Before too: a page that closes while this is on its way never sees the answer.
+  if (isChange) lastChange.set()
   const response = await fetch(absoluteUrl, { ...fetchOptions, headers, signal: controller.signal }).catch((error) => {
     if (!isTooLate && !(error instanceof TypeError)) throw error
     serverReach.set(false)
     throw new OfflineError()
   }).finally(() => clearTimeout(timer))
   serverReach.set(true)
-
+  if (isChange) lastChange.set()
 
   if (throwOnError && !response.ok) {
     const error = await parseApiError(response)
