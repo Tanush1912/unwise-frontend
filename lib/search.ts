@@ -13,6 +13,10 @@ export const matchBill = (bill: Expense, query: string): { item?: string } | nul
 }
 
 /** "You and Asha", or how many when there are too many to read. */
+/** Also true for a bill that changed nothing for them, like one that they paid just for themselves. */
+export const isInvolved = (bill: Pick<Expense, "payers" | "paidBy" | "splits">, meId?: string) =>
+  bill.paidBy.id === meId || bill.payers.some((p) => p.userId === meId) || bill.splits.some((s) => s.userId === meId && s.amount !== 0)
+
 export const whoPaid = (bill: Pick<Expense, "payers" | "paidBy">, meId?: string) => {
   const names = (bill.payers.length > 0 ? bill.payers.map((p) => ({ id: p.userId, name: p.userName })) : [bill.paidBy])
     .sort((a, b) => Number(b.id === meId) - Number(a.id === meId))

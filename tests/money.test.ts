@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { Adjustment, workOutBill } from "@/lib/bill"
 import { EQUAL_SPLIT, personInCredit, receiptShares, splitShares, sumAmounts } from "@/lib/split"
+import { tabItems } from "@/lib/tab-items"
 import { explainShares } from "@/components/bill-shares"
 import type { Expense } from "@/hooks/use-groups"
 import { useExpenseStore } from "@/store/expense-store"
@@ -71,4 +72,10 @@ test("the explanation of a share ends at that share", () => {
     Object.entries(shares).forEach(([id, share]) => assert.equal(Math.round(lines[id].reduce((sum, line) => sum + line.amount, 0) * 100), Math.round(share * 100)))
   }
   assert.ok(explained > 2_900, `only ${explained} explained`)
+})
+
+test("a second shared plate is only for those who took one", () => {
+  const tile = { id: "t", name: "Fries", emoji: "", kind: "food" as const, is_shared: true, counts: { robin: 2, asha: 1 } }
+  const { items } = tabItems([{ name: "Fries", price: 12, tile }], (id) => id, [])
+  assert.deepEqual(receiptShares(items, 12, [], "GBP"), { robin: 9, asha: 3 })
 })

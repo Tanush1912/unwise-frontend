@@ -98,11 +98,15 @@ export const SettleUpDialog = ({
     setAmount(debt?.amount.toFixed(2) ?? "")
   }
 
+  /** What the payer is owed, or owes when it is below zero, as this screen shows it. */
+  const payerNet = () => balancesFromDebts(openedDebts, inDebts(payerId)).find((b) => b.currency === currency)?.amount ?? 0
+
   /** What this payment leaves the payer with, when that is more than they owe. */
   const paysTooMuch = () => {
     const paid = parseFloat(amount)
-    if (editing || !payerId || !recipientId || payerId === recipientId || !(paid > 0)) return null
-    const before = balancesFromDebts(openedDebts, inDebts(payerId)).find((b) => b.currency === currency)?.amount ?? 0
+    // Between the two of a couple, money only moves within what they owe together.
+    if (editing || !payerId || !recipientId || inDebts(payerId) === inDebts(recipientId) || !(paid > 0)) return null
+    const before = payerNet()
     const after = Math.round((before + paid) * 100) / 100
     return after > 0 ? { owes: Math.max(0, -before), after } : null
   }
@@ -146,13 +150,13 @@ export const SettleUpDialog = ({
           body: JSON.stringify(payload),
         })
       } else {
-        // Settling a debt from the list is checked against the current balances. Any other
-        // amount is recorded as typed.
+        // Settling a debt from the list is checked against the current debts. Any other amount is recorded as
+        // typed, as long as the payer still owes what this screen says.
         const isListedDebt = openedDebts.some((d) =>
-          d.from_user.id === payerId && d.to_user.id === recipientId && d.currency === currency && numAmount <= d.amount)
+          d.from_user.id === inDebts(payerId) && d.to_user.id === inDebts(recipientId) && d.currency === currency && numAmount <= d.amount)
         const payload = isListedDebt
           ? { payments: [{ from_user_id: payerId, to_user_id: recipientId, amount: numAmount, currency }] }
-          : { payer_id: payerId, receiver_id: recipientId, amount: numAmount, currency }
+          : { payer_id: payerId, receiver_id: recipientId, amount: numAmount, currency, ...(inDebts(payerId) !== inDebts(recipientId) && { payer_net: payerNet() }) }
         response = await authFetch(`/api/groups/${groupId}/settle`, {
           method: "POST",
           headers: {

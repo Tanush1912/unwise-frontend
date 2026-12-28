@@ -99,6 +99,8 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
   /** Tapped for everyone, which can mean two things. */
   const [asking, setAsking] = useState<TabTile | null>(null)
 
+  const orderRef = useRef<{ key: string; id: string } | null>(null)
+
   const latest = tab?.latest[0]
   const seenRef = useRef<string>(undefined)
   const [isCheering, setIsCheering] = useState(false)
@@ -125,14 +127,18 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
 
   const nameOf = (id: string) => (id === meId ? "You" : tab.people.find((p) => p.id === id)?.name.split(" ")[0] ?? "Someone")
   const people = who === EVERYONE ? tab.people.map((p) => p.id) : [who]
-  const order = (tile: Pick<TabTile, "name" | "emoji" | "kind" | "is_shared">, onDone: () => void) =>
-    addTile.mutate(tile, {
-      onSuccess: ({ id }) => {
-        // Whoever adds something is having it.
-        if (id) change(id, people, 1)
+  const order = (tile: Pick<TabTile, "name" | "emoji" | "kind" | "is_shared">, onDone: () => void) => {
+    // The same ID when the same thing is tried again, because the first try can have arrived.
+    const key = JSON.stringify([tile, people])
+    if (orderRef.current?.key !== key) orderRef.current = { key, id: crypto.randomUUID() }
+    // Whoever adds something is having it.
+    addTile.mutate({ ...tile, id: orderRef.current.id, user_ids: people }, {
+      onSuccess: () => {
+        orderRef.current = null
         onDone()
       },
     })
+  }
   const orderToShare = (tile: TabTile) => {
     const plate = tiles.find((t) => t.is_shared && t.name.toLowerCase() === tile.name.toLowerCase())
     if (plate) {

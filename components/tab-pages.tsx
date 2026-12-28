@@ -69,7 +69,7 @@ export const GuestTab = ({ code }: { code: string }) => {
   const [meId, setMeId] = useState<string | null>()
   useEffect(() => setMeId(sharedMe.get(code)), [code])
 
-  const me = group?.members.find((m) => m.id === meId && m.is_guest)
+  const me = group?.hides_bills ? undefined : group?.members.find((m) => m.id === meId && m.is_guest)
   const shouldLeave = !!group && meId !== undefined && !me
   useEffect(() => {
     // Picking a name happens on the group's page.

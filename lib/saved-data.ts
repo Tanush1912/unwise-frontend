@@ -28,6 +28,8 @@ export const restoreData = async (client: QueryClient, userId: string) => {
       hydrate(client, saved.state)
       // Saving something and closing the app right away leaves what was stored a moment before. It is still shown,
       // but asked for again.
+      // A version of the app from before this was noted can have changed anything until now.
+      if (!lastChange.get()) lastChange.set()
       const changed = lastChange.get()
       client.invalidateQueries({ predicate: (query) => query.state.dataUpdatedAt <= changed, refetchType: "none" })
     }

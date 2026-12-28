@@ -283,18 +283,31 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const canDraft = !expenseId && !tab && !suggestion
   /** The group whose draft this form shows now. */
   const [draftGroupId, setDraftGroupId] = useState<string>()
+  /** The group that the draft is kept under. Another bill can already lie in the group that was picked since. */
+  const draftHomeRef = useRef<string>(undefined)
+  const triedRef = useRef<ExpenseBody[]>([])
   const [isRestored, setIsRestored] = useState(false)
   const isDoneRef = useRef(false)
   useEffect(() => {
     if (!canDraft || !user || !internalGroupId || !detailsData || draftGroupId === internalGroupId) return
     const isEmpty = !description.trim() && !amount && receiptItems.length === 0
-    const draft = isEmpty ? drafts.get(user.id, internalGroupId) : null
-    // What was typed moves along to another group.
-    if (draftGroupId) drafts.set(user.id, draftGroupId, null)
+    const kept = drafts.get(user.id, internalGroupId)
+    const draft = isEmpty ? kept : null
+    // What was typed moves along to another group, unless a different bill lies there.
+    if (isEmpty || !kept || kept.id === newId) {
+      if (draftHomeRef.current) drafts.set(user.id, draftHomeRef.current, null)
+      draftHomeRef.current = internalGroupId
+    }
+    // A bill that may have arrived in one group cannot become a bill of another one.
+    if (draftGroupId && triedRef.current.length > 0) {
+      triedRef.current = []
+      setNewId(crypto.randomUUID())
+    }
     setDraftGroupId(internalGroupId)
     if (!draft) return
     const isHere = (ids: string[]) => ids.every((id) => detailsData.group.members.some((m) => m.id === id))
     setNewId(draft.id)
+    triedRef.current = draft.tried ?? []
     setDescription(draft.description)
     setAmount(draft.amount)
     setPickedCurrency(draft.currency)
@@ -309,24 +322,26 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     setIsRestored(true)
   }, [canDraft, user, internalGroupId, detailsData, draftGroupId])
 
-  useEffect(() => {
+  const keepDraft = () => {
     // Not before the draft is in the form, or the empty form would replace it.
-    if (!canDraft || !user || !internalGroupId || draftGroupId !== internalGroupId || isDoneRef.current) return
+    if (!canDraft || !user || !internalGroupId || draftGroupId !== internalGroupId || !draftHomeRef.current || isDoneRef.current) return
     const hasReceipt = isItemized && receiptItems.length > 0
     const { receiptImageUrl, place, tax, cgst, sgst, serviceCharge } = useExpenseStore.getState()
-    drafts.set(user.id, internalGroupId, !description.trim() && !amount && !hasReceipt ? null : {
-      id: newId, description, amount, currency: pickedCurrency, payer: pickedPayer, split: pickedSplit, date: pickedDate?.toISOString() ?? null,
+    drafts.set(user.id, draftHomeRef.current, !description.trim() && !amount && !hasReceipt ? null : {
+      id: newId, description, amount, currency: pickedCurrency, payer: pickedPayer, split: pickedSplit, date: pickedDate?.toISOString() ?? null, tried: triedRef.current,
       ...(hasReceipt && { receipt: { receiptItems, adjustments, totalAmount, rounding, receiptImageUrl, place, tax, cgst, sgst, serviceCharge } }),
     })
-  }, [canDraft, user, internalGroupId, draftGroupId, newId, description, amount, pickedCurrency, pickedPayer, pickedSplit, pickedDate, isItemized, receiptItems, adjustments, totalAmount, rounding])
+  }
+  useEffect(keepDraft, [canDraft, user, internalGroupId, draftGroupId, newId, description, amount, pickedCurrency, pickedPayer, pickedSplit, pickedDate, isItemized, receiptItems, adjustments, totalAmount, rounding])
 
   const finishDraft = () => {
     if (!canDraft) return
     isDoneRef.current = true
-    if (user && internalGroupId) drafts.set(user.id, internalGroupId, null)
+    if (user && draftHomeRef.current) drafts.set(user.id, draftHomeRef.current, null)
   }
   const startOver = () => {
     discardReceipt()
+    triedRef.current = []
     setDescription("")
     setAmount("")
     setPickedCurrency(null)
@@ -469,7 +484,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     // An old receipt without assignments stays a receipt as long as its amounts are untouched.
     const isOldReceipt = savedExpense?.split_method === "ITEMIZED" && !loadedItemsRef.current && total === savedExpense.total_amount
     const keepsReceipt = isItemized || isOldReceipt
-    const date = pickedDate ?? (expenseId ? null : new Date())
+    // The first try decides when it was, or the same bill sent again would look like a changed one.
+    const firstTry = triedRef.current[0]?.date
+    const date = pickedDate ?? (expenseId ? null : firstTry ? parseISO(firstTry) : new Date())
 
     rememberGroup(internalGroupId)
     isSavingRef.current = true
@@ -505,7 +522,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const saveForLater = async (wasSent = false) => {
       await wait({
         expenseId: expenseId ?? newId, userId: user!.id, groupId: internalGroupId, kind: expenseId ? "edit" : "add", body, base: savedExpense,
-        ...(wasSent && { tried: [body] }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }), ...(suggestion && { isSuggestion: true }),
+        ...((wasSent || triedRef.current.length > 0) && { tried: wasSent ? [...triedRef.current, body] : triedRef.current }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }), ...(suggestion && { isSuggestion: true }),
       })
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
       finishDraft()
@@ -517,10 +534,17 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     try {
       // Without a version, the bill was only on this phone when the form opened, and can have been sent since.
       if (waitingFor(expenseId, user?.id) || (savedExpense && !savedExpense.updated_at)) return await saveForLater()
+      // An earlier version may have arrived, and this one is different: the two are brought together.
+      if (canDraft && triedRef.current.some((sent) => JSON.stringify(sent) !== JSON.stringify(body))) return await saveForLater()
       if (!tab && !canSend()) {
         await saveForLater()
         saidOffline()
         return
+      }
+      const triedBefore = triedRef.current
+      if (canDraft) {
+        triedRef.current = [body]
+        keepDraft()
       }
       const response = await authFetch(expenseId ? `/api/expenses/${expenseId}` : "/api/expenses", {
         method: expenseId ? "PUT" : "POST",
@@ -528,10 +552,17 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         body: JSON.stringify({
           ...(savedExpense ? { version: savedExpense.updated_at } : { id: newId }),
           ...(tab && !ignoresTabRef.current && { tab_version: tab.version }),
+          ...(tab && { knows_shared_plates: true }),
           ...body,
         }),
       })
-      if (!response.ok) throw await parseApiError(response)
+      if (!response.ok) {
+        if (canDraft && response.status < 500) {
+          triedRef.current = triedBefore
+          keepDraft()
+        }
+        throw await parseApiError(response)
+      }
 
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
       finishDraft()

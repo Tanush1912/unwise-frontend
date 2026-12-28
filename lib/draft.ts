@@ -1,3 +1,4 @@
+import type { ExpenseBody } from "@/lib/outbox-merge"
 import type { Amounts, Split } from "@/lib/split"
 import type { useExpenseStore } from "@/store/expense-store"
 
@@ -13,6 +14,8 @@ export interface Draft {
   payer: string | Amounts | null
   split: Split | null
   date: string | null
+  /** What was sent for it without an answer yet. The server can have any of these. */
+  tried?: ExpenseBody[]
   /** Set when it came from a scanned receipt. */
   receipt?: Receipt
 }

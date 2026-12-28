@@ -315,7 +315,7 @@ export const Dashboard = () => {
                   </div>
 
                   <div className="text-right shrink-0">
-                    {isExpense && net !== undefined ? net === 0 ? <p className="text-xs font-medium text-muted-foreground">not involved</p> : (
+                    {isExpense && net !== undefined ? net === 0 ? <p className="text-xs font-medium text-muted-foreground">{activity.is_involved ? "you're even" : "not involved"}</p> : (
                       <>
                         <p className={cn("text-xs font-semibold", net > 0 ? "text-green-600" : "text-orange-600")}>{net > 0 ? "you lent" : "you borrowed"}</p>
                         <p className={cn("font-bold text-lg", net > 0 ? "text-green-600" : "text-orange-600")}>{net > 0 ? "+" : "-"}{formatMoney(net, activity.currency)}</p>

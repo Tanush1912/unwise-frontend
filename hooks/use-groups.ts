@@ -239,7 +239,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             type: (tx.type?.toLowerCase() === "repayment" || tx.type?.toUpperCase() === "PAYMENT") ? "repayment" : "expense",
             expense_type: tx.type,
             user_share: Math.abs(tx.user_share || 0),
-            user_net_amount: tx.user_net_amount ?? tx.user_share ?? 0,
+            user_net_amount: tx.user_net_amount ?? 0,
             user_is_owed: tx.user_is_owed || false,
             user_is_lent: tx.user_is_lent || false,
             user_is_payer: tx.user_is_payer || false,
@@ -396,6 +396,7 @@ export interface DashboardResponse {
         day?: string
         /** What it changed for this person: positive when they are owed. */
         user_net?: number
+        is_involved?: boolean
         paid_by?: string
         receipt_image_url?: string
     }>

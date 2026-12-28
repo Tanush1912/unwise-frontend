@@ -8,7 +8,7 @@ import { CacheSnapshot, WindowVirtualizer, WindowVirtualizerHandle } from "virtu
 import { savedPlace, savePlace } from "@/lib/place"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
-import { whoPaid } from "@/lib/search"
+import { isInvolved, whoPaid } from "@/lib/search"
 import { dayName } from "@/components/expense-list-view"
 import { ChangeLine, changesOf } from "@/components/bill-history"
 import { useGroupHistory } from "@/hooks/use-history"
@@ -329,7 +329,7 @@ function TimelineItem({
                 <>
                   {amount === 0 && !isRepayment ? (
                     <p className="font-medium text-sm text-muted-foreground">
-                      not involved
+                      {isInvolved(expense, currentUserId) ? "you're even" : "not involved"}
                     </p>
                   ) : (
                     <p

@@ -17,7 +17,7 @@ export const peopleOn = (tile: TabTile) => Object.values(tile.counts).filter((co
 /**
  * Turns lines of the bill into items with people on them. A line is shared by how often each
  * person tapped its tile, which fits both "three beers for Asha, one for Ben" and "one plate of
- * nachos for four people".
+ * nachos for four people". On a shared tile, the second plate is only for those who took a second time.
  */
 export const tabItems = (lines: (BillLine & { tile?: TabTile })[], nameOf: (id: string) => string, everyone: string[]) => {
   const itemsOf = ({ name, price, tile }: (typeof lines)[number]): Omit<ReceiptItem, "id">[] => {
@@ -25,6 +25,10 @@ export const tabItems = (lines: (BillLine & { tile?: TabTile })[], nameOf: (id: 
     // A discount belongs to everybody. Anything else unknown is for the group to decide.
     if (people.length === 0) return [{ name, price, assignedUsers: price < 0 ? everyone : [] }]
     if (people.every(([, count]) => count === people[0][1])) return [{ name, price, assignedUsers: people.map(([id]) => id) }]
+    if (tile?.is_shared) {
+      const plates = splitAmount(price, Array(tileTotal(tile)).fill(1))
+      return plates.map((platePrice, i) => ({ name: `${name} ${i + 1}`, price: platePrice, assignedUsers: people.filter(([, count]) => count > i).map(([id]) => id) })).filter((item) => item.price !== 0)
+    }
     // The app shares an item equally, so an uneven one becomes one item for each person.
     const prices = splitAmount(price, people.map(([, count]) => count))
     return people.map(([id, count], i) => ({ name: `${name} (${nameOf(id)} ×${count})`, price: prices[i], assignedUsers: [id] })).filter((item) => item.price !== 0)

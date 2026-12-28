@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 import { Pizza, Beer, Coffee, UtensilsCrossed, Car, ShoppingBag, Banknote, Home, ArrowDownWideNarrow, ArrowUpNarrowWide, CloudOff } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
-import { whoPaid } from "@/lib/search"
+import { isInvolved, whoPaid } from "@/lib/search"
 
 interface ExpenseListViewProps {
   expenses: Expense[]
@@ -257,7 +257,7 @@ function ExpenseListItem({
       <div className="flex flex-col items-end ml-2 shrink-0">
         {amount === 0 ? (
           <p className="text-xs font-medium text-muted-foreground">
-            not involved
+            {isInvolved(expense, currentUserId) ? "you're even" : "not involved"}
           </p>
         ) : (
           <>

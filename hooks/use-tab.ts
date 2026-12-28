@@ -174,7 +174,8 @@ export const useLiveTab = (source: TabSource) => {
   }, [oldest])
 
   const addTile = useMutation({
-    mutationFn: (tile: Pick<TabTile, "name" | "emoji" | "kind" | "is_shared">) => request<{ id: string }>(source, "/tiles", tile),
+    /** Together with who ordered it, so that a lost connection never leaves it at zero. */
+    mutationFn: (tile: Pick<TabTile, "id" | "name" | "emoji" | "kind" | "is_shared"> & { user_ids: string[] }) => request(source, "/tiles", tile),
     onSuccess: () => {
       nudge()
       return reload()
