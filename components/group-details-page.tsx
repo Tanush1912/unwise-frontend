@@ -27,7 +27,7 @@ import { ExpenseTimelineView } from "@/components/expense-timeline-view"
 import { BalancesView } from "@/components/balances-view"
 import { BreakdownView } from "@/components/breakdown-view"
 import { SettleUpDialog } from "@/components/settle-up-dialog"
-import { GroupChartsView } from "@/components/group-charts-view"
+import { TrendsView } from "@/components/trends-view"
 import { ExpenseInsightsView } from "@/components/expense-insights-view"
 import { TeaView } from "@/components/tea-view"
 import { OwlBar, OwlButton, WhoseTurn } from "@/components/whose-turn"
@@ -36,23 +36,27 @@ import { SuggestionsBar } from "@/components/suggestions-bar"
 import { TabBar } from "@/components/tab-bar"
 import { BudgetBar, BudgetDrawer } from "@/components/budget"
 import { useBudget } from "@/hooks/use-budget"
+import { TicketsBar } from "@/components/tickets"
 import { WaitingBar } from "@/components/waiting"
-import { OldData } from "@/components/connection"
+import { NotOnPhone, OldData } from "@/components/connection"
 import { RecurringDrawer, RecurringProblemBar } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
 import { useMemories } from "@/hooks/use-memories"
 import { stopsOf } from "@/lib/stops"
+import { rememberGroup } from "@/lib/smart-defaults"
 import { useOpenTab } from "@/hooks/use-tab"
 import { tileTotal } from "@/lib/tab-items"
 import { WrappedBar } from "@/components/wrapped-entry"
 import { WrappedStory } from "@/components/wrapped-story"
 import { GroupSkeleton } from "@/components/ui/skeleton-loaders"
 import { useAuth } from "@/contexts/auth-context"
-import { useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
+import { useReadyPages } from "@/hooks/use-ready-pages"
+import { isComing, useGroupDetails, Expense, GroupDetails } from "@/hooks/use-groups"
 import { PageTransition } from "@/components/page-transition"
 import { CurrencyTabs } from "@/components/currency-tabs"
 import { hasStory, useAnswerTrip, useShowStory, useWrapped, WrappedFacts } from "@/hooks/use-wrapped"
 import { Debt, DEFAULT_CURRENCY } from "@/lib/currency"
+import { savedPlace, savePlace } from "@/lib/place"
 
 const OWL_BAR_HIDDEN = "unwise-owl-bar-hidden"
 /** The offered story that this person has already seen or put away. */
@@ -63,9 +67,13 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const { user } = useAuth()
   const queryClient = useQueryClient()
 
-  const { data, isLoading, isFetching, isError, refetch } = useGroupDetails(groupId)
+  const { data, isPending, isPaused, isFetching, isError, refetch } = useGroupDetails(groupId)
+  const isLoading = isComing({ isPending, isPaused })
   const group = data?.group
   const expenses = data?.expenses || []
+
+  const lastBill = expenses.find((e) => e.type === "expense")
+  useReadyPages(groupId && group ? [`/expenses/add?groupId=${groupId}`, ...(lastBill ? [`/expenses/${lastBill.id}`] : [])] : [])
 
   const [isSettleUpOpen, setIsSettleUpOpen] = useState(false)
   const [debtToSettle, setDebtToSettle] = useState<Debt | undefined>()
@@ -92,7 +100,12 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
     <CurrencyTabs currencies={spendCurrencies} value={statsCurrency} onChange={setPickedStatsCurrency} />
   )
   const currentUserId = user?.id || ""
-  const [activeTab, setActiveTab] = useState("list")
+  const [activeTab, setActiveTab] = useState(() => savedPlace<string>("tab") ?? "list")
+  // There are more tabs than fit on a phone.
+  useEffect(() => {
+    const isCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    document.querySelector("[role=tab][data-state=active]")?.scrollIntoView({ block: "nearest", inline: "center", behavior: isCalm ? "auto" : "smooth" })
+  }, [activeTab, !group])
   const [isOwlOpen, setIsOwlOpen] = useState(false)
   const [isOwlBarHidden, setIsOwlBarHidden] = useState(false)
   const hasOwl = (group?.members.length ?? 0) > 1
@@ -112,6 +125,10 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const [isCodeOpen, setIsCodeOpen] = useState(false)
   const [seenTrip, setSeenTrip] = useState<string | null>(null)
   const offer = hasStory(wrapped) && wrapped.offer_key !== seenTrip ? wrapped.offer : undefined
+
+  useEffect(() => {
+    if (data && groupId) rememberGroup(groupId)
+  }, [!!data, groupId])
 
   useEffect(() => {
     try {
@@ -155,13 +172,16 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   }
 
   if (!group) {
+    if (isPaused) return <NotOnPhone onRetry={refetch} />
     return (
       <div className="min-h-screen bg-white">
         <div className="sticky top-0 z-40 bg-white border-b-2 border-black px-4 py-3">
-          <h1 className="font-bold text-lg">Not Found</h1>
+          <h1 className="font-bold text-lg">Group</h1>
         </div>
-        <div className="p-4">
-          <p className="text-center text-muted-foreground">Group not found or error loading data</p>
+        <div className="px-4 py-16 text-center space-y-4">
+          <p className="text-xl font-black">Could not open this group</p>
+          <Button onClick={() => refetch()} className="h-12 px-8 rounded-xl border-2 border-black bg-black text-white font-bold">Try again</Button>
+          <button onClick={() => router.push("/")} className="block mx-auto h-11 font-bold underline decoration-2 underline-offset-4">Your groups</button>
         </div>
       </div>
     )
@@ -232,6 +252,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
                     setIsSearchOpen(true)
                   }
                 }}
+                aria-label={isSearchOpen ? "Close search" : "Search"}
                 className="h-9 w-9 rounded-full shrink-0"
               >
                 {isSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
@@ -244,6 +265,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
                   const settingsUrl = `/groups/${groupId}/settings`
                   router.push(settingsUrl)
                 }}
+                aria-label="Group settings"
                 className="h-9 w-9 rounded-full shrink-0"
               >
                 <Settings className="h-4 w-4" />
@@ -281,13 +303,14 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
         )}
 
         {openTab && <TabBar openedAt={openTab.opened_at} count={openTab.tiles.reduce((sum, tile) => sum + tileTotal(tile), 0)} onOpen={() => router.push(`/groups/${groupId}/tab`)} />}
+        <TicketsBar groupId={groupId} />
         {budget && <BudgetBar budget={budget} onOpen={() => setIsBudgetOpen(true)} />}
         {isError && <OldData onRetry={refetch} />}
         <WaitingBar groupId={groupId} members={group.members} />
         <RecurringProblemBar bills={recurring} onOpen={() => setIsRecurringOpen(true)} />
         <SuggestionsBar groupId={groupId} members={group.members} />
 
-        <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+        <Tabs value={activeTab} onValueChange={(tab) => { setActiveTab(tab); savePlace("tab", tab) }} className="w-full">
           <div className="sticky top-[56px] z-30 bg-white border-b-2 border-black h-[48px] flex-shrink-0">
             <TabsList className="h-full overflow-x-auto flex-nowrap">
               <TabsTrigger value="list" className="py-3 shrink-0">
@@ -344,6 +367,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
               currentUserId={currentUserId}
               currency={group.currency}
               debts={group.debts}
+              couples={group.couples}
               isRefreshing={isFetching}
               onSettleUp={(debt) => {
                 setDebtToSettle(debt)
@@ -369,7 +393,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
           <TabsContent value="trends" className="mt-0">
             {currencyTabs}
-            {activeTab === "trends" && <GroupChartsView expenses={statsExpenses} currency={statsCurrency} />}
+            {activeTab === "trends" && <TrendsView key={statsCurrency} groupId={groupId} expenses={statsExpenses} currency={statsCurrency} currentUserId={currentUserId} />}
           </TabsContent>
 
           <TabsContent value="insights" className="mt-0">
@@ -385,6 +409,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
         <Button
           onClick={() => router.push(`/expenses/add?groupId=${groupId}`)}
+          aria-label="Add a bill"
           className="fixed bottom-32 right-6 h-14 w-14 rounded-full bg-black text-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] z-50 hover:bg-gray-800 transition-all active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
           size="icon"
         >

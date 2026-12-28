@@ -22,7 +22,8 @@ import { QrCode, Search,
 } from "lucide-react"
 import { formatDistanceToNow, format, parseISO } from "date-fns"
 import { cn } from "@/lib/utils"
-import { useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
+import { useReadyPages } from "@/hooks/use-ready-pages"
+import { isComing, useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
 import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
@@ -68,16 +69,17 @@ const getCategoryIcon = (description: string, type: string) => {
 export const Dashboard = () => {
   const router = useRouter()
   const { user, loading: authLoading } = useAuth()
-  const { data, isLoading, isError, error, refetch } = useDashboard()
+  const { data, isPending, isPaused, isError, error, refetch } = useDashboard()
   const [isCodeOpen, setIsCodeOpen] = useState(false)
 
   useAllGroupsOnPhone(data?.groups)
+  useReadyPages(data ? [...data.groups.slice(0, 4).map((group) => `/groups/${group.id}`), "/expenses/add"] : [])
 
   const net = sumByCurrency(data?.metrics.total_balances ?? [])
   const owe = sumByCurrency(data?.metrics.balances_owe ?? [])
   const owed = sumByCurrency(data?.metrics.balances_owed ?? [])
 
-  if (authLoading || isLoading) {
+  if (authLoading || isComing({ isPending, isPaused })) {
     return <DashboardLoading />
   }
 
@@ -327,6 +329,7 @@ export const Dashboard = () => {
 
       <Button
         onClick={() => router.push("/expenses/add")}
+        aria-label="Add a bill"
         className="fixed bottom-28 right-4 h-14 w-14 rounded-full bg-black text-white border-2 border-black shadow-lg z-40 hover:bg-gray-800 transition-colors"
         size="icon"
       >

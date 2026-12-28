@@ -42,7 +42,7 @@ export interface ExpenseBody {
   receipt_image_url: string | null
   payers: { user_id: string; amount_paid: number }[]
   splits: { user_id: string; amount: number; percentage?: number; shares?: number }[]
-  receipt_items?: { name: string; price: number; assigned_to: string[] }[]
+  receipt_items?: { id?: string; name: string; price: number; assigned_to: string[] }[]
   adjustments?: SavedAdjustment[]
 }
 
@@ -62,7 +62,7 @@ export const toBody = (saved: SavedExpense): ExpenseBody => ({
   payers: (saved.payers ?? []).map(({ user_id, amount_paid }) => ({ user_id, amount_paid })),
   splits: (saved.splits ?? []).map(({ user_id, amount, percentage, shares }) => ({ user_id, amount, ...(percentage != null && { percentage }), ...(shares != null && { shares }) })),
   ...(saved.receipt_items?.length && {
-    receipt_items: saved.receipt_items.map((item) => ({ name: item.name, price: item.price, assigned_to: (item.assignments ?? []).map((a) => a.user_id) })),
+    receipt_items: saved.receipt_items.map((item) => ({ id: item.id, name: item.name, price: item.price, assigned_to: (item.assignments ?? []).map((a) => a.user_id) })),
   }),
   ...(saved.adjustments && { adjustments: saved.adjustments }),
 })
@@ -88,7 +88,7 @@ export const fromBody = (body: ExpenseBody, id: string, base?: SavedExpense): Sa
   receipt_image_url: body.receipt_image_url ?? undefined,
   payers: body.payers,
   splits: body.splits,
-  receipt_items: body.receipt_items?.map((item, i) => ({ id: `item-${i}`, name: item.name, price: item.price, assignments: item.assigned_to.map((user_id) => ({ user_id })) })) ??
+  receipt_items: body.receipt_items?.map((item, i) => ({ id: item.id ?? `item-${i}`, name: item.name, price: item.price, assignments: item.assigned_to.map((user_id) => ({ user_id })) })) ??
     (body.split_method === "ITEMIZED" ? base?.receipt_items : undefined),
 })
 

@@ -11,8 +11,9 @@ import { authFetch } from "@/lib/auth-fetch"
 import { useAuth } from "@/contexts/auth-context"
 import { cn } from "@/lib/utils"
 import dynamic from "next/dynamic"
-import data from '@emoji-mart/data'
 
+// As large as a quarter of the app, so only once someone picks an emoji.
+const loadEmoji = async () => (await import("@emoji-mart/data")).default
 const Picker = dynamic(() => import("@emoji-mart/react"), {
     loading: () => <div className="h-[435px] w-[352px] bg-white border-2 border-black rounded-2xl flex items-center justify-center animate-pulse">
         <Smile className="h-8 w-8 text-gray-300 animate-bounce" />
@@ -310,7 +311,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
                                                 </PopoverTrigger>
                                                 <PopoverContent className="w-auto p-0 border-none shadow-none bg-transparent">
                                                     <Picker
-                                                        data={data}
+                                                        data={loadEmoji}
                                                         onEmojiSelect={(emoji: any) => addReactionMutation.mutate({ commentId: comment.id, emoji: emoji.native })}
                                                         theme="light"
                                                         previewPosition="none"

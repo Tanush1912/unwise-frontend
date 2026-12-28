@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useState } from "react"
 import { User, Session } from "@supabase/supabase-js"
 import { toast } from "sonner"
 import { endSession, hasStoredSession, oauthReturn, storedUser, supabase } from "@/lib/supabase"
-import { forgetData, keepData, restoreData } from "@/lib/saved-data"
+import { forgetData, forgetOtherTickets, keepData, restoreData } from "@/lib/saved-data"
 import { useRouter, usePathname } from "next/navigation"
 import { getQueryClient } from "@/components/providers/query-provider"
 // Here because every page loads this, and the event it waits for comes early.
@@ -76,6 +76,7 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (!isActive) return
         previousId = shownUserId = next?.id
         if (next) stopKeeping = keepData(client, next.id)
+        forgetOtherTickets(next?.id)
       }
       setSession(session)
       setUser(next)
@@ -148,6 +149,8 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     getQueryClient().clear()
     if (user) await forgetData(user.id)
     await endSession()
+    // Something can have been stored while that took its time.
+    if (user) await forgetData(user.id)
     // Loaded fresh, because the client would still have the session in memory.
     window.location.replace("/login")
   }

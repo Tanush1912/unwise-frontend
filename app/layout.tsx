@@ -23,6 +23,8 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "Unwise" },
 };
 
+const SERVER = process.env.NEXT_PUBLIC_BACKEND_URL && new URL(process.env.NEXT_PUBLIC_BACKEND_URL).origin
+
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -39,6 +41,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
+      {/* Every page asks the server something as soon as it has started. */}
+      <head>{SERVER && <link rel="preconnect" href={SERVER} crossOrigin="anonymous" />}</head>
       <body
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >

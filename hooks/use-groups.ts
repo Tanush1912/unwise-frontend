@@ -12,13 +12,15 @@ import { parseApiError } from "@/lib/api-error"
 import { useAuth } from "@/contexts/auth-context"
 import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
 import { DefaultSplit } from "@/lib/split"
+import { Couples } from "@/lib/couples"
 import { fetchFriends } from "@/hooks/use-friends"
+import { keepTicketsOf } from "@/lib/ticket-files"
+import { ticketsQuery } from "@/hooks/use-tickets"
 import { memoriesQuery } from "@/hooks/use-memories"
 
 interface BackendMember {
     id: string
     name?: string
-    email?: string
     avatar_url?: string
     avatar?: string
     is_placeholder?: boolean
@@ -32,6 +34,7 @@ interface BackendGroup {
     avatar?: string
     default_currency?: string
     default_split?: DefaultSplit
+    couples?: Couples
 }
 
 interface BackendTransaction {
@@ -43,7 +46,6 @@ interface BackendTransaction {
     paid_by_user?: {
         id: string
         name?: string
-        email?: string
     }
     date: string
     time?: string
@@ -58,13 +60,11 @@ interface BackendTransaction {
     splits?: Array<{
         user_id: string
         user_name?: string
-        user_email?: string
         amount: number
     }>
     payers?: Array<{
         user_id: string
         user_name?: string
-        user_email?: string
         amount_paid: number
     }>
     receipt_image_url?: string
@@ -91,7 +91,6 @@ interface BackendTransaction {
 export interface Member {
     id: string
     name: string
-    email: string
     avatar_url?: string
     is_placeholder?: boolean
     claimed_by?: string | null
@@ -109,6 +108,7 @@ export interface Group {
 export interface GroupDetails extends Group {
     members: Member[]
     debts: Debt[]
+    couples: Couples
     defaultSplit?: DefaultSplit
 }
 
@@ -208,8 +208,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
 
     const members = (groupData.members || []).map((m) => ({
         id: m.id,
-        name: m.name || m.email,
-        email: m.email || "",
+        name: m.name,
         avatar_url: m.avatar_url,
         is_placeholder: m.is_placeholder,
     }))
@@ -229,7 +228,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             currency: tx.currency || DEFAULT_CURRENCY,
             paidBy: {
                 id: tx.paid_by_user?.id || "unknown",
-                name: tx.paid_by_user?.name || tx.paid_by_user?.email || "Unknown",
+                name: tx.paid_by_user?.name || "Unknown",
             },
             date: tx.date,
             time: tx.time,
@@ -244,7 +243,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             explanation: tx.explanation,
             splits: (tx.splits || []).map((split) => ({
                 userId: split.user_id,
-                userName: split.user_name || split.user_email || "Unknown",
+                userName: split.user_name || "Unknown",
                 amount: split.amount,
             })),
             receiptImage: (() => {
@@ -258,12 +257,13 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             service_charge: tx.service_charge,
             payers: (tx.payers || []).map((p) => ({
                 userId: p.user_id,
-                userName: p.user_name || p.user_email || "Unknown",
+                userName: p.user_name || "Unknown",
                 amount: p.amount_paid,
             })),
             created_at: tx.created_at,
             full_date: tx.date_iso || tx.date,
             group_id: groupId,
+            recurring_id: tx.recurring_id,
             saved: tx as unknown as SavedExpense,
         }
     })
@@ -278,6 +278,7 @@ export const fetchGroupDetails = async (groupId: string, userId?: string) => {
             avatar_url: groupData.avatar_url || groupData.avatar,
             currency: groupData.default_currency || DEFAULT_CURRENCY,
             defaultSplit: groupData.default_split,
+            couples: groupData.couples ?? [],
         } as GroupDetails,
         expenses,
     }
@@ -333,7 +334,7 @@ export const useWaiting = (groupId?: string) => {
     return useMemo(() => items.filter((item) => item.userId === user?.id && (!groupId || item.groupId === groupId)), [items, user?.id, groupId])
 }
 
-export const useGroupDetails = (groupId?: string) => {
+export const useGroupDetails = (groupId?: string, options?: { staleTime: number }) => {
     const { user } = useAuth()
     const waiting = useWaiting(groupId)
 
@@ -344,6 +345,7 @@ export const useGroupDetails = (groupId?: string) => {
             return fetchGroupDetails(groupId, user?.id)
         },
         enabled: !!groupId && !!user?.id,
+        ...options,
     })
     const arrived = useOutbox((outbox) => outbox.arrived)
     const data = useMemo(() => {
@@ -392,6 +394,7 @@ export interface DashboardResponse {
 
 export const useDashboard = () => {
     const { user } = useAuth()
+    const queryClient = useQueryClient()
 
     return useQuery({
         queryKey: ["dashboard", user?.id],
@@ -400,7 +403,12 @@ export const useDashboard = () => {
             if (!response.ok) {
                 throw await parseApiError(response)
             }
-            return (await response.json()) as DashboardResponse
+            const dashboard = (await response.json()) as DashboardResponse
+            // Someone who was removed from a group must not keep it on their phone.
+            const ids = dashboard.groups.map((group) => group.id)
+            queryClient.removeQueries({ type: "inactive", predicate: ({ queryKey: [key, id] }) => key === "group" && !!id && !ids.includes(id as string) })
+            keepTicketsOf(user!.id, ids).catch((error) => console.warn("Could not remove old tickets from this phone:", error))
+            return dashboard
         },
         enabled: !!user?.id,
     })
@@ -592,7 +600,7 @@ export const useUpdateGroup = (groupId: string) => {
 
 // Returned by onSuccess so a mutation stays pending until fresh balances have loaded.
 export const invalidateBalances = (queryClient: QueryClient) => Promise.all([
-    ...["group", "groups", "dashboard", "friends", "expense"].map((key) =>
+    ...["group", "groups", "dashboard", "friends", "expense", "spending"].map((key) =>
         queryClient.invalidateQueries({ queryKey: [key] })
     ),
     // These only load when asked for, so an outdated one has to go away.
@@ -680,7 +688,7 @@ export const fetchExpenseDetails = async (expenseId: string) => {
                 const groupData = await groupRes.json() as BackendGroup
                 if (groupData.members) {
                     groupData.members.forEach((m) => {
-                        memberMap.set(m.id, m.name || m.email || "Unknown Member")
+                        memberMap.set(m.id, m.name || "Unknown Member")
                     })
                 }
             }
@@ -689,10 +697,10 @@ export const fetchExpenseDetails = async (expenseId: string) => {
         }
     }
 
-    const getName = (userId: string, fallbackUserObj?: { name?: string; email?: string; user_name?: string; user_email?: string }) => {
+    const getName = (userId: string, fallbackUserObj?: { name?: string; user_name?: string }) => {
         if (memberMap.has(userId)) return memberMap.get(userId)!
         if (fallbackUserObj) {
-            return fallbackUserObj.name || fallbackUserObj.user_name || fallbackUserObj.email || fallbackUserObj.user_email || "Unknown"
+            return fallbackUserObj.name || fallbackUserObj.user_name || "Unknown"
         }
         return "Unknown"
     }
@@ -756,6 +764,12 @@ const knownExpense = (queryClient: QueryClient, expenseId?: string) => {
     }
 }
 
+/**
+ * An answer that is still on its way. The library says "not loading" before a question is asked, which is
+ * so on the server and while the phone's own data is read, and pages then showed an error for a moment.
+ */
+export const isComing = ({ isPending, isPaused }: { isPending: boolean; isPaused: boolean }) => isPending && !isPaused
+
 export const useExpenseDetails = (expenseId?: string) => {
     const { user } = useAuth()
     const queryClient = useQueryClient()
@@ -774,7 +788,7 @@ export const useExpenseDetails = (expenseId?: string) => {
     const known = query.data ?? knownExpense(queryClient, expenseId)
     const members = item && queryClient.getQueryData<{ group: GroupDetails }>(["group", item.groupId, user?.id])?.group.members
     const data = item?.body ? waitingExpense(fromBody(item.body, item.expenseId, item.base), members ?? [], user?.id) : known
-    return { ...query, data, isLoading: query.isLoading && !data }
+    return { ...query, data, isLoading: isComing(query) && !data }
 }
 
 const FRESH_FOR = 60 * 60 * 1000
@@ -799,6 +813,7 @@ export const useAllGroupsOnPhone = (groups?: DashboardResponse["groups"]) => {
                 await Promise.all([
                     queryClient.prefetchQuery({ queryKey, queryFn: () => fetchGroupDetails(group.id, user.id) }),
                     queryClient.prefetchQuery(memoriesQuery(group.id)),
+                    queryClient.prefetchQuery(ticketsQuery(group.id, user.id)),
                 ])
             }
         }

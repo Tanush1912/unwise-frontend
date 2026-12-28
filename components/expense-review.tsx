@@ -2,7 +2,7 @@
 
 import { BillLines } from "@/components/bill-lines"
 import { useExpenseStore } from "@/store/expense-store"
-import { formatMoney, formatSigned } from "@/lib/currency"
+import { formatMoney, formatSigned, smallestUnit } from "@/lib/currency"
 import { Amounts, receiptShares, splitAmount } from "@/lib/split"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -34,7 +34,7 @@ export const ExpenseReview = ({
   isSubmitting,
 }: ExpenseReviewProps) => {
   const { receiptItems, adjustments, totalAmount } = useExpenseStore()
-  const userTotals = receiptShares(receiptItems, totalAmount, adjustments)
+  const userTotals = receiptShares(receiptItems, totalAmount, adjustments, currency)
   const getUserName = (userId: string) => members.find((u) => u.id === userId)?.name ?? "Someone"
   const isPayer = (userId: string) => (typeof payer === "string" ? payer === userId : userId in payer)
 
@@ -72,7 +72,7 @@ export const ExpenseReview = ({
         </CardHeader>
         <CardContent className="space-y-3">
           {receiptItems.map((item) => {
-            const shares = splitAmount(item.price, item.assignedUsers.map(() => 1))
+            const shares = splitAmount(item.price, item.assignedUsers.map(() => 1), smallestUnit(item.price, currency))
             return (
               <div key={item.id} className="border-b-2 border-black pb-3 last:border-0">
                 <div className="flex justify-between mb-2">

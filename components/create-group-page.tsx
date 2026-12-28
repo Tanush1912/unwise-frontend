@@ -35,29 +35,23 @@ export const CreateGroupPage = () => {
   const { data: groups } = useGroups()
   const currency = pickedCurrency ?? groups?.[0]?.currency ?? DEFAULT_CURRENCY
 
-  const [memberEmails, setMemberEmails] = useState<string[]>([])
+  const [members, setMembers] = useState<{ who: string; label: string }[]>([])
   const [searchQuery, setSearchQuery] = useState("")
 
   const debouncedQuery = useDebounce(searchQuery, 300)
   const { data: friends, isLoading: isFriendsLoading } = useFriends()
   const { data: searchResults, isLoading: isSearching } = useSearchUsers(debouncedQuery)
 
-  const handleAddMember = (email: string) => {
-    const normalizedEmail = email.trim().toLowerCase()
-    if (!normalizedEmail) return
-    if (memberEmails.includes(normalizedEmail)) {
+  /** An address that was typed, or the ID of someone they know. */
+  const handleAddMember = (who: string, label: string) => {
+    if (members.some((member) => member.who === who)) {
       toast.error("Member already added")
       return
     }
-    setMemberEmails([...memberEmails, normalizedEmail])
+    setMembers([...members, { who, label }])
     setSearchQuery("")
   }
 
-  const removeEmail = (email: string) => {
-    setMemberEmails(memberEmails.filter(e => e !== email))
-  }
-
-  const isSelected = (email: string) => memberEmails.includes(email.toLowerCase())
   const displayUsers = searchQuery && searchResults ? searchResults : friends || []
   
   const addEmail = () => {
@@ -67,7 +61,7 @@ export const CreateGroupPage = () => {
       toast.error("Please enter a valid email")
       return
     }
-    handleAddMember(email)
+    handleAddMember(email, email)
   }
 
   const handleSubmit = async () => {
@@ -84,7 +78,7 @@ export const CreateGroupPage = () => {
           name: groupName.trim(),
           type: groupType.toUpperCase(),
           currency,
-          member_emails: memberEmails,
+          member_emails: members.map((member) => member.who),
         }),
       })
 
@@ -229,17 +223,18 @@ export const CreateGroupPage = () => {
           </div>
 
           {/* Selected Members Chips */}
-          {memberEmails.length > 0 && (
+          {members.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {memberEmails.map((email) => (
+              {members.map(({ who, label }) => (
                 <div
-                  key={email}
+                  key={who}
                   className="flex items-center gap-2 px-3 py-1.5 bg-black text-white rounded-xl text-sm font-bold border-2 border-black"
                 >
-                  <span>{email}</span>
+                  <span>{label}</span>
                   <button
                     type="button"
-                    onClick={() => removeEmail(email)}
+                    onClick={() => setMembers(members.filter((member) => member.who !== who))}
+                    aria-label={`Remove ${label}`}
                     className="hover:text-red-400 transition-colors"
                   >
                     <X className="h-4 w-4" />
@@ -263,11 +258,13 @@ export const CreateGroupPage = () => {
                   {searchQuery ? "Search Results" : "Suggestions"}
                 </p>
                 {displayUsers.map(user => {
-                  const selected = isSelected(user.email)
+                  // Never what is typed now, because this row can be from an earlier search.
+                  const who = user.email
+                  const selected = members.some((member) => member.who === who)
                   return (
                     <div
                       key={user.id}
-                      onClick={() => !selected && handleAddMember(user.email)}
+                      onClick={() => !selected && handleAddMember(who, user.name)}
                       className={cn(
                         "flex items-center justify-between py-2 px-3 rounded-xl transition-colors",
                         selected ? "opacity-50" : "hover:bg-gray-50 cursor-pointer"
@@ -282,7 +279,6 @@ export const CreateGroupPage = () => {
                         </Avatar>
                         <div className="min-w-0">
                           <p className="font-bold text-sm truncate">{user.name}</p>
-                          <p className="text-xs text-gray-500 truncate">{user.email}</p>
                         </div>
                       </div>
                       {selected && <Check className="h-4 w-4 text-green-600" />}

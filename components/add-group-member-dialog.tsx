@@ -20,7 +20,8 @@ interface GroupMember {
 interface AddGroupMemberDialogProps {
     isOpen: boolean
     onClose: () => void
-    onAddMember: (email: string) => Promise<void>
+    /** Takes an address, or the ID of someone they know. */
+    onAddMember: (who: string) => Promise<void>
     existingMembers: GroupMember[]
     isAdding?: boolean
 }
@@ -78,7 +79,7 @@ export const AddGroupMemberDialog = ({
         return null
     }, [searchQuery, searchResults, existingMemberIds, friends])
 
-    const handleAddMember = async (user: { id: string; email: string; name: string }) => {
+    const handleAddMember = async (user: { id: string; name: string; email: string }) => {
         if (existingMemberIds.has(user.id)) {
             toast.info(`${user.name} is already in this group`)
             return
@@ -202,7 +203,6 @@ export const AddGroupMemberDialog = ({
                                                 user={{
                                                     id: friend.id,
                                                     name: friend.name,
-                                                    email: friend.email,
                                                     avatar_url: friend.avatar || undefined,
                                                 }}
                                                 isInGroup={true}
@@ -226,12 +226,11 @@ export const AddGroupMemberDialog = ({
                                                 user={{
                                                     id: friend.id,
                                                     name: friend.name,
-                                                    email: friend.email,
                                                     avatar_url: friend.avatar || undefined,
                                                 }}
                                                 isInGroup={false}
                                                 isAdding={addingUserId === friend.id}
-                                                onAdd={() => handleAddMember({ id: friend.id, email: friend.email, name: friend.name })}
+                                                onAdd={() => handleAddMember(friend)}
                                                 getInitials={getInitials}
                                             />
                                         ))}
@@ -267,7 +266,6 @@ interface UserRowProps {
     user: {
         id: string
         name: string
-        email: string
         avatar_url?: string
     }
     isInGroup: boolean

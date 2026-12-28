@@ -33,30 +33,33 @@ import { alsoChangeNext, wait, waitingFor } from "@/lib/outbox"
 import { NotOnPhone } from "@/components/connection"
 import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
-import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT } from "@/lib/currency"
-import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill } from "@/lib/bill"
-import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts } from "@/lib/split"
+import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit } from "@/lib/currency"
+import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill, tooLargeDiscount } from "@/lib/bill"
+import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts, personInCredit } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
-import { invalidateBalances, useGroups, useGroupDetails } from "@/hooks/use-groups"
+import { GroupDetails, invalidateBalances, isComing, useGroups, useGroupDetails } from "@/hooks/use-groups"
 import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
+import { tellApart } from "@/lib/names"
+import { ItemClaim, useItemClaims } from "@/hooks/use-links"
+import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
 
 const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE", shares: "SHARES" } as const
 
 const loadSplit = (expense: SavedExpense): Split => {
-  const splits = (expense.splits ?? []).filter((s) => s.amount > 0)
-  const amounts = Object.fromEntries(splits.map((s) => [s.user_id, s.amount]))
+  const splits = expense.splits ?? []
+  const amounts = Object.fromEntries(splits.filter((s) => s.amount > 0).map((s) => [s.user_id, s.amount]))
   if (expense.split_method === "PERCENTAGE" && Math.abs(splits.reduce((sum, s) => sum + (s.percentage ?? 0), 0) - 100) < 0.005) {
-    return { ...EQUAL_SPLIT, method: "percentage", percentages: Object.fromEntries(splits.map((s) => [s.user_id, s.percentage!])) }
+    return { ...EQUAL_SPLIT, method: "percentage", percentages: Object.fromEntries(splits.map((s) => [s.user_id, s.percentage ?? 0])) }
   }
   if (expense.split_method === "SHARES" && splits.every((s) => s.shares)) {
     return { ...EQUAL_SPLIT, method: "shares", shares: Object.fromEntries(splits.map((s) => [s.user_id, s.shares!])) }
   }
   // Claiming a placeholder can leave an "equal" split uneven, so the amounts decide.
-  const values = Object.values(amounts)
-  if (expense.split_method === "EQUAL" && Math.max(...values) - Math.min(...values) < 0.015) {
+  const values = splits.map((s) => s.amount)
+  if (expense.split_method === "EQUAL" && Math.max(...values) - Math.min(...values) < smallestUnit(expense.total_amount, expense.currency) * 1.5) {
     return { ...EQUAL_SPLIT, ids: splits.map((s) => s.user_id) }
   }
   return { ...EQUAL_SPLIT, method: "exact", amounts }
@@ -95,15 +98,26 @@ interface AddExpenseFlowProps {
   suggestion?: { id: string; description: string; amount: string; currency?: string }
   /** A live tab whose items are already in the receipt store. The expense gets the tab's ID, so two people closing it at once still make one expense. */
   tab?: { id: string; version: number; currency?: string }
+  /** A guest who said what they had on this bill. Saving it is what accepts that. */
+  claimedBy?: string
 }
 
-export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab }: AddExpenseFlowProps) => {
+/** What an untouched split of a new bill follows. */
+const ruleOf = (group: GroupDetails) => JSON.stringify([group.defaultSplit ?? null, group.members.map((m) => m.id).sort()])
+
+export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, withIds, suggestion, tab, claimedBy }: AddExpenseFlowProps) => {
   const router = useRouter()
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const descriptionRef = useRef<HTMLInputElement>(null)
 
-  const [internalGroupId, setInternalGroupId] = useState<string | undefined>(initialGroupId)
+  const { data: groups, isPending, isPaused, refetch: refetchGroups } = useGroups()
+  /** Null while someone is choosing another group than the suggested one. */
+  const [pickedGroupId, setPickedGroupId] = useState<string | null | undefined>(initialGroupId)
+  // Decided once, for the same reason as the split below.
+  const likelyGroupRef = useRef<string | undefined>(undefined)
+  if (!likelyGroupRef.current && groups) likelyGroupRef.current = likelyGroup(groups.map((g) => g.id))
+  const internalGroupId = pickedGroupId === undefined ? likelyGroupRef.current : pickedGroupId ?? undefined
   const [description, setDescription] = useState(suggestion?.description ?? "")
   const [amount, setAmount] = useState(() => suggestion?.amount ?? (tab ? String(useExpenseStore.getState().totalAmount || "") : ""))
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(suggestion?.currency ?? tab?.currency ?? null)
@@ -123,8 +137,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const isSavingRef = useRef(false)
   const [showCloseConfirm, setShowCloseConfirm] = useState(false)
 
-  const { receiptItems, adjustments, totalAmount, setReceipt, resetReceipt } = useExpenseStore()
-  const { data: groups, isLoading: isLoadingGroups, refetch: refetchGroups } = useGroups()
+  const { receiptItems, adjustments, totalAmount, rounding, setReceipt, resetReceipt } = useExpenseStore()
   const [repeat, setRepeat] = useState<Every | null>(null)
   const [isRepeatOpen, setIsRepeatOpen] = useState(false)
   const { data: recurring } = useRecurring(expenseId ? internalGroupId : undefined)
@@ -133,7 +146,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const [hasTabChanged, setHasTabChanged] = useState(false)
   /** Set once someone has said to save the bill without what was added to the tab later. */
   const ignoresTabRef = useRef(false)
-  const { data: detailsData } = useGroupDetails(internalGroupId)
+  /** How much of the total the receipt's lines do not explain. Set while asking about it. */
+  const [gap, setGap] = useState<number | null>(null)
+  const acceptedGapRef = useRef<number | null>(null)
+  // Someone may have joined, or changed how the group splits, a moment ago.
+  const { data: detailsData, isFetchedAfterMount, refetch: refetchGroup } = useGroupDetails(internalGroupId, expenseId ? undefined : { staleTime: 0 })
 
   // Always loaded fresh: saving sends the whole expense, so starting from an old copy would undo
   // someone else's changes.
@@ -160,6 +177,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     staleTime: Infinity,
     gcTime: 0,
   })
+  const { claims, isFresh: hasClaims, isError: hasNoClaims, dismiss: dismissClaim } = useItemClaims(claimedBy && internalGroupId)
+  const claimRef = useRef<ItemClaim | null>(null)
   const [isLoaded, setIsLoaded] = useState(!expenseId)
   // Kept when saving is tried again, so a lost connection cannot add the expense twice.
   const [newId] = useState(() => suggestion?.id ?? tab?.id ?? crypto.randomUUID())
@@ -175,7 +194,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   }, [])
 
   useEffect(() => {
-    if (!savedExpense || isLoaded) return
+    if (!savedExpense || isLoaded || (claimedBy && !hasClaims && !hasNoClaims)) return
     setDescription(savedExpense.description)
     setAmount(String(savedExpense.total_amount))
     setPickedCurrency(savedExpense.currency)
@@ -193,6 +212,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     setReceipt({
       receiptImageUrl: savedExpense.receipt_image_url ?? null,
       receiptItems: hasAssignments ? items : [],
+      isSaved: true,
       totalAmount: savedExpense.total_amount,
       tax: savedExpense.tax,
       cgst: savedExpense.cgst,
@@ -206,11 +226,21 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       loadedItemsRef.current = JSON.stringify([items, useExpenseStore.getState().adjustments])
       setIsItemized(true)
       setReceiptStep("verify")
+      const claim = hasNoClaims ? undefined : claims.find((c) => c.expense_id === expenseId && c.user_id === claimedBy)
+      if (claim && Date.parse(claim.version) === Date.parse(savedExpense.updated_at)) {
+        claimRef.current = claim
+        // Everyone else stays on what they had.
+        setReceipt({ receiptItems: items.map((item, i) => {
+          const others = item.assignedUsers.filter((id) => id !== claimedBy)
+          return item.price <= 0 ? item : { ...item, assignedUsers: claim.items.includes(i) ? [...others, claimedBy!] : others }
+        }) })
+        setIsReceiptOpen(true)
+      } else if (claimedBy) toast.info(hasNoClaims ? "Could not load what they picked. Open it again in a moment." : "This bill has changed since. They have to pick again.")
     }
     loadedSplitRef.current = loadSplit(savedExpense)
     setSplit(loadedSplitRef.current)
     setIsLoaded(true)
-  }, [savedExpense, isLoaded, setReceipt])
+  }, [savedExpense, isLoaded, hasClaims, hasNoClaims, setReceipt])
 
   useEffect(() => {
     if (internalGroupId && !expenseId) descriptionRef.current?.focus()
@@ -218,12 +248,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
 
   const members = useMemo(() => {
     const current = detailsData?.group.members ?? []
-    const isRepeated = (name: string) => current.filter((m) => m.name === name).length > 1
-    const list = current.map((m, i) => ({
-      id: m.id,
-      name: !isRepeated(m.name) ? m.name :
-        m.is_placeholder ? `${m.name} (guest ${i + 1})` : `${m.name} (${m.email})`,
-    }))
+    const list = tellApart(current, user?.id).map(({ id, name }) => ({ id, name }))
     // People who left the group stay on the expenses they were part of.
     const involved = [...(savedExpense?.payers ?? []), ...(savedExpense?.splits ?? [])].map((p) => p.user_id)
     const left = Array.from(new Set(involved)).filter((id) => !current.some((m) => m.id === id))
@@ -236,13 +261,34 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     Array.from(new Set([defaultCurrency, ...(detailsData?.expenses ?? []).map((e) => e.currency)])),
     [detailsData, defaultCurrency])
 
+  // What counts as rounding depends on the currency.
+  useEffect(() => setReceipt({ currency }), [currency, setReceipt])
+
   const isMember = (id: string) => members.some((m) => m.id === id)
   const payer = pickedPayer ?? (payerId && isMember(payerId) ? payerId : user?.id) ?? ""
   const suggestedIds = withIds?.filter(isMember) ?? []
   const memberIds = members.map((m) => m.id)
   const groupDefault = expenseId ? null : fromDefaultSplit(detailsData?.group.defaultSplit, memberIds)
-  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? EQUAL_SPLIT)
+  const recentIds = useMemo(
+    () => (expenseId || suggestion ? null : lastPeople(detailsData?.expenses ?? [], user?.id, (detailsData?.group.members ?? []).map((m) => m.id))),
+    [expenseId, suggestion, detailsData, user?.id])
+  // Decided once: what others add in the meantime must not change a bill that someone is writing. The group's own
+  // split is not kept, because the phone may have an old one until the group is loaded.
+  const recentRef = useRef<{ groupId: string; ids: string[] | null } | null>(null)
+  if (internalGroupId && detailsData && (recentRef.current?.groupId !== internalGroupId || !(recentRef.current.ids ?? []).every(isMember))) {
+    recentRef.current = { groupId: internalGroupId, ids: recentIds }
+  }
+  const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentRef.current?.ids ?? null })
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
+  const followsGroup = !expenseId && !pickedSplit && !isItemized && suggestedIds.length === 0
+  const groupRule = detailsData && ruleOf(detailsData.group)
+  const seenRuleRef = useRef<{ groupId?: string; rule?: string }>({})
+  useEffect(() => {
+    if (!groupRule) return
+    const seen = seenRuleRef.current
+    seenRuleRef.current = { groupId: internalGroupId, rule: groupRule }
+    if (followsGroup && total > 0 && seen.groupId === internalGroupId && seen.rule !== groupRule) toast.info("The group has just changed. Look at the split before you save.")
+  }, [groupRule, internalGroupId])
   const isReady = isLoaded && members.length > 0
 
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? "..."
@@ -296,6 +342,17 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       return
     }
 
+    // On a slow connection the split can still be from an old copy of the group. Without one there is nothing to wait for.
+    if (followsGroup && !isFetchedAfterMount && canSend()) {
+      isSavingRef.current = true
+      setIsSaving(true)
+      const fresh = await Promise.race([refetchGroup({ cancelRefetch: false }), new Promise<undefined>((done) => setTimeout(done, 3000))])
+      isSavingRef.current = false
+      setIsSaving(false)
+      // The message about it comes with the new split.
+      if (fresh?.data && ruleOf(fresh.data.group) !== groupRule) return
+    }
+
     const paid = typeof payer === "string" ? { [payer]: total } : payer
     if (sumAmounts(paid) !== total) {
       toast.error(`The amounts paid add up to ${formatMoney(sumAmounts(paid), currency)}, not ${formatMoney(total, currency)}`)
@@ -312,13 +369,40 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     }
     // Working the shares out again could change them: claiming a placeholder adds two people's
     // shares together, which the items alone do not show.
-    const isUntouched = !!savedExpense && total === savedExpense.total_amount &&
+    const isUntouched = !!savedExpense && total === savedExpense.total_amount && currency === savedExpense.currency &&
       (isItemized ? JSON.stringify([receiptItems, adjustments]) === loadedItemsRef.current : split === loadedSplitRef.current)
-    const shares = isUntouched ? loadSplit({ ...savedExpense, split_method: "EXACT_AMOUNT" }).amounts :
-      isItemized ? receiptShares(receiptItems, total, adjustments) : splitShares(split, total, members.map((m) => m.id))
+    const discount = isItemized && !isUntouched && tooLargeDiscount(receiptItems, adjustments)
+    if (discount) {
+      toast.error(`${discount.name} takes off more than its items cost. Lower it, or pick more items for it.`)
+      setReceiptStep("verify")
+      setIsReceiptOpen(true)
+      return
+    }
+    const inCredit = isItemized && !isUntouched && personInCredit(receiptItems, adjustments)
+    if (inCredit) {
+      toast.error(`${nameOf(inCredit)} has more discounts than items. Share those with whoever had the items.`)
+      setReceiptStep("verify")
+      setIsReceiptOpen(true)
+      return
+    }
+    const shares = isUntouched ? Object.fromEntries((savedExpense.splits ?? []).map((s) => [s.user_id, s.amount])) :
+      isItemized ? receiptShares(receiptItems, total, adjustments, currency) : splitShares(split, total, members.map((m) => m.id), currency)
     if (sumAmounts(shares) !== total) {
       toast.error(`The split adds up to ${formatMoney(sumAmounts(shares), currency)}, not ${formatMoney(total, currency)}`)
       openSplit()
+      return
+    }
+
+    if (!isUntouched && smallestUnit(total, currency) === 1 && [...Object.values(paid), ...Object.values(shares)].some((amount) => !Number.isInteger(amount))) {
+      toast.error(`Use whole amounts, like ${formatMoney(Math.ceil(total / 2), currency)}`)
+      if (Object.values(shares).every(Number.isInteger)) setIsPaidByOpen(true)
+      else openSplit()
+      return
+    }
+
+    const unexplained = isItemized && !isUntouched ? Math.round((total - workOutBill(receiptItems, adjustments).sum) * 100) / 100 : 0
+    if (!isRounding(unexplained - rounding, total, currency) && acceptedGapRef.current !== unexplained) {
+      setGap(unexplained)
       return
     }
 
@@ -328,6 +412,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const keepsReceipt = isItemized || isOldReceipt
     const date = pickedDate ?? (expenseId ? null : new Date())
 
+    rememberGroup(internalGroupId)
     isSavingRef.current = true
     setIsSaving(true)
     const body: ExpenseBody = {
@@ -348,7 +433,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         ...(!keepsReceipt && split.method === "shares" && { shares: split.shares[user_id] }),
       })),
       ...(isItemized && {
-        receipt_items: receiptItems.map((item) => ({ name: item.name, price: item.price, assigned_to: item.assignedUsers })),
+        receipt_items: receiptItems.map((item) => ({ id: item.id, name: item.name, price: item.price, assigned_to: item.assignedUsers })),
         // Opening and saving an older bill should not count as a change.
         ...(!(isUntouched && !savedExpense.adjustments) && { adjustments: saveAdjustments(adjustments, receiptItems, workOutBill(receiptItems, adjustments).amounts) }),
       }),
@@ -397,6 +482,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (place && !expenseId) await saveMemory(saved.id, { place }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
+      // Also when it was saved a bit differently from what they picked.
+      if (claimRef.current) dismissClaim.mutate(claimRef.current)
       if (repeat) await repeatBill(saved.id, repeat).catch(() => toast.error("The bill is saved, but it does not repeat. Try again from its menu."))
       await invalidateBalances(queryClient)
       if (savedExpense?.recurring_id && looksDifferent) {
@@ -440,7 +527,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     )
   }
 
-  if (!internalGroupId && !groups && !isLoadingGroups) return <NotOnPhone onRetry={refetchGroups} />
+  if (!internalGroupId && !groups && !isComing({ isPending, isPaused })) return <NotOnPhone onRetry={refetchGroups} />
 
   if (!internalGroupId) {
     return (
@@ -476,7 +563,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               groups.map((group) => (
                 <button
                   key={group.id}
-                  onClick={() => setInternalGroupId(group.id)}
+                  onClick={() => setPickedGroupId(group.id)}
                   className="w-full flex items-center gap-3 p-3 border-2 border-black rounded-xl hover:bg-gray-50 transition-colors shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
                 >
                   <div className="h-10 w-10 rounded-lg bg-gray-100 flex items-center justify-center border border-black/10">
@@ -529,7 +616,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
                   setPickedCurrency(null)
                   setSplit(null)
                   discardReceipt()
-                  setInternalGroupId(undefined)
+                  setPickedGroupId(null)
                 }}
                 className="flex items-center gap-1.5 hover:opacity-70 transition-opacity"
               >
@@ -773,6 +860,35 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               className="h-12 bg-black hover:bg-gray-800"
             >
               The next ones too
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={gap !== null} onOpenChange={(open) => !open && setGap(null)}>
+        <AlertDialogContent className="border-2 border-black">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-xl font-black">{formatMoney(Math.abs(gap ?? 0), currency)} {(gap ?? 0) > 0 ? "is missing from the items" : "too much in the items"}</AlertDialogTitle>
+            <AlertDialogDescription className="text-base font-medium">The items come to {formatMoney(total - (gap ?? 0), currency)}, and the total is {formatMoney(total, currency)}.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                acceptedGapRef.current = gap
+                save()
+              }}
+              className="border-2 border-black h-12"
+            >
+              Share it between everyone
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setReceiptStep("verify")
+                setIsReceiptOpen(true)
+              }}
+              className="h-12 bg-black hover:bg-gray-800"
+            >
+              Check the bill
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

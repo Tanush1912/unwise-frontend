@@ -1,12 +1,13 @@
 import { dehydrate, DehydratedState, hydrate, QueryClient } from "@tanstack/react-query"
 import { deviceStore } from "@/lib/device-store"
+import { ticketsPrefix } from "@/lib/ticket-files"
 
 /** Goes up when the shape of the data changes, so that an update never reads old data wrongly. */
-const FORMAT = 1
+const FORMAT = 2
 const KEEP_FOR = 30 * 24 * 60 * 60 * 1000
 const WRITE_EVERY = 1500
 /** What is worth having without a connection. */
-const KEPT = ["dashboard", "groups", "group", "friends", "expense", "comments"]
+const KEPT = ["dashboard", "groups", "group", "friends", "expense", "comments", "spending"]
 
 interface Saved {
   format: number
@@ -52,4 +53,11 @@ export const keepData = (client: QueryClient, userId: string) => {
   }
 }
 
-export const forgetData = (userId: string) => deviceStore.remove(keyOf(userId)).catch(() => {})
+/** Tickets of someone who signed out in a window that did not know about tickets yet. */
+export const forgetOtherTickets = (userId?: string) =>
+  deviceStore.keys(ticketsPrefix("").slice(0, -1))
+    .then((keys) => Promise.all(keys.filter((key) => !userId || !key.startsWith(ticketsPrefix(userId))).map((key) => deviceStore.remove(key))))
+    .then(() => {}, () => {})
+
+export const forgetData = (userId: string) =>
+  Promise.all([deviceStore.remove(keyOf(userId)), deviceStore.removeAll(ticketsPrefix(userId))]).then(() => {}, () => {})

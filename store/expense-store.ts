@@ -1,5 +1,6 @@
 import { create } from "zustand"
-import { Adjustment, ROUNDING, workOutBill } from "@/lib/bill"
+import { smallestUnit } from "@/lib/currency"
+import { Adjustment, isRounding, workOutBill } from "@/lib/bill"
 
 export interface ReceiptItem {
   id: string
@@ -18,13 +19,18 @@ export interface TaxDetails {
 /** The receipt being worked on. Everything else about an expense lives in the form itself. */
 interface ExpenseState extends TaxDetails {
   receiptImageUrl: string | null
+  currency: string
   /** Where the receipt is from. */
   place: string
   receiptItems: ReceiptItem[]
   adjustments: Adjustment[]
   totalAmount: number
+  /** What the receipt itself says it was rounded by. */
+  rounding: number
+  /** It was a bill already, so its total may have been typed or rounded by a person. */
+  isSaved: boolean
 
-  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount"> & TaxDetails>) => void
+  setReceipt: (receipt: Partial<Pick<ExpenseState, "receiptImageUrl" | "place" | "receiptItems" | "adjustments" | "totalAmount" | "rounding" | "isSaved" | "currency"> & TaxDetails>) => void
   setReceiptItems: (items: ReceiptItem[]) => void
   updateReceiptItem: (id: string, updates: Partial<ReceiptItem>) => void
   /** Adds or replaces it. */
@@ -41,23 +47,29 @@ const emptyReceipt = {
   receiptItems: [],
   adjustments: [],
   totalAmount: 0,
+  rounding: 0,
+  isSaved: false,
   tax: 0,
   cgst: 0,
   sgst: 0,
   serviceCharge: 0,
 }
 
-type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount">
+type Bill = Pick<ExpenseState, "receiptItems" | "adjustments" | "totalAmount" | "rounding" | "isSaved" | "currency">
 
 /**
  * A change to a bill that added up changes its total. If it did not add up, the change is a
- * correction of what was read, and the printed total stays.
+ * correction of what was read, and the printed total stays. A saved bill can have a gap that was
+ * accepted before: then only a change that closes it is a correction.
  */
 const changeBill = (bill: Bill, change: Partial<Bill>): Partial<Bill> => {
-  const rounding = bill.totalAmount - workOutBill(bill.receiptItems, bill.adjustments).sum
-  if (Math.abs(rounding) > ROUNDING) return change
   const next = { ...bill, ...change }
-  return { ...change, totalAmount: Math.max(0, Math.round((workOutBill(next.receiptItems, next.adjustments).sum + rounding) * 100) / 100) }
+  const sum = workOutBill(next.receiptItems, next.adjustments).sum
+  const gap = bill.totalAmount - workOutBill(bill.receiptItems, bill.adjustments).sum
+  const closesGap = Math.round(Math.abs(bill.totalAmount - sum) * 100) < Math.round(Math.abs(gap) * 100)
+  if (!isRounding(gap - bill.rounding, bill.totalAmount, bill.currency) && (!bill.isSaved || closesGap)) return change
+  const perOne = smallestUnit(bill.totalAmount, bill.currency) === 1 ? 1 : 100
+  return { ...change, totalAmount: Math.max(0, Math.round((sum + gap) * perOne) / perOne) }
 }
 
 export const useExpenseStore = create<ExpenseState>((set) => {
@@ -66,6 +78,8 @@ export const useExpenseStore = create<ExpenseState>((set) => {
 
   return {
     ...emptyReceipt,
+    // Stays when the receipt is thrown away, because the form keeps its currency too.
+    currency: "",
     setReceipt: (receipt) => set(receipt),
     setReceiptItems: (receiptItems) => set({ receiptItems }),
     updateReceiptItem: (id, updates) => set((state) =>

@@ -46,6 +46,7 @@ const FloatingDockMobile = ({
           <Link
             key={item.title}
             href={item.href}
+            aria-label={item.title}
             className={cn(
               "flex h-12 w-12 items-center justify-center rounded-full border-2 transition-all duration-150 active:scale-90",
               isActive
@@ -149,7 +150,7 @@ function IconContainer({
   const [hovered, setHovered] = useState(false);
 
   return (
-    <Link href={href}>
+    <Link href={href} aria-label={title}>
       <motion.div
         ref={ref}
         style={{ width, height }}

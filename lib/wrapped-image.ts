@@ -4,7 +4,7 @@ const WIDTH = 1080
 const HEIGHT = 1350
 const YELLOW = "#FFD60A"
 
-const drawOwl = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number) => {
+export const drawOwl = (ctx: CanvasRenderingContext2D, x: number, y: number, scale: number) => {
   ctx.save()
   ctx.translate(x, y)
   ctx.scale(scale, scale)

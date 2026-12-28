@@ -1,11 +1,11 @@
 import { ChevronRight } from "lucide-react"
-import { Adjustment, ROUNDING, workOutBill } from "@/lib/bill"
+import { Adjustment, isRounding, workOutBill } from "@/lib/bill"
 import { formatMoney, formatSigned } from "@/lib/currency"
 import { useExpenseStore } from "@/store/expense-store"
 
 /** How the items of the bill become its total. */
 export const BillLines = ({ currency, onEdit }: { currency: string; onEdit?: (adjustment: Adjustment) => void }) => {
-  const { receiptItems, adjustments, totalAmount } = useExpenseStore()
+  const { receiptItems, adjustments, totalAmount, rounding } = useExpenseStore()
   const { amounts, sum } = workOutBill(receiptItems, adjustments)
   const rest = Math.round((totalAmount - sum) * 100) / 100
   if (adjustments.length === 0 && rest === 0) return null
@@ -33,7 +33,7 @@ export const BillLines = ({ currency, onEdit }: { currency: string; onEdit?: (ad
       })}
       {rest !== 0 && (
         <div className="flex justify-between gap-4 py-1.5">
-          <span>{Math.abs(rest) <= ROUNDING ? "Rounding" : "Not explained by the bill"}</span>
+          <span>{isRounding(rest - rounding, totalAmount, currency) ? "Rounding" : "Not explained by the bill"}</span>
           <span className="font-bold">{rest > 0 && "+"}{formatSigned(rest, currency)}</span>
         </div>
       )}

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import { format, parseISO } from "date-fns"
-import { Loader2 } from "lucide-react"
+import { Check, ChevronDown, Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -15,8 +15,9 @@ import { Owl } from "@/components/owl"
 import { TabBar } from "@/components/tab-bar"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroups } from "@/hooks/use-groups"
-import { SharedGroup, useSharedGroup, useSuggest } from "@/hooks/use-links"
-import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT } from "@/lib/currency"
+import { SharedGroup, useSharedGroup, useSuggest, useClaimItems } from "@/hooks/use-links"
+import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, formatSigned } from "@/lib/currency"
+import { forViewer, partnerOf, standIn } from "@/lib/couples"
 import { agreedInvite } from "@/lib/links"
 import { cn } from "@/lib/utils"
 
@@ -40,7 +41,8 @@ export const sharedMe = {
     }
   },
 }
-const initials = (name: string) => name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
+/** Without the "(guest 2)" of someone with the same name as another. */
+const initials = (name: string) => name.replace(/ \(.*\)$/, "").split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 
 export const BrokenLink = ({ message }: { message: string }) => {
   const router = useRouter()
@@ -130,6 +132,91 @@ const SuggestDrawer = ({ code, group, meId, isOpen, onClose }: { code: string; g
   )
 }
 
+interface SharedBillProps {
+  code: string
+  bill: SharedGroup["bills"][number]
+  me?: SharedGroup["members"][number]
+  nameOf: (id: string) => string
+}
+
+const SharedBill = ({ code, bill, me, nameOf }: SharedBillProps) => {
+  const claim = useClaimItems(code, bill.id)
+  const [isOpen, setIsOpen] = useState(false)
+  const items = bill.items ?? []
+  const waiting = me && bill.claims?.[me.id]
+  /** What they have on the bill, or have said they had. */
+  const had = waiting ?? items.flatMap((item, i) => (me && item.price > 0 && item.people.includes(me.id) ? [i] : []))
+  const [picked, setPicked] = useState<number[] | null>(null)
+  const mine = picked ?? had
+  const isChanged = !!picked && [...picked].sort().join() !== [...had].sort().join()
+  const share = me && bill.shares[me.id]
+
+  const summary = (
+    <>
+      <span className="flex-1 min-w-0">
+        <span className="block truncate font-bold">{bill.description}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {format(parseISO(bill.date), "d MMM")}, {bill.paid_by.map(nameOf).join(" and ") || "someone"} paid
+        </span>
+      </span>
+      <span className="text-right">
+        <span className="block font-bold">{formatMoney(bill.amount, bill.currency)}</span>
+        {!!share && !bill.is_payment && <span className="block text-sm text-muted-foreground">Your share {formatMoney(share, bill.currency)}</span>}
+      </span>
+    </>
+  )
+  if (items.length === 0) return <li className="px-5 py-3 flex items-center gap-3">{summary}</li>
+
+  return (
+    <li>
+      <button onClick={() => setIsOpen(!isOpen)} aria-expanded={isOpen} className="flex w-full items-center gap-3 px-5 py-3 text-left active:bg-black/5 transition-colors">
+        {summary}
+        <ChevronDown className={cn("h-5 w-5 shrink-0 transition-transform", isOpen && "rotate-180")} strokeWidth={2.5} />
+      </button>
+      {isOpen && (
+        <div className="px-5 pb-4">
+          {me && <p className="pb-1 font-black">What did you have?</p>}
+          {items.map((item, i) => {
+            const people = item.price <= 0 ? item.people : [...item.people.filter((id) => id !== me?.id), ...(me && mine.includes(i) ? [me.id] : [])]
+            const line = (
+              <>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-bold">{item.name}</span>
+                  <span className="block truncate text-sm text-muted-foreground">{people.map(nameOf).join(", ")}</span>
+                </span>
+                <span className="shrink-0 font-medium tabular-nums">{formatSigned(item.price, bill.currency)}</span>
+              </>
+            )
+            // A line that takes something off belongs to the bill, not to a person.
+            if (!me || item.price <= 0) return <div key={i} className="flex min-h-12 items-center gap-3 py-1.5">{line}</div>
+            return (
+              <button key={i} role="checkbox" aria-checked={mine.includes(i)} onClick={() => setPicked(mine.includes(i) ? mine.filter((x) => x !== i) : [...mine, i])} className="flex min-h-12 w-full items-center gap-3 py-1.5 text-left active:opacity-60">
+                <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 border-black", mine.includes(i) && "bg-black text-white")}>{mine.includes(i) && <Check className="h-4 w-4" strokeWidth={4} />}</span>
+                {line}
+              </button>
+            )
+          })}
+          {isChanged ? (
+            <Button
+              disabled={claim.isPending}
+              onClick={() => claim.mutate({ user_id: me!.id, items: mine, version: bill.version }, {
+                onSuccess: () => {
+                  toast.success("Sent. Someone in the group has to accept it.")
+                  setPicked(null)
+                },
+                onError: (error) => toast.error(error.message),
+              })}
+              className="mt-3 h-12 w-full rounded-xl bg-black text-base font-bold text-white hover:bg-gray-800"
+            >
+              {claim.isPending && <Loader2 className="h-5 w-5 animate-spin" />} Send
+            </Button>
+          ) : waiting && <p className="mt-2 font-bold">Waiting for the group</p>}
+        </div>
+      )}
+    </li>
+  )
+}
+
 /** A group as seen by someone who only has its link. They can look and suggest, nothing else. */
 export const SharedGroupView = ({ code }: { code: string }) => {
   const router = useRouter()
@@ -163,7 +250,10 @@ export const SharedGroupView = ({ code }: { code: string }) => {
   if (!me && meId !== JUST_LOOKING && guests.length > 0) return <WhoAreYou group={group} onPick={pick} />
 
   const nameOf = (id: string) => (id === me?.id ? "You" : group.members.find((m) => m.id === id)?.name ?? "Someone who left")
-  const myDebts = me ? group.debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
+  /** The server names a couple after both. */
+  const debtorName = (person: { id: string; name: string }) => (partnerOf(group.couples, person.id) ? undefined : group.members.find((m) => m.id === person.id)?.name) ?? person.name
+  const debts = forViewer(group.debts, group.couples, me?.id)
+  const myDebts = me ? debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
   const join = () => {
     agreedInvite.set(code)
     router.push(`/j/${code}/join${me ? `?me=${me.id}` : ""}`)
@@ -188,7 +278,7 @@ export const SharedGroupView = ({ code }: { code: string }) => {
                 const isOwing = debt.from_user.id === me.id
                 return (
                   <p key={`${debt.from_user.id}-${debt.to_user.id}-${debt.currency}`} className="mt-2">
-                    <span className="block font-bold text-white/70">{isOwing ? `You owe ${debt.to_user.name}` : `${debt.from_user.name} owes you`}</span>
+                    <span className="block font-bold text-white/70">{isOwing ? `You owe ${debtorName(debt.to_user)}` : `${debtorName(debt.from_user)} owes you`}</span>
                     <span className={cn("block text-4xl font-black tracking-tighter", isOwing ? "text-[#FFD60A]" : "text-green-400")}>{formatMoney(debt.amount, debt.currency)}</span>
                   </p>
                 )
@@ -203,14 +293,18 @@ export const SharedGroupView = ({ code }: { code: string }) => {
       <div className="mx-auto max-w-2xl">
         <h2 className="px-5 pt-6 pb-2 text-xl font-black">Everyone</h2>
         <ul className="divide-y-2 divide-black border-y-2 border-black">
-          {group.members.map((member) => {
-            const balances = balancesFromDebts(group.debts, member.id)
+          {/* A couple has one balance, so also one row. */}
+          {group.members.filter((member) => standIn(group.couples, member.id, me?.id) === member.id).map((member) => {
+            const partner = partnerOf(group.couples, member.id)
+            const balances = balancesFromDebts(debts, member.id)
             const owed = balances.filter((b) => b.amount > 0)
             const owes = balances.filter((b) => b.amount < 0)
             return (
               <li key={member.id} className="px-5 py-3 flex items-center gap-3">
                 <Face member={member} className="h-10 w-10 text-sm" />
-                <span className="flex-1 min-w-0 truncate font-bold">{nameOf(member.id)}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate font-bold">{nameOf(member.id)}{partner && ` and ${nameOf(partner)}`}</span>
+                </span>
                 <span className="text-right text-sm font-bold">
                   {balances.length === 0 && <span className="text-muted-foreground">Settled up</span>}
                   {owed.length > 0 && <span className="block text-green-600">gets {joinMoney(owed, group.currency)}</span>}
@@ -232,23 +326,10 @@ export const SharedGroupView = ({ code }: { code: string }) => {
               <span className="font-bold">{formatMoney(s.amount, s.currency)}</span>
             </li>
           ))}
-          {group.bills.map((bill) => {
-            const share = me && bill.shares[me.id]
-            return (
-              <li key={bill.id} className="px-5 py-3 flex items-center gap-3">
-                <div className="flex-1 min-w-0">
-                  <p className="truncate font-bold">{bill.description}</p>
-                  <p className="truncate text-sm text-muted-foreground">
-                    {format(parseISO(bill.date), "d MMM")}, {bill.paid_by.map(nameOf).join(" and ") || "someone"} paid
-                  </p>
-                </div>
-                <div className="text-right">
-                  <p className="font-bold">{formatMoney(bill.amount, bill.currency)}</p>
-                  {!!share && !bill.is_payment && <p className="text-sm text-muted-foreground">Your share {formatMoney(share, bill.currency)}</p>}
-                </div>
-              </li>
-            )
-          })}
+          {group.bills.map((bill) => (
+            // Starts again when the bill changes, because its lines can have moved.
+            <SharedBill key={`${bill.id}-${bill.version}`} code={code} bill={bill} me={me} nameOf={nameOf} />
+          ))}
         </ul>
       </div>
 

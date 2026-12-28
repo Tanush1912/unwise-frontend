@@ -6,7 +6,7 @@ import { useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
-import { LogOut, Trash2, AlertTriangle, Loader2, Camera, KeyRound } from "lucide-react"
+import { LogOut, Trash2, AlertTriangle, Loader2, Camera, KeyRound, Settings } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { BottomNav } from "@/components/bottom-nav"
 import { useEffect, useState } from "react"
@@ -26,6 +26,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog"
+import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
+import { MySpending } from "@/components/my-spending"
 import { Owl } from "@/components/owl"
 
 export default function ProfilePage() {
@@ -35,6 +37,7 @@ export default function ProfilePage() {
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     const queryClient = useQueryClient()
     const unsent = useWaiting().length
+    const [isSettingsOpen, setIsSettingsOpen] = useState(false)
     const [isAskingUnsent, setIsAskingUnsent] = useState(false)
     const { uploadAvatar, isUploading: isUploadingAvatar } = useAvatarUpload()
     const { data } = useDashboard()
@@ -147,9 +150,10 @@ export default function ProfilePage() {
                 <div className="flex items-center gap-3 mb-10">
                     <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
                     <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Account</h1>
+                    <button onClick={() => setIsSettingsOpen(true)} aria-label="Settings" className="ml-auto -mr-2 flex h-11 w-11 items-center justify-center active:opacity-60"><Settings className="h-6 w-6" /></button>
                 </div>
 
-                <div className="flex items-center gap-4 mb-12">
+                <div className="flex items-center gap-4">
                     <div className="relative group">
                         <Avatar className="h-20 w-20 border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
                             <AvatarImage src={avatarUrl} className="object-cover" />
@@ -187,45 +191,61 @@ export default function ProfilePage() {
                     </div>
                 </div>
 
-                <div className="space-y-4 pt-4">
-
-                    <Button
-                        onClick={handleResetPassword}
-                        disabled={isResettingPassword}
-                        variant="outline"
-                        className="w-full bg-white hover:bg-gray-50 text-black border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] font-black py-7 text-lg rounded-2xl active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
-                    >
-                        {isResettingPassword ? (
-                            <>
-                                <Loader2 className="mr-2 h-6 w-6 animate-spin" />
-                                Sending...
-                            </>
-                        ) : (
-                            <>
-                                <KeyRound className="mr-2 h-6 w-6" />
-                                Reset Password
-                            </>
-                        )}
-                    </Button>
-
-                    <Button
-                        onClick={() => (unsent > 0 ? setIsAskingUnsent(true) : signOut())}
-                        className="w-full bg-orange-600 hover:bg-orange-700 text-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] font-black py-7 text-lg rounded-2xl active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
-                    >
-                        <LogOut className="mr-2 h-6 w-6" />
-                        Sign Out
-                    </Button>
-
-                    <Button
-                        onClick={() => setShowDeleteConfirm(true)}
-                        variant="outline"
-                        className="w-full bg-white hover:bg-red-50 text-red-600 border-4 border-black shadow-[4px_4px_0px_0px_rgba(220,38,38,1)] font-black py-7 text-lg rounded-2xl active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
-                    >
-                        <Trash2 className="mr-2 h-6 w-6" />
-                        Delete Account
-                    </Button>
-                </div>
             </div>
+            <MySpending />
+
+            <Drawer open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
+                <DrawerContent aria-describedby={undefined}>
+                    <div className="mx-auto w-full max-w-md px-6 pt-4 pb-10">
+                        <DrawerTitle className="text-2xl font-black tracking-tight">Settings</DrawerTitle>
+                        <div className="space-y-4 pt-4">
+
+                            <Button
+                                onClick={handleResetPassword}
+                                disabled={isResettingPassword}
+                                variant="outline"
+                                className="w-full bg-white hover:bg-gray-50 text-black border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] font-black py-7 text-lg rounded-2xl active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
+                            >
+                                {isResettingPassword ? (
+                                    <>
+                                        <Loader2 className="mr-2 h-6 w-6 animate-spin" />
+                                        Sending...
+                                    </>
+                                ) : (
+                                    <>
+                                        <KeyRound className="mr-2 h-6 w-6" />
+                                        Reset Password
+                                    </>
+                                )}
+                            </Button>
+
+                            <Button
+                                onClick={() => {
+                            setIsSettingsOpen(false)
+                            if (unsent > 0) setIsAskingUnsent(true)
+                            else signOut()
+                        }}
+                                className="w-full bg-orange-600 hover:bg-orange-700 text-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] font-black py-7 text-lg rounded-2xl active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
+                            >
+                                <LogOut className="mr-2 h-6 w-6" />
+                                Sign Out
+                            </Button>
+
+                            <Button
+                                onClick={() => {
+                            setIsSettingsOpen(false)
+                            setShowDeleteConfirm(true)
+                        }}
+                                variant="outline"
+                                className="w-full bg-white hover:bg-red-50 text-red-600 border-4 border-black shadow-[4px_4px_0px_0px_rgba(220,38,38,1)] font-black py-7 text-lg rounded-2xl active:translate-x-1 active:translate-y-1 active:shadow-none transition-all"
+                            >
+                                <Trash2 className="mr-2 h-6 w-6" />
+                                Delete Account
+                            </Button>
+                        </div>
+                    </div>
+                </DrawerContent>
+            </Drawer>
 
             <Dialog open={isAskingUnsent} onOpenChange={setIsAskingUnsent}>
                 <DialogContent aria-describedby={undefined} className="border-4 border-black sm:max-w-[425px] p-6">

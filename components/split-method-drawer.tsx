@@ -74,7 +74,7 @@ export const SplitMethodDrawer = ({
   const percentageRemaining = Math.round((100 - percentageTotal) * 100) / 100
 
   const draft: Split = { method, ids: equalIds, amounts: toNumbers(exactAmounts), percentages: toNumbers(percentages), shares: partsOf }
-  const shares = splitShares(draft, totalAmount, [])
+  const shares = splitShares(draft, totalAmount, [], currency)
 
   const handleEqualChange = (id: string, checked: boolean) =>
     setEqualIds(checked ? [...equalIds, id] : equalIds.filter((other) => other !== id))

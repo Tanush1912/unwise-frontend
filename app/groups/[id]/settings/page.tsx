@@ -8,6 +8,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
     ArrowLeft,
     Gauge,
+    Heart,
     Repeat,
     ReceiptText,
     QrCode,
@@ -16,6 +17,8 @@ import {
     Trash2,
     Camera,
     Loader2,
+    FileText,
+    Ticket,
     VenetianMask,
     FileDown,
     FileUp,
@@ -48,13 +51,17 @@ import { balancesFromDebts, formatMoney } from "@/lib/currency"
 import { MoneyStack } from "@/components/money-stack"
 import { CurrencySelect } from "@/components/currency-select"
 import { useAuth } from "@/contexts/auth-context"
-import { authFetch } from "@/lib/auth-fetch"
+import { authFetch, canSend } from "@/lib/auth-fetch"
 import { AddGroupMemberDialog } from "@/components/add-group-member-dialog"
 import { useApiErrorHandler } from "@/hooks/use-api-error"
 import { useAvatarUpload } from "@/hooks/use-avatar-upload"
 import { SplitwiseImportDialog } from "@/components/splitwise-import-dialog"
 import { ReceiptsDrawer, withReceipt } from "@/components/receipts-drawer"
+import { TicketsDrawer } from "@/components/tickets"
+import { useTickets } from "@/hooks/use-tickets"
 import { BudgetDrawer } from "@/components/budget"
+import { CouplesDrawer } from "@/components/couples-drawer"
+import { standIn } from "@/lib/couples"
 import { RecurringDrawer } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
 import { useRouteId } from "@/hooks/use-route-id"
@@ -68,7 +75,7 @@ export default function GroupSettingsPage() {
     const queryClient = useQueryClient()
     const groupId = useRouteId(params.id as string)
 
-    const { data, isLoading } = useGroupDetails(groupId)
+    const { data, isLoading, refetch } = useGroupDetails(groupId)
     const group = data?.group
     const { user } = useAuth()
     const addMemberAction = useAddMember(groupId)
@@ -88,13 +95,17 @@ export default function GroupSettingsPage() {
     const [memberToDelete, setMemberToDelete] = useState<{ id: string, name: string } | null>(null)
     const [isConfirmRemoveOpen, setIsConfirmRemoveOpen] = useState(false)
     const [isExporting, setIsExporting] = useState(false)
+    const [isMakingReport, setIsMakingReport] = useState(false)
     const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
     const [isCodeOpen, setIsCodeOpen] = useState(false)
     const { data: budget } = useBudget(groupId)
     const { data: recurring = [] } = useRecurring(groupId)
+    const [isCouplesOpen, setIsCouplesOpen] = useState(false)
     const [isRecurringOpen, setIsRecurringOpen] = useState(false)
     const [isBudgetOpen, setIsBudgetOpen] = useState(false)
     const [isReceiptsOpen, setIsReceiptsOpen] = useState(false)
+    const [isTicketsOpen, setIsTicketsOpen] = useState(false)
+    const { data: tickets = [] } = useTickets(groupId)
     const [claimingId, setClaimingId] = useState<string | null>(null)
     const [isLeaveGroupDialogOpen, setIsLeaveGroupDialogOpen] = useState(false)
     const [isDeleteGroupDialogOpen, setIsDeleteGroupDialogOpen] = useState(false)
@@ -248,6 +259,41 @@ export default function GroupSettingsPage() {
         } finally {
             setIsExporting(false)
         }
+    }
+
+    const handleReport = async () => {
+        if (data?.expenses.some((e) => e.isWaiting)) {
+            toast.error("Some bills are only on this phone. Make the report once they are sent.")
+            return
+        }
+        if (!canSend()) {
+            toast.error("The report needs a connection.")
+            return
+        }
+        setIsMakingReport(true)
+        try {
+            const [{ drawReport, reportOf }, { data: fresh, isError }] = await Promise.all([import("@/lib/report"), refetch()])
+            // The bills from before would still be there.
+            if (!fresh || isError) throw new Error("Could not load the group. Please try again.")
+            const pdf = await drawReport(reportOf(fresh.group, fresh.expenses), getComputedStyle(document.body).fontFamily)
+            const file = new File([pdf], `${fresh.group.name.replace(/[/\\:*?"<>|]/g, " ").trim()}.pdf`, { type: "application/pdf" })
+            // An installed app on an iPhone has no downloads, only the share menu, and that needs a tap
+            // of its own once the file is there.
+            const isPhone = window.matchMedia("(pointer: coarse)").matches && navigator.canShare?.({ files: [file] })
+            if (isPhone) toast.success("Your report is ready", { duration: 60_000, action: { label: "Open", onClick: () => { navigator.share({ files: [file] }).catch(() => {}) } } })
+            else download(file)
+        } catch (error) {
+            toast.error((error as Error).message)
+        } finally {
+            setIsMakingReport(false)
+        }
+    }
+    const download = (file: File) => {
+        const link = document.createElement("a")
+        link.href = URL.createObjectURL(file)
+        link.download = file.name
+        link.click()
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     }
 
     const handleLeaveGroupClick = () => {
@@ -434,7 +480,7 @@ export default function GroupSettingsPage() {
 
                         {/* Members List */}
                         {group.members.map((member) => {
-                            const balances = balancesFromDebts(group.debts, member.id)
+                            const balances = balancesFromDebts(group.debts, standIn(group.couples, member.id, user?.id))
                             const owes = balances.some(b => b.amount < 0)
                             const owed = balances.some(b => b.amount > 0)
                             return (
@@ -455,15 +501,6 @@ export default function GroupSettingsPage() {
                                                 </span>
                                             )}
                                         </div>
-                                        {member.is_placeholder ? (
-                                            <p className="text-[#a0a0a0] font-bold text-sm truncate italic">
-                                                Virtual user
-                                            </p>
-                                        ) : (
-                                            <p className="text-[#757575] font-bold text-sm truncate">
-                                                {member.email}
-                                            </p>
-                                        )}
                                     </div>
 
                                     <div className="text-right shrink-0 flex flex-col items-end gap-1">
@@ -537,6 +574,19 @@ export default function GroupSettingsPage() {
                     {budget && <span className="text-lg font-bold text-muted-foreground">{formatMoney(budget.amount, budget.currency, 0)}</span>}
                 </button>
 
+                {(group.members.length > 2 || group.couples.length > 0) && (
+                    <button
+                        onClick={() => setIsCouplesOpen(true)}
+                        className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
+                    >
+                        <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                            <Heart className="h-6 w-6" />
+                        </div>
+                        <span className="flex-1 text-lg font-bold">Couples who settle together</span>
+                        {group.couples.length > 0 && <span className="text-lg font-bold text-muted-foreground">{group.couples.length}</span>}
+                    </button>
+                )}
+
                 {recurring.length > 0 && (
                     <button
                         onClick={() => setIsRecurringOpen(true)}
@@ -549,6 +599,17 @@ export default function GroupSettingsPage() {
                         <span className="text-lg font-bold text-muted-foreground">{recurring.length}</span>
                     </button>
                 )}
+
+                <button
+                    onClick={() => setIsTicketsOpen(true)}
+                    className="w-full flex items-center gap-4 p-5 text-left bg-white border-4 border-black rounded-3xl shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 transition-colors"
+                >
+                    <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-white">
+                        <Ticket className="h-6 w-6" />
+                    </div>
+                    <span className="flex-1 text-lg font-bold">Tickets</span>
+                    {tickets.length > 0 && <span className="text-lg font-bold text-muted-foreground">{tickets.length}</span>}
+                </button>
 
                 {receipts.length > 0 && (
                     <button
@@ -582,6 +643,17 @@ export default function GroupSettingsPage() {
                                 )}
                             </div>
                             <span className="text-lg font-bold">Export data as CSV</span>
+                        </button>
+
+                        <button
+                            onClick={handleReport}
+                            disabled={isMakingReport}
+                            className="w-full flex items-center gap-4 p-5 hover:bg-gray-50 transition-colors text-left disabled:opacity-50"
+                        >
+                            <div className="h-12 w-12 rounded-full border-2 border-black flex items-center justify-center bg-gray-100">
+                                {isMakingReport ? <Loader2 className="h-6 w-6 animate-spin" /> : <FileText className="h-6 w-6" />}
+                            </div>
+                            <span className="text-lg font-bold">Report as PDF</span>
                         </button>
 
                         {/* Import from Splitwise Action */}
@@ -815,8 +887,11 @@ export default function GroupSettingsPage() {
             {/* Splitwise Import Dialog */}
             <BudgetDrawer groupId={groupId} currency={group.currency} expenses={data?.expenses ?? []} isOpen={isBudgetOpen} onClose={() => setIsBudgetOpen(false)} />
 
+            <CouplesDrawer group={group} isOpen={isCouplesOpen} onClose={() => setIsCouplesOpen(false)} />
+
             <RecurringDrawer bills={recurring} isOpen={isRecurringOpen} onClose={() => setIsRecurringOpen(false)} />
 
+            <TicketsDrawer groupId={group.id} members={group.members} isOpen={isTicketsOpen} onClose={() => setIsTicketsOpen(false)} />
             <ReceiptsDrawer expenses={receipts} isOpen={isReceiptsOpen} onClose={() => setIsReceiptsOpen(false)} />
 
             <CodeDrawer isOpen={isCodeOpen} onClose={() => setIsCodeOpen(false)} group={group} />

@@ -38,6 +38,8 @@ const run = <T,>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => ID
     ask(mode, action).then(resolve, reject).finally(() => clearTimeout(timer))
   })
 
+const startingWith = (prefix: string) => IDBKeyRange.bound(prefix, prefix + "\uffff")
+
 export const deviceStore = {
   get: <T,>(key: string) => run<T | undefined>("readonly", (store) => store.get(key)),
   set: (key: string, value: unknown) => run("readwrite", (store) => store.put(value, key)),
@@ -55,4 +57,6 @@ export const deviceStore = {
     return changed!
   },
   remove: (key: string) => run("readwrite", (store) => store.delete(key)),
+  keys: async (prefix: string) => (await run("readonly", (store) => store.getAllKeys(startingWith(prefix)))) as string[],
+  removeAll: (prefix: string) => run("readwrite", (store) => store.delete(startingWith(prefix))),
 }

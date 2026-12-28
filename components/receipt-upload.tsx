@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Camera, X } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { toast } from "sonner"
+import { formatMoney } from "@/lib/currency"
+import { cn } from "@/lib/utils"
 import { shrinkImage } from "@/lib/shrink-image"
 import { apiRequestFormData } from "@/lib/api-client"
 import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, withoutIncluded, workOutBill } from "@/lib/bill"
@@ -27,12 +29,18 @@ interface ScanReceiptResponse {
   adjustments?: SavedAdjustment[]
   currency?: string
   place?: string
+  rounding?: number
+  /** The printed numbers do not explain the total. */
+  unsure?: boolean
 }
 
 export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
+  /** The totals that this receipt can have, and what to do with the right one. */
+  const [question, setQuestion] = useState<{ totals: number[]; currency?: string; onPick: (total: number) => void } | null>(null)
+  const [otherTotal, setOtherTotal] = useState("")
   const { setReceipt } = useExpenseStore()
   const isMountedRef = useRef(true)
 
@@ -83,18 +91,25 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         return { ...a, itemIds: itemIds?.length ? itemIds : null }
       })
       if (receiptItems.length === 0) throw new Error("No items found")
-      const adjustments = data.total ? withoutIncluded(receiptItems, scannedAdjustments, data.total) : scannedAdjustments
-      setReceipt({
-        receiptItems,
-        adjustments,
-        // Some receipts have no readable total.
-        totalAmount: data.total || workOutBill(receiptItems, adjustments).sum,
-        receiptImageUrl: data.receipt_image_url || null,
-        place: data.place ?? "",
-        ...taxes,
-      })
-
-      onUploaded(data.currency || undefined)
+      const everything = workOutBill(receiptItems, scannedAdjustments).sum
+      const finish = (total: number) => {
+        const rounding = total === data.total ? data.rounding ?? 0 : 0
+        setReceipt({
+          receiptItems,
+          // Rounding of the size of a small tax must not hide it.
+          adjustments: withoutIncluded(receiptItems, scannedAdjustments, total - rounding),
+          totalAmount: total,
+          rounding,
+          receiptImageUrl: data.receipt_image_url || null,
+          place: data.place ?? "",
+          isSaved: false,
+          ...taxes,
+        })
+        onUploaded(data.currency || undefined)
+      }
+      // A subtotal is easily taken for the total, and then the tax would be missing for everyone.
+      if (data.unsure) setQuestion({ totals: [...new Set([everything, data.total])].filter((total) => total > 0).sort((a, b) => b - a), currency: data.currency, onPick: finish })
+      else finish(data.total || everything)
     } catch (error) {
       console.error("Error scanning receipt:", error)
       if (!isMountedRef.current) return
@@ -107,6 +122,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
 
   const handleRemove = () => {
     setPreview(null)
+    setQuestion(null)
     if (fileInputRef.current) {
       fileInputRef.current.value = ""
     }
@@ -128,7 +144,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
 
       {preview ? (
         <Card className="relative border-2 border-black">
-          <div className="relative aspect-video w-full overflow-hidden rounded-xl">
+          <div className={cn("relative w-full overflow-hidden rounded-xl", question ? "h-[38svh] touch-pinch-zoom" : "aspect-video")}>
             <img
               src={preview}
               alt="Receipt preview"
@@ -163,6 +179,28 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
           <span className="text-lg font-medium">Take Photo or Upload Receipt</span>
           <span className="text-sm text-muted-foreground">Tap to capture or select image</span>
         </Button>
+      )}
+
+      {question && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault()
+            const total = Math.round(parseFloat(otherTotal) * 100) / 100
+            if (total > 0) question.onPick(total)
+          }}
+          className="space-y-2"
+        >
+          <h3 className="pb-1 text-xl font-black tracking-tight">What does the receipt say you paid?</h3>
+          {question.totals.map((total) => (
+            <Button key={total} type="button" variant="outline" onClick={() => question.onPick(total)} className="h-14 w-full rounded-xl border-2 border-black text-xl font-black tabular-nums">
+              {question.currency ? formatMoney(total, question.currency) : total.toFixed(2)}
+            </Button>
+          ))}
+          <div className="flex gap-2">
+            <input value={otherTotal} onChange={(e) => setOtherTotal(e.target.value)} type="number" inputMode="decimal" min="0" step="0.01" placeholder="Another amount" aria-label="Another amount" className="h-14 min-w-0 flex-1 rounded-xl border-2 border-black px-4 text-lg font-bold placeholder:font-medium placeholder:text-black/40" />
+            <Button type="submit" disabled={!(parseFloat(otherTotal) > 0)} className="h-14 rounded-xl px-6 font-bold">Next</Button>
+          </div>
+        </form>
       )}
     </div>
   )

@@ -1,3 +1,4 @@
+import { WHOLE_UNIT } from "@/lib/currency"
 import type { ReceiptItem } from "@/store/expense-store"
 
 export interface Adjustment {
@@ -12,28 +13,45 @@ export interface Adjustment {
   itemIds: string[] | null
 }
 
-/** Up to this much, printed bills just round the total. */
-export const ROUNDING = 1
+/** Where shops round to a whole amount without saying so. Keep in sync with the server's receipt_service.go. */
+const SMALL_MONEY = ["INR", "PKR", "BDT", "LKR", "NPR", "BTN", "MUR", "THB", "PHP", "TWD", "RUB", "KES", "TZS", "NGN", "EGP", "CZK", "SEK", "NOK", "DKK"]
+
+/** Whether a gap between what a bill lists and its total is only rounding, and not something that is missing. */
+export const isRounding = (gap: number, total: number, currency: string) =>
+  Math.abs(gap) < 0.0501 || ((SMALL_MONEY.includes(currency) || WHOLE_UNIT.includes(currency)) && Number.isInteger(total) && Math.abs(gap) < 0.5001)
 
 /** The order in which a bill is worked out: tax is charged on what is left after a discount. */
 const ORDER = ["discount", "charge", "tax"] as const
 
-const cents = (amount: number) => Math.round(amount * 100) / 100
+/** Half a cent goes up, also where the computer has 0.285 as 0.28499999. */
+const cents = (amount: number) => Math.round(Number((amount * 100).toFixed(6))) / 100
 
 /** What each line really costs, with its own discounts, charges and taxes. */
 export const workOutBill = (items: ReceiptItem[], adjustments: Adjustment[]) => {
   const costs = new Map(items.map((item) => [item.id, item.price]))
   const amounts = new Map<string, number>()
+  /** What each discount, charge or tax came to on each line. */
+  const perItem = new Map<string, Map<string, number>>()
+  /** What the items of each one cost before it. */
+  const bases = new Map<string, number>()
   ORDER.forEach((kind) => adjustments.filter((a) => a.kind === kind).forEach((a) => {
     const scope = items.filter((item) => !a.itemIds || a.itemIds.includes(item.id))
     const base = scope.reduce((sum, item) => sum + Math.max(costs.get(item.id)!, 0), 0)
     const amount = a.percent === undefined ? a.amount : cents((base * a.percent) / 100)
     amounts.set(a.id, amount)
+    bases.set(a.id, base)
     if (base <= 0) return
     const factor = Math.max(0, 1 + ((kind === "discount" ? -1 : 1) * amount) / base)
+    perItem.set(a.id, new Map(scope.map((item) => [item.id, (amount * Math.max(costs.get(item.id)!, 0)) / base])))
     scope.forEach((item) => { if (costs.get(item.id)! > 0) costs.set(item.id, costs.get(item.id)! * factor) })
   }))
-  return { costs, amounts, sum: cents([...costs.values()].reduce((sum, cost) => sum + cost, 0)) }
+  return { costs, amounts, perItem, bases, sum: cents([...costs.values()].reduce((sum, cost) => sum + cost, 0)) }
+}
+
+/** A discount that takes more off than its items cost. The rest of it would get lost without a word. */
+export const tooLargeDiscount = (items: ReceiptItem[], adjustments: Adjustment[]) => {
+  const { amounts, bases } = workOutBill(items, adjustments)
+  return adjustments.find((a) => a.kind === "discount" && amounts.get(a.id)! > bases.get(a.id)! + 0.005)
 }
 
 /**
