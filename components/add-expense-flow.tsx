@@ -314,6 +314,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     if (draft.payer && isHere(typeof draft.payer === "string" ? [draft.payer] : Object.keys(draft.payer))) setPickedPayer(draft.payer)
     if (draft.split && isHere([...(draft.split.ids ?? []), ...Object.keys(draft.split.amounts), ...Object.keys(draft.split.percentages), ...Object.keys(draft.split.shares)])) setSplit(draft.split)
     if (draft.date) setPickedDate(new Date(draft.date))
+    setRepeat(draft.repeat ?? null)
     if (draft.receipt) {
       setReceipt({ ...draft.receipt, receiptItems: draft.receipt.receiptItems?.map((item) => ({ ...item, assignedUsers: item.assignedUsers.filter((id) => isHere([id])) })) })
       setIsItemized(true)
@@ -328,11 +329,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const hasReceipt = isItemized && receiptItems.length > 0
     const { receiptImageUrl, place, tax, cgst, sgst, serviceCharge } = useExpenseStore.getState()
     drafts.set(user.id, draftHomeRef.current, !description.trim() && !amount && !hasReceipt ? null : {
-      id: newId, description, amount, currency: pickedCurrency, payer: pickedPayer, split: pickedSplit, date: pickedDate?.toISOString() ?? null, tried: triedRef.current,
+      id: newId, description, amount, currency: pickedCurrency, payer: pickedPayer, split: pickedSplit, date: pickedDate?.toISOString() ?? null, tried: triedRef.current, repeat,
       ...(hasReceipt && { receipt: { receiptItems, adjustments, totalAmount, rounding, receiptImageUrl, place, tax, cgst, sgst, serviceCharge } }),
     })
   }
-  useEffect(keepDraft, [canDraft, user, internalGroupId, draftGroupId, newId, description, amount, pickedCurrency, pickedPayer, pickedSplit, pickedDate, isItemized, receiptItems, adjustments, totalAmount, rounding])
+  useEffect(keepDraft, [canDraft, user, internalGroupId, draftGroupId, newId, description, amount, pickedCurrency, pickedPayer, pickedSplit, pickedDate, repeat, isItemized, receiptItems, adjustments, totalAmount, rounding])
 
   const finishDraft = () => {
     if (!canDraft) return
@@ -348,6 +349,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     setPickedPayer(null)
     setSplit(null)
     setPickedDate(null)
+    setRepeat(null)
     setNewId(crypto.randomUUID())
     setIsRestored(false)
     descriptionRef.current?.focus()
@@ -855,7 +857,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         </div>
       </div>
 
-      <div className="fixed bottom-24 left-0 right-0 px-4 pb-4 space-y-3 z-30">
+      <div className="fixed bottom-24 left-0 right-0 px-4 pb-4 space-y-3 z-30 bg-white">
         <Button
           onClick={save}
           disabled={!isValid || isSaving}

@@ -689,8 +689,7 @@ export default function GroupSettingsPage() {
                                     <Users className="h-6 w-6 text-black" />
                                 </div>
                                 <div className="flex-1">
-                                    <span className="text-lg font-bold block">A guest has an account now</span>
-                                    <span className="text-sm text-muted-foreground">Move their bills to it</span>
+                                    <span className="text-lg font-bold block">Move a guest's bills to their account</span>
                                 </div>
                             </button>
                         )}
@@ -731,7 +730,7 @@ export default function GroupSettingsPage() {
 
             {/* Edit Group Name Dialog */}
             <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0 overflow-hidden">
+                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0">
                     <div className="p-6 space-y-6">
                         <DialogHeader>
                             <DialogTitle className="text-2xl font-black">Edit group name</DialogTitle>
@@ -774,13 +773,11 @@ export default function GroupSettingsPage() {
 
             {/* Add Placeholder Dialog */}
             <Dialog open={isAddPlaceholderDialogOpen} onOpenChange={setIsAddPlaceholderDialogOpen}>
-                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0 overflow-hidden">
+                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0">
                     <div className="p-6 space-y-6">
                         <DialogHeader>
                             <DialogTitle className="text-2xl font-black">Add a guest</DialogTitle>
-                            <DialogDescription className="text-[#757575] font-bold">
-                                For someone without an account. They can join as themselves later.
-                            </DialogDescription>
+                            <DialogDescription className="text-[#757575] font-bold">For someone without an account</DialogDescription>
                         </DialogHeader>
 
                         <div className="space-y-2">

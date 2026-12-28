@@ -66,8 +66,8 @@ export const GroupsView = () => {
       <div className="sticky top-0 z-20 bg-white border-b-2 border-black shadow-[0_4px_0_0_rgba(0,0,0,0.05)]">
         <div className="max-w-2xl mx-auto px-4 py-4">
           <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center gap-3">
-              <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
+            <div className="flex min-w-0 items-center gap-3">
+              <Owl isBlack isAwake={false} className="h-10 w-[35px] shrink-0 max-[359px]:hidden" />
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Groups</h1>
             </div>
             <Button onClick={() => router.push("/groups/create")} className="h-11 rounded-xl px-4 font-bold">

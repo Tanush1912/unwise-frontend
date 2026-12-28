@@ -132,12 +132,9 @@ export const AssignPlaceholdersDialog = ({
     if (placeholders.length === 0) {
         return (
             <Dialog open={isOpen} onOpenChange={handleClose}>
-                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw] overflow-hidden">
+                <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw]">
                     <DialogHeader>
                         <DialogTitle className="text-2xl font-black">Who has an account now?</DialogTitle>
-                        <DialogDescription className="font-medium">
-                            Their bills move to the account.
-                        </DialogDescription>
                     </DialogHeader>
 
                     <div className="py-8 text-center">
@@ -157,7 +154,7 @@ export const AssignPlaceholdersDialog = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={handleClose}>
-            <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw] overflow-hidden">
+            <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw]">
                 <DialogHeader>
                     <DialogTitle className="text-2xl font-black">Who has an account now?</DialogTitle>
                     <DialogDescription className="font-medium">
@@ -188,7 +185,7 @@ export const AssignPlaceholdersDialog = ({
                                             updateAssignment(placeholder.id, value === "unassigned" ? null : value)
                                         }
                                     >
-                                        <SelectTrigger className="w-[120px] h-8 text-xs border border-gray-300 rounded-md">
+                                        <SelectTrigger className="w-[136px] h-8 text-xs border border-gray-300 rounded-md">
                                             <SelectValue placeholder="Select" />
                                         </SelectTrigger>
                                         <SelectContent>

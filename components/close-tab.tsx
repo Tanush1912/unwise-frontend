@@ -20,7 +20,7 @@ import { ReceiptUpload } from "@/components/receipt-upload"
 import { GroupDetails } from "@/hooks/use-groups"
 import { matchTab, TabTile, useCloseTab } from "@/hooks/use-tab"
 import { currencySymbol, formatMoney, formatSigned, MAX_AMOUNT } from "@/lib/currency"
-import { BillLine, peopleOn, tabItems, tileTotal } from "@/lib/tab-items"
+import { BillLine, peopleOn, tabItems, tileTotal, upTo } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
 import { useExpenseStore } from "@/store/expense-store"
 
@@ -210,7 +210,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
                 return
               }
               setReceipt({ receiptImageUrl: null, totalAmount: total, tax: 0, cgst: 0, sgst: 0, serviceCharge: 0, adjustments: [], place: "", isSaved: false })
-              finish(priced.filter(({ price }) => price > 0).map(({ tile, price }) => ({ name: tile.name, price, tile })), currency)
+              finish(priced.filter(({ price }) => price > 0).map(({ tile, price }) => ({ name: tile.name, price, tile: tile.is_shared ? upTo(tile, orderedOf(tile)) : tile })), currency)
             }}
             className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold"
           >

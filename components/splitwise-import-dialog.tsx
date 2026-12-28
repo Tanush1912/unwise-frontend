@@ -444,7 +444,7 @@ export const SplitwiseImportDialog = ({
 
     return (
         <Dialog open={isOpen} onOpenChange={handleClose}>
-            <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw] overflow-hidden">
+            <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md max-w-[90vw]">
                 <DialogHeader>
                     <DialogTitle className="text-2xl font-black">
                         {step === "upload" && "Import from Splitwise"}

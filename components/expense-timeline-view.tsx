@@ -81,7 +81,7 @@ export const ExpenseTimelineView = ({
     <div className="bg-white py-6">
       <div className="max-w-2xl mx-auto px-4">
         {/* Controls */}
-        <div className="flex items-center justify-between gap-4 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           {/* View Mode Toggle */}
           <div className="flex bg-gray-100 border-2 border-black rounded-xl p-0.5 shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
             <button
@@ -286,7 +286,7 @@ function TimelineItem({
       </div>
 
       {/* Content */}
-      <div className="flex-1 pt-1">
+      <div className="min-w-0 flex-1 pt-1">
         {/* Date and Time */}
         <p className="text-sm font-bold text-muted-foreground/80 mb-2">
           {format(parseISO(expense.date), "MMM d, yyyy")}
@@ -300,8 +300,8 @@ function TimelineItem({
 
         {/* Expense details */}
         <div className="bg-white border-2 border-black rounded-xl p-4">
-          <div className="flex items-start justify-between mb-2">
-            <div className="flex-1">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 mb-2">
+            <div className="min-w-0 flex-1 basis-24 break-words">
               {isRepayment ? (
                 <>
                   <h3 className="font-bold text-lg mb-1">
@@ -320,7 +320,7 @@ function TimelineItem({
                 </>
               )}
             </div>
-            <div className="text-right ml-4">
+            <div className="text-right whitespace-nowrap">
               {isGroupView ? (
                 <p className="font-bold text-xl text-black">
                   {formatMoney(expense.amount, expense.currency)}

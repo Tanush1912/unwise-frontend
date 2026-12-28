@@ -105,8 +105,13 @@ export const SettleUpDialog = ({
   const paysTooMuch = () => {
     const paid = parseFloat(amount)
     // Between the two of a couple, money only moves within what they owe together.
-    if (editing || !payerId || !recipientId || inDebts(payerId) === inDebts(recipientId) || !(paid > 0)) return null
-    const before = payerNet()
+    if (!payerId || !recipientId || inDebts(payerId) === inDebts(recipientId) || !(paid > 0)) return null
+    let before = payerNet()
+    // As if the payment that is being changed had never been there.
+    if (editing && prefill?.currency === currency) {
+      if (inDebts(prefill.payerId) === inDebts(payerId)) before -= prefill.amount
+      if (inDebts(prefill.recipientId) === inDebts(payerId)) before += prefill.amount
+    }
     const after = Math.round((before + paid) * 100) / 100
     return after > 0 ? { owes: Math.max(0, -before), after } : null
   }
@@ -322,7 +327,7 @@ export const SettleUpDialog = ({
             disabled={!payerId || !recipientId || payerId === recipientId || !amount || parseFloat(amount) <= 0 || isSubmitting}
             className="flex-1 h-12 text-base font-semibold"
           >
-            {isSubmitting ? "Saving..." : editing ? "Update Payment" : extra ? "Save anyway" : "Save Payment"}
+            {isSubmitting ? "Saving..." : extra ? "Save anyway" : editing ? "Update Payment" : "Save Payment"}
           </Button>
         </div>
       </DialogContent>

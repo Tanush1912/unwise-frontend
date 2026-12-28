@@ -16,7 +16,7 @@ import { TabBar } from "@/components/tab-bar"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroups } from "@/hooks/use-groups"
 import { SharedGroup, useSharedGroup, useSuggest, useClaimItems } from "@/hooks/use-links"
-import { balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, formatSigned } from "@/lib/currency"
+import { fitMoney, balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, formatSigned } from "@/lib/currency"
 import { forViewer, partnerOf, standIn } from "@/lib/couples"
 import { agreedInvite } from "@/lib/links"
 import { cn } from "@/lib/utils"
@@ -283,7 +283,7 @@ export const SharedGroupView = ({ code }: { code: string }) => {
                 return (
                   <p key={`${debt.from_user.id}-${debt.to_user.id}-${debt.currency}`} className="mt-2">
                     <span className="block font-bold text-white/70">{isOwing ? `You owe ${debtorName(debt.to_user)}` : `${debtorName(debt.from_user)} owes you`}</span>
-                    <span className={cn("block text-4xl font-black tracking-tighter", isOwing ? "text-[#FFD60A]" : "text-green-400")}>{formatMoney(debt.amount, debt.currency)}</span>
+                    <span className={cn("block font-black leading-tight tracking-tighter", isOwing ? "text-[#FFD60A]" : "text-green-400")} style={fitMoney([formatMoney(debt.amount, debt.currency)], 36, "3rem")}>{formatMoney(debt.amount, debt.currency)}</span>
                   </p>
                 )
               })}
@@ -298,6 +298,7 @@ export const SharedGroupView = ({ code }: { code: string }) => {
         <div className="flex flex-col items-center gap-5 px-6 pt-16 text-center">
           <Owl isBlack isFull className="h-40 w-[145px]" />
           {!me && <p className="max-w-xs text-2xl font-black tracking-tight text-balance">Join to see the bills and who owes what</p>}
+          {!me && guests.length > 0 && <button onClick={() => pick(null)} className="h-11 font-bold underline decoration-2 underline-offset-4">Pick your name</button>}
         </div>
       ) : <div className="mx-auto max-w-2xl">
         <h2 className="px-5 pt-6 pb-2 text-xl font-black">Everyone</h2>

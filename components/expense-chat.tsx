@@ -303,8 +303,9 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
                                                         <Smile className="h-5 w-5" />
                                                     </Button>
                                                 </PopoverTrigger>
-                                                <PopoverContent className="w-auto p-0 border-none shadow-none bg-transparent">
+                                                <PopoverContent collisionPadding={8} className="w-[min(352px,calc(100vw-1rem))] [&_em-emoji-picker]:max-h-[var(--radix-popover-content-available-height)] p-0 border-none shadow-none bg-transparent">
                                                     <Picker
+                                                        dynamicWidth
                                                         data={loadEmoji}
                                                         onEmojiSelect={(emoji: any) => addReactionMutation.mutate({ commentId: comment.id, emoji: emoji.native })}
                                                         theme="light"

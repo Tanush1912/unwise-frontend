@@ -217,3 +217,9 @@ export const balancesFromDebts = (debts: Debt[], userId: string) =>
 export const joinMoney = (amounts: CurrencyAmount[], emptyCurrency: string, decimals = 2) =>
   amounts.map(({ currency, amount }) => formatMoney(amount, currency, decimals)).join(" + ") ||
   formatMoney(0, emptyCurrency, decimals)
+
+/** The font size at which the longest of these fits on one line. A cut off amount reads as another amount. */
+export const fitMoney = (texts: string[], largest: number, margins = "7rem") => ({
+  // A bold digit is about 0.62 times as wide as it is tall.
+  fontSize: `min(${largest}px, calc((min(100vw, 42rem) - ${margins}) / ${(Math.max(1, ...texts.map((text) => text.length)) * 0.64).toFixed(2)}))`,
+})

@@ -33,7 +33,7 @@ const describe = (budget: Budget) => {
   const { daysToGo, leftToday, perDayAfter } = pace
   if (pace.left < 0.005) return { title: "Budget used up", detail: spent, isOver: true }
   const left = `${money(pace.left)} left of ${whole(budget.amount, budget.currency)}`
-  if (leftToday < 0) return { title: left, detail: `${money(leftToday)} over for today, then ${money(perDayAfter)} a day`, isOver: false }
+  if (leftToday < 0) return { title: left, detail: `${money(perDayAfter)} a day from tomorrow`, isOver: false }
   return {
     title: `${money(leftToday)} left for today`,
     detail: `${left}, ${daysToGo === 1 ? "last day" : `${daysToGo} days to go`}`,

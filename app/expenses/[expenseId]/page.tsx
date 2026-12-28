@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { useExpenseDetails, useDeleteExpense, useWaiting } from "@/hooks/use-groups"
 import { useRouteId } from "@/hooks/use-route-id"
 import { useRestoreBill } from "@/hooks/use-history"
-import { formatMoney } from "@/lib/currency"
+import { fitMoney, formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
 import { BillShares } from "@/components/bill-shares"
@@ -64,7 +64,7 @@ export default function ExpensePage() {
     const [isDeleting, setIsDeleting] = useState(false)
     const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
     /** The payment being edited, as loaded when Edit was tapped. */
-    const [payment, setPayment] = useState<Pick<React.ComponentProps<typeof SettleUpDialog>, "prefill" | "editing"> | null>(null)
+    const [payment, setPayment] = useState<Pick<React.ComponentProps<typeof SettleUpDialog>, "prefill" | "editing" | "debts" | "couples"> | null>(null)
     const [groupMembers, setGroupMembers] = useState<GroupMember[]>([])
     const [groupId, setGroupId] = useState<string>("")
 
@@ -92,8 +92,9 @@ export default function ExpensePage() {
             const isRepayment = expenseData.type?.toLowerCase() === "repayment" || expenseData.type?.toUpperCase() === "PAYMENT"
 
             if (isRepayment) {
-                const groupRes = await authFetch(`/api/groups/${expenseData.group_id}`)
-                if (!groupRes.ok) throw new Error("Failed to fetch group")
+                const [groupRes, balancesRes] = await Promise.all([authFetch(`/api/groups/${expenseData.group_id}`), authFetch(`/api/groups/${expenseData.group_id}/balances`)])
+                if (!groupRes.ok || !balancesRes.ok) throw new Error("Failed to fetch group")
+                const { debts } = await balancesRes.json()
                 const groupData = await groupRes.json()
 
                 setGroupId(expenseData.group_id)
@@ -109,6 +110,8 @@ export default function ExpensePage() {
                 }
                 setGroupMembers(members)
                 setPayment({
+                    debts: debts ?? [],
+                    couples: groupData.couples ?? [],
                     prefill: { payerId, recipientId, amount: expenseData.total_amount, currency: expenseData.currency },
                     editing: { id: expense.id, version: expenseData.updated_at, description: expenseData.description },
                 })
@@ -236,7 +239,7 @@ export default function ExpensePage() {
                                 <span className="text-2xl">🧾</span>
                             </div>
                             <h2 className="text-2xl font-bold leading-tight">{expense.description}</h2>
-                            <p className="text-4xl font-black">{formatMoney(expense.amount, expense.currency)}</p>
+                            <p className="font-black leading-tight" style={fitMoney([formatMoney(expense.amount, expense.currency)], 36, "4rem")}>{formatMoney(expense.amount, expense.currency)}</p>
                             <div className="inline-block px-3 py-1 bg-gray-100 border border-black rounded-full text-sm font-medium">
                                 Paid by <span className="font-bold">
                                     {expense.payers.length > 1

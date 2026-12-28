@@ -185,7 +185,7 @@ const VoiceStrip = ({ state, seconds, onCancel, onStop }: VoiceStripProps) => {
       <div className="mx-auto flex h-16 max-w-2xl items-center gap-3 px-4">
         {isRecording ? <span className="h-3 w-3 shrink-0 rounded-full bg-white animate-pulse motion-reduce:animate-none" /> : <Loader2 className="h-5 w-5 shrink-0 animate-spin" />}
         <p className="min-w-0 flex-1 truncate font-black">
-          {isRecording ? <>Listening <span aria-hidden className="tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span></> : state === "starting" ? "Waiting for the microphone" : "Working out who had what"}
+          {isRecording ? <><span className="max-[359px]:sr-only">Listening </span><span aria-hidden className="tabular-nums">{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}</span></> : state === "starting" ? "Waiting for the microphone" : "Working out who had what"}
         </p>
         {state !== "assigning" && <button onClick={onCancel} className="h-11 px-3 font-bold underline underline-offset-4">Cancel</button>}
         {isRecording && <button onClick={onStop} className="flex h-11 items-center gap-2 rounded-xl border-2 border-black bg-white px-4 font-bold text-black"><Square className="h-4 w-4 fill-current" /> Stop</button>}

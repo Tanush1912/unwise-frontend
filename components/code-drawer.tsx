@@ -25,7 +25,7 @@ import { cn } from "@/lib/utils"
 const ROW = "flex-1 h-12 flex items-center justify-center gap-2 text-sm font-bold active:opacity-60"
 
 const CodeCard = ({ group, isOpen }: { group?: { id: string; name: string }; isOpen: boolean }) => {
-  const { data: link, error, refetch, reset, hideBills } = useLinkCode(group?.id, isOpen)
+  const { data: link, error, isPaused, refetch, reset, hideBills } = useLinkCode(group?.id, isOpen)
   const code = link?.code
   const [isConfirming, setIsConfirming] = useState(false)
   const url = code && linkUrl({ kind: group ? "j" : "f", code })
@@ -53,7 +53,7 @@ const CodeCard = ({ group, isOpen }: { group?: { id: string; name: string }; isO
         <div className="mx-auto max-w-[15rem] rounded-2xl border-4 border-black bg-white p-4">
           {url ? <QrCode text={url} /> : (
             <div className="aspect-square flex items-center justify-center">
-              {error ? <button onClick={() => refetch()} className="font-bold underline">Try again</button> : <Loader2 className="h-6 w-6 animate-spin" />}
+              {error ? <button onClick={() => refetch()} className="font-bold underline">Try again</button> : isPaused ? <p className="font-bold">No signal</p> : <Loader2 className="h-6 w-6 animate-spin" />}
             </div>
           )}
         </div>
@@ -67,7 +67,7 @@ const CodeCard = ({ group, isOpen }: { group?: { id: string; name: string }; isO
           />
           <span>
             <span className="block font-bold">Show bills and balances</span>
-            <span className="block text-sm font-medium text-black/60">{link.hides_bills ? "People see them once they have joined" : "Anyone with the link sees who owes what"}</span>
+            <span className="block text-sm font-medium text-black/60">{link.hides_bills ? "People see them once they have joined" : "Anyone with the link sees every bill and who owes what"}</span>
           </span>
         </label>
       )}

@@ -119,7 +119,7 @@ export const FriendsView = () => {
                 <div className="max-w-2xl mx-auto px-4 py-4">
                     <div className="flex items-center justify-between mb-4 gap-4">
                         <div className="flex items-center gap-3 flex-1 min-w-0">
-                            <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
+                            <Owl isBlack isAwake={false} className="h-10 w-[35px] shrink-0 max-[359px]:hidden" />
                             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Friends</h1>
                         </div>
                         {isRemoveMode ? (
@@ -174,7 +174,7 @@ export const FriendsView = () => {
                         </div>
                         <h2 className="text-3xl font-black mb-3 italic uppercase tracking-tighter">Loneliness detected!</h2>
                         <p className="text-lg font-bold text-[#757575] mb-8 max-w-sm mx-auto">
-                            People from your groups are not added by themselves. Add someone to see everything between you two in one place.
+                            Add someone to see everything between you two.
                         </p>
                         <Button
                             className="bg-black text-white hover:bg-gray-800 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] rounded-xl font-bold h-14 px-10 text-xl"
@@ -199,13 +199,11 @@ export const FriendsView = () => {
                     </div>
                 )}
 
-                <Button
-                    onClick={() => setIsAddDialogOpen(true)}
-                    className="fixed bottom-28 right-6 h-16 w-16 rounded-2xl bg-black text-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] z-40 hover:bg-gray-800 transition-all active:shadow-none active:translate-x-1 active:translate-y-1"
-                    size="icon"
-                >
-                    <Plus className="h-8 w-8" />
-                </Button>
+                {!!friends?.length && (
+                    <Button variant="outline" onClick={() => setIsAddDialogOpen(true)} className="mt-5 h-14 w-full rounded-xl border-2 border-black text-base font-bold">
+                        <Plus className="h-5 w-5" strokeWidth={3} /> Add a friend
+                    </Button>
+                )}
             </div>
 
             <AddFriendDialog isOpen={isAddDialogOpen} onClose={() => setIsAddDialogOpen(false)} />

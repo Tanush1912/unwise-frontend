@@ -30,7 +30,10 @@ export default function LoginPage() {
   const [code, setCode] = useState("")
   useEffect(() => {
     const [, kind, invite] = pendingInvite.get()?.split("/") ?? []
-    if (kind === "j") setCode(invite)
+    if (kind !== "j") return
+    setCode(invite)
+    // Whoever has an account is usually signed in already.
+    setIsSignUp(true)
   }, [])
   const { data: group } = useSharedGroup(code, !!code)
   const invited = group?.name

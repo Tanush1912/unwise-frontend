@@ -26,7 +26,7 @@ import { useReadyPages } from "@/hooks/use-ready-pages"
 import { isComing, useAllGroupsOnPhone, useDashboard, DashboardResponse } from "@/hooks/use-groups"
 import { DashboardLoading } from "./dashboard-loading"
 import { MoneyStack } from "./money-stack"
-import { DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
+import { fitMoney, DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
 import { useState } from "react"
 import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
@@ -128,7 +128,7 @@ export const Dashboard = () => {
         <div className="px-4 pt-6 pb-8">
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-3">
-              <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
+              <Owl isBlack isAwake={false} className="h-10 w-[35px] shrink-0 max-[359px]:hidden" />
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
             </div>
             <Avatar className="h-10 w-10 border-2 border-black cursor-pointer" onClick={() => router.push('/profile')}>
@@ -167,7 +167,7 @@ export const Dashboard = () => {
       <div className="px-4 pt-6 pb-8">
         <div className="flex items-center justify-between mb-8">
           <div className="flex items-center gap-3">
-            <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
+            <Owl isBlack isAwake={false} className="h-10 w-[35px] shrink-0 max-[359px]:hidden" />
             <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Unwise</h1>
           </div>
           <div className="flex items-center gap-2">
@@ -193,7 +193,7 @@ export const Dashboard = () => {
         >
           <div className="text-center">
             <p className="text-sm font-semibold text-muted-foreground mb-2">Total Balance</p>
-            <p className={cn("font-bold text-black", net.length > 1 ? "text-3xl" : "text-5xl")}>
+            <p className="font-bold leading-tight text-black" style={fitMoney(net.map((n) => `+${formatMoney(n.amount, n.currency)}`), net.length > 1 ? 30 : 48)}>
               <MoneyStack amounts={net} emptyCurrency={emptyCurrency} signed />
             </p>
             {/* With several currencies the signed amounts above already say this. */}

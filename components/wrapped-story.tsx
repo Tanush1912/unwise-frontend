@@ -347,7 +347,7 @@ const Summary = ({ title, rows, isMoneyHidden, onToggleMoney, onLeaveOut }: Summ
       transition={{ type: "spring", duration: 0.6, bounce: 0.3 }}
     >
       <Owl isBlack isFull mood="dancing" className="h-28 w-[101px] mx-auto [@media(max-height:640px)]:hidden" />
-      <h2 className="my-2.5 text-center font-black italic uppercase tracking-tighter leading-[0.95] line-clamp-2" style={fitted(title, 56, "14.5rem")}>{title}</h2>
+      <h2 className="my-2.5 text-center font-black italic uppercase tracking-tighter leading-[0.95] line-clamp-3 break-words" style={fitted(title, title.length > 14 ? 40 : 56, "14.5rem")}>{title}</h2>
       <dl className="text-[15px]">
         {rows.map(({ label, value, canLeaveOut, isAmount }) => (
           <div key={label} className="flex items-center justify-between gap-3 py-[7px] border-t-2 border-black">

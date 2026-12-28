@@ -135,7 +135,8 @@
   
   /* Improve touch targets on mobile */
   @media (hover: none) and (pointer: coarse) {
-    button, a, input[type="button"], input[type="submit"] {
+    /* A checkbox stays square. The label around it is what people tap. */
+    button:not([role="checkbox"]), a, input[type="button"], input[type="submit"] {
       @apply min-h-[44px];
     }
   }

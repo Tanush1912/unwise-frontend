@@ -12,6 +12,8 @@ export const tileTotal = (tile: TabTile) => {
   const counts = Object.values(tile.counts)
   return tile.is_shared ? Math.max(0, ...counts) : counts.reduce((sum, count) => sum + count, 0)
 }
+/** A shared tile with fewer plates than taps: the extra taps were only somebody tapping twice. */
+export const upTo = (tile: TabTile, plates: number): TabTile => ({ ...tile, counts: Object.fromEntries(Object.entries(tile.counts).map(([id, count]) => [id, Math.min(count, plates)])) })
 export const peopleOn = (tile: TabTile) => Object.values(tile.counts).filter((count) => count > 0).length
 
 /**

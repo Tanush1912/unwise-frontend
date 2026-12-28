@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import { Expense, GroupDetails } from "@/hooks/use-groups"
-import { formatMoney } from "@/lib/currency"
+import { fitMoney, formatMoney } from "@/lib/currency"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { cn } from "@/lib/utils"
 import { PieChart, Wallet } from "lucide-react"
@@ -74,7 +74,7 @@ export const BreakdownView = ({ expenses, members, totalSpend, currency, onSetBu
                 <p className="text-xs font-black uppercase tracking-[0.2em] mb-2 text-[#757575]">
                     Total Group Spending
                 </p>
-                <p className="text-6xl font-black tracking-tighter text-black italic uppercase">{formatMoney(totalSpend, currency)}</p>
+                <p className="leading-none font-black tracking-tighter text-black italic uppercase" style={fitMoney([formatMoney(totalSpend, currency)], 60)}>{formatMoney(totalSpend, currency)}</p>
                 {onSetBudget && (
                     <button onClick={onSetBudget} className="mt-4 h-11 rounded-xl border-2 border-black px-4 font-bold active:scale-[0.97] transition-transform">Set a budget</button>
                 )}

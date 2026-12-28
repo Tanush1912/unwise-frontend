@@ -232,7 +232,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
               <motion.li key={person.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-4 py-3 flex items-start gap-3">
                 <span className="w-20 shrink-0 truncate font-black">{nameOf(person.id)}</span>
                 <span className="flex-1 flex flex-wrap justify-end gap-x-3 gap-y-1">
-                  {had.map((t) => <span key={t.id} className="font-bold tabular-nums whitespace-nowrap">{t.emoji} {t.is_shared ? "shared" : t.counts[person.id]}</span>)}
+                  {had.map((t) => <span key={t.id} className="font-bold tabular-nums whitespace-nowrap">{t.emoji} {t.is_shared ? `shared${t.counts[person.id] > 1 ? ` ×${t.counts[person.id]}` : ""}` : t.counts[person.id]}</span>)}
                 </span>
               </motion.li>
             ))}

@@ -48,10 +48,11 @@ export const CreateGroupPage = () => {
   
   const typed = searchQuery.trim()
   /** An email address invites someone. A name is enough for a guest. */
+  const typedMember = () => typed.includes("@") ? { who: typed.toLowerCase(), label: typed.toLowerCase() } : { who: `guest:${typed.toLowerCase()}`, label: typed.slice(0, 50), isGuest: true }
   const addTyped = () => {
     if (!typed) return
-    if (typed.includes("@")) handleAddMember(typed.toLowerCase(), typed.toLowerCase())
-    else handleAddMember(`guest:${typed.toLowerCase()}`, typed.slice(0, 50), true)
+    const { who, label, isGuest } = typedMember()
+    handleAddMember(who, label, isGuest)
   }
 
   const handleSubmit = async () => {
@@ -59,6 +60,9 @@ export const CreateGroupPage = () => {
       toast.error("Please enter a group name")
       return
     }
+
+    // A name that was typed but not added yet is somebody who comes along.
+    const everyone = typed && !members.some((member) => member.who === typedMember().who) ? [...members, typedMember()] : members
 
     setIsSubmitting(true)
     try {
@@ -68,8 +72,8 @@ export const CreateGroupPage = () => {
           name: groupName.trim(),
           type: groupType,
           currency,
-          member_emails: members.filter((member) => !member.isGuest).map((member) => member.who),
-          guests: members.filter((member) => member.isGuest).map((member) => member.label),
+          member_emails: everyone.filter((member) => !member.isGuest).map((member) => member.who),
+          guests: everyone.filter((member) => member.isGuest).map((member) => member.label),
         }),
       })
 
