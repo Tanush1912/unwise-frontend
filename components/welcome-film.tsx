@@ -5,15 +5,16 @@ import { createPortal } from "react-dom"
 import { motion, useReducedMotion } from "framer-motion"
 import { Play, Volume2, VolumeX } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { FILM_HOSTS } from "@/lib/film"
 
-const LARGE = "/film/unwise-film.mp4"
+const LARGE = "unwise-film.mp4"
 /** For phones: a third of the size, and there nobody sees the difference. */
-const SMALL = "/film/unwise-film-small.mp4"
-const POSTER = "/film/unwise-film.jpg"
+const SMALL = "unwise-film-small.mp4"
+const POSTER = "unwise-film.jpg"
 /** The very first picture, so that nothing jumps when it starts. */
-const FIRST = "/film/unwise-film-start.jpg"
+const FIRST = "unwise-film-start.jpg"
 /** This long without a new picture, and it counts as broken. */
-const STUCK_AFTER = 5000
+const STUCK_AFTER = 10000
 /** Turned on this early, the sound is worth beginning again for. */
 const EARLY = 5
 /** When the button in the film is there to be tapped. From here the last picture is Home, where Skip would lie on the menu. */
@@ -34,7 +35,12 @@ export const WelcomeFilm = ({ isWaiting = false, onDone, onCreateGroup }: Welcom
   const isStill = !!useReducedMotion()
   const videoRef = useRef<HTMLVideoElement>(null)
   const boxRef = useRef<HTMLDivElement>(null)
-  const [src, setSrc] = useState(() => (window.innerWidth < 768 ? SMALL : LARGE))
+  // Not every device can open the large one, so the small one comes after it.
+  const [sources] = useState(() => (window.innerWidth < 768 ? [SMALL] : [LARGE, SMALL]).flatMap((name) => FILM_HOSTS.map((host) => ({ host, name }))))
+  const [tried, setTried] = useState(0)
+  const { host, name } = sources[tried]
+  const src = host + name
+  const [isPosterHere, setIsPosterHere] = useState(false)
   /** Browsers only start a film by themselves when it is silent. */
   const [hasSound, setHasSound] = useState(false)
   /** Chosen by hand, it plays even with less motion. */
@@ -153,7 +159,7 @@ export const WelcomeFilm = ({ isWaiting = false, onDone, onCreateGroup }: Welcom
               key={src}
               ref={videoRef}
               src={src}
-              poster={FIRST}
+              poster={host + FIRST}
               muted={!hasSound}
               playsInline
               preload="auto"
@@ -161,8 +167,7 @@ export const WelcomeFilm = ({ isWaiting = false, onDone, onCreateGroup }: Welcom
               disableRemotePlayback
               onTimeUpdate={(event) => setIsAtButton(event.currentTarget.currentTime >= BUTTON_FROM)}
               onEnded={leave}
-              // Not every device can open the large one.
-              onError={() => (src === LARGE ? setSrc(SMALL) : setHasFailed(true))}
+              onError={() => (tried < sources.length - 1 ? setTried(tried + 1) : setHasFailed(true))}
               aria-hidden
               className="h-full w-full object-cover"
             />
@@ -180,7 +185,7 @@ export const WelcomeFilm = ({ isWaiting = false, onDone, onCreateGroup }: Welcom
           </>
         ) : (
           <>
-            <img src={POSTER} alt="" className="h-full w-full object-cover" />
+            <img src={FILM_HOSTS[isPosterHere ? 1 : 0] + POSTER} onError={() => setIsPosterHere(true)} alt="" className="h-full w-full object-cover" />
             <div className="absolute inset-x-0 bottom-0 border-t-4 border-black bg-white px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
               <Button onClick={playByHand} className="h-14 w-full rounded-xl bg-black text-base font-bold text-white hover:bg-gray-800"><Play className="h-5 w-5 fill-current" /> Play the film</Button>
               <button onClick={leave} className="mt-1 h-11 w-full font-bold active:opacity-60">Skip</button>

@@ -1,5 +1,12 @@
 import { pendingInvite } from "@/lib/links"
 
+/**
+ * Where the videos are, in the order to try. The store delivers from close by. The site has the same
+ * files, but reaches many people in India through Singapore, too slowly to play them.
+ * The number goes up whenever a file changes, because phones keep them for a year.
+ */
+export const FILM_HOSTS = [`${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/film/2/`, "/film/"]
+
 const seenKey = (userId: string) => `unwise-film-seen:${userId}`
 const DAY = 24 * 60 * 60 * 1000
 /** Without storage it is at least not shown twice in one visit. */

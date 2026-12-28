@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { ChevronDown } from "lucide-react"
 import { WelcomeFilm } from "@/components/welcome-film"
+import { FILM_HOSTS } from "@/lib/film"
 import { cn } from "@/lib/utils"
 
 interface Topic {
@@ -26,8 +27,9 @@ export const TOPICS: Topic[] = [
 const Clip = ({ file }: { file: string }) => {
   const isStill = !!useReducedMotion()
   const videoRef = useRef<HTMLVideoElement>(null)
-  const [hasFailed, setHasFailed] = useState(false)
-  const src = `/film/${file}`
+  const [tried, setTried] = useState(0)
+  const hasFailed = tried === FILM_HOSTS.length
+  const src = (FILM_HOSTS[tried] ?? "/film/") + file
   const className = "aspect-[9/13] w-full rounded-2xl border-2 border-black bg-[#FFD60A] object-cover"
 
   useEffect(() => {
@@ -36,11 +38,11 @@ const Clip = ({ file }: { file: string }) => {
     video.muted = true
     // Refused in low power mode. The controls are there then.
     video.play().catch((error: DOMException) => { if (error.name !== "AbortError") video.controls = true })
-  }, [isStill])
+  }, [isStill, src])
 
   // The steps below say the same, so the picture is enough.
   if (hasFailed) return <img src={`${src}.jpg`} alt="" className={className} />
-  return <video ref={videoRef} src={`${src}.mp4`} poster={`${src}.jpg`} muted loop playsInline autoPlay={!isStill} controls={isStill} preload="metadata" onError={() => setHasFailed(true)} aria-hidden={!isStill} className={className} />
+  return <video ref={videoRef} src={`${src}.mp4`} poster={`${src}.jpg`} muted loop playsInline autoPlay={!isStill} controls={isStill} preload="metadata" onError={() => setTried(tried + 1)} aria-hidden={!isStill} className={className} />
 }
 
 export const ClipWithSteps = ({ file, steps }: Topic) => (
