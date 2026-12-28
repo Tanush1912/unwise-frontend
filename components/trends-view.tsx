@@ -30,8 +30,10 @@ const dayLabel = (day: string, count: number) => {
 /** What everyone spent as the outline, and this person's share as the filled part. */
 const Columns = ({ bars, picked, onPick }: { bars: { key: string; label: string; name: string; total: number; mine: number }[]; picked: string | null; onPick: (key: string) => void }) => {
   const most = columnLimit(bars.map((bar) => bar.total))
+  // Thick outlines would fill narrow columns, and then everything looks like this person's share.
+  const isNarrow = bars.length > 31
   return (
-    <div className="flex h-[200px] items-stretch gap-0.5 overflow-x-auto border-b-2 border-black px-4 [scrollbar-width:none]">
+    <div className="flex h-[200px] items-stretch overflow-x-auto border-b-2 border-black px-5 [scrollbar-width:none]">
       {bars.map((bar) => (
         <button
           key={bar.key}
@@ -40,13 +42,16 @@ const Columns = ({ bars, picked, onPick }: { bars: { key: string; label: string;
           aria-label={bar.name}
           className={cn("flex min-w-0 flex-1 flex-col items-center justify-end transition-opacity", bars.length <= 12 && "min-w-[23px]", picked && picked !== bar.key && "opacity-30")}
         >
+          {/* The line that all columns stand on. Without it, a day that cost this person nothing looks cut off. */}
+          <span className={cn("flex min-h-0 w-full flex-1 items-end justify-center border-b-2 border-black", !isNarrow && "px-px")}>
           {bar.total > 0 && (
-            <span className="relative flex w-full max-w-9 items-end overflow-hidden rounded-t border-2 border-b-0 border-black bg-white transition-[height] duration-300 ease-out motion-reduce:transition-none" style={{ height: `${(Math.min(bar.total, most) / most) * 82}%`, minHeight: 4 }}>
+            <span className={cn("relative flex w-full max-w-9 items-end overflow-hidden border-b-0 border-black bg-white transition-[height] duration-300 ease-out motion-reduce:transition-none", isNarrow ? "rounded-t-[2px] border" : "rounded-t border-2")} style={{ height: `${(Math.min(bar.total, most) / most) * 94}%`, minHeight: 6 }}>
               {bar.total > most && <span className="absolute inset-x-[-4px] top-[18%] h-2 -skew-y-12 border-y-2 border-black bg-white" />}
               <span className={cn("block w-full bg-black", picked === bar.key && "bg-[#FFD60A]")} style={{ height: `${(bar.mine / bar.total) * 100}%` }} />
             </span>
           )}
-          <span className="h-6 pt-1 text-xs font-bold whitespace-nowrap text-[#666]">{bar.label}</span>
+          </span>
+          <span className="h-6 shrink-0 pt-1 text-xs font-bold whitespace-nowrap text-[#666]">{bar.label}</span>
         </button>
       ))}
     </div>
@@ -92,6 +97,9 @@ export const TrendsView = ({ groupId, expenses, currency, currentUserId }: Trend
       mine: add(own, (b) => b.mine),
     }
   })
+  // The first day says when it began, unless the next number would run into it.
+  const nextLabel = bars.findIndex((bar) => bar.label)
+  if (keys[0].length === 10 && nextLabel >= (keys.length > 31 ? 5 : 2)) bars[0].label = String(Number(keys[0].slice(8)))
   const pick = (key: string) => (key.length === 7 ? setMonth(key) : setDay(day === key ? null : key))
 
   const ranked = rank(period, (b) => b.category, (b) => b.mine)
