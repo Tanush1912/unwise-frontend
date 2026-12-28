@@ -14,7 +14,7 @@ interface Topic {
   steps: string[]
 }
 
-const TOPICS: Topic[] = [
+export const TOPICS: Topic[] = [
   { file: "say-who-had-what", title: "Say who had what", steps: ["Scan a receipt", "Tap Say who had what", "Say names and items, then tap Stop"] },
   { file: "live-tab", title: "Order together", steps: ["In a new bill, tap Start a live tab", "Tap Open the tab", "Everyone taps what they order", "Tap Get the bill at the end"] },
   { file: "invite-without-account", title: "Invite someone without an account", steps: ["In the group's settings, tap Add a guest", "Back in the group, tap the code at the top", "Tap Share link", "They open it and tap their name"] },
@@ -43,6 +43,20 @@ const Clip = ({ file }: { file: string }) => {
   return <video ref={videoRef} src={`${src}.mp4`} poster={`${src}.jpg`} muted loop playsInline autoPlay={!isStill} controls={isStill} preload="metadata" onError={() => setHasFailed(true)} aria-hidden={!isStill} className={className} />
 }
 
+export const ClipWithSteps = ({ file, steps }: Topic) => (
+  <div className="mx-auto max-w-xs pb-5">
+    <Clip file={file} />
+    <ol className="mt-4 space-y-2">
+      {steps.map((step, i) => (
+        <li key={step} className="flex gap-3 font-medium">
+          <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black text-xs font-black text-white">{i + 1}</span>
+          {step}
+        </li>
+      ))}
+    </ol>
+  </div>
+)
+
 /** For the settings. A question opens under itself, one at a time. */
 export const HelpClips = () => {
   const isStill = useReducedMotion()
@@ -53,7 +67,8 @@ export const HelpClips = () => {
     <section>
       <h2 className="text-lg font-black tracking-tight">Help</h2>
       <ul className="mt-2 divide-y-2 divide-black border-y-2 border-black">
-        {TOPICS.map(({ file, title, steps }) => {
+        {TOPICS.map((topic) => {
+          const { file, title } = topic
           const isOpen = open === file
           return (
             <li key={file}>
@@ -70,17 +85,7 @@ export const HelpClips = () => {
                     exit={{ height: 0, opacity: 0 }}
                     transition={{ duration: isStill ? 0 : 0.25, ease: [0.23, 1, 0.32, 1] }}
                   >
-                    <div className="mx-auto max-w-xs pb-5">
-                      <Clip file={file} />
-                      <ol className="mt-4 space-y-2">
-                        {steps.map((step, i) => (
-                          <li key={step} className="flex gap-3 font-medium">
-                            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black text-xs font-black text-white">{i + 1}</span>
-                            {step}
-                          </li>
-                        ))}
-                      </ol>
-                    </div>
+                    <ClipWithSteps {...topic} />
                   </motion.div>
                 )}
               </AnimatePresence>

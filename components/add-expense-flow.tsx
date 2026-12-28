@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
+import { ClipHint } from "@/components/clip-hint"
 import { Button } from "@/components/ui/button"
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
 import {
@@ -774,6 +775,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             <span className="h-2.5 w-2.5 rounded-full bg-red-500" /> Out together? Start a live tab
           </button>
         )}
+        {currency !== defaultCurrency
+          ? <ClipHint key="currencies" file="several-currencies" />
+          : !expenseId && !tab && !suggestion && !isItemized && <ClipHint key="tab" file="live-tab" isUseful={/\b(dinner|lunch|brunch|restaurant|pizza|drinks|bar|pub|cafe|café)\b/i.test(description)} />}
       </div>
 
       {/* Date & Toolbar Row (Splitwise Style) */}

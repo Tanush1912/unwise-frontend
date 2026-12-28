@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
+import { ClipHint } from "@/components/clip-hint"
 import { Button } from "@/components/ui/button"
 import { Camera, X } from "lucide-react"
 import { Card } from "@/components/ui/card"
@@ -141,6 +142,8 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         onChange={handleFileSelect}
         className="hidden"
       />
+
+      {!preview && <ClipHint file="scan-a-receipt" />}
 
       {preview ? (
         <Card className="relative border-2 border-black">

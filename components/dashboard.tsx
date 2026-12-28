@@ -136,9 +136,10 @@ export const Dashboard = () => {
             <div className="w-24 h-24 bg-white border-4 border-black rounded-[40px] flex items-center justify-center mx-auto mb-8 shadow-[12px_12px_0px_0px_rgba(0,0,0,1)] rotate-3">
               <Plus className="h-12 w-12 text-black" />
             </div>
-            <h2 className="text-4xl font-black mb-4 tracking-tighter italic uppercase">Welcome to Unwise</h2>
+            <h2 className="text-4xl font-black mb-4 tracking-tighter italic uppercase">Your turn.</h2>
             <p className="text-lg font-bold text-[#757575] mb-10 max-w-sm mx-auto leading-tight italic uppercase">
-              You are all settled up! Create a group or add an expense to get started with the chaos.
+              {/* The same lines as in the last picture of the film. */}
+              Start with a group.<br />Your friends don&apos;t even<br />need an account.
             </p>
             <div className="space-y-4 max-w-xs mx-auto">
               <Button

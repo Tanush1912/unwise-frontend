@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { ClipHint } from "@/components/clip-hint"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -349,6 +350,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           </div>
 
           <TabsContent value="list" className="mt-0">
+            <ClipHint file="invite-without-account" isUseful={expenses.length === 0} className="px-4 pt-4" />
             {searchQuery && matches.length === 0 ? <NothingFound query={searchQuery} onClear={() => setSearchQuery("")} /> : <ExpenseListView
               expenses={filteredExpenses}
               foundItems={foundItems}

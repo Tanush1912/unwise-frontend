@@ -63,7 +63,7 @@ function HomeContent() {
       <Dashboard />
       <BottomNav />
       {!isFilmDone && shouldSeeFilm(user) && (
-        <WelcomeFilm isWaiting={filmWaits.get()} onDone={() => { markFilmSeen(user.id); setIsFilmDone(true) }} />
+        <WelcomeFilm isWaiting={filmWaits.get()} onDone={() => { markFilmSeen(user.id); setIsFilmDone(true) }} onCreateGroup={() => { markFilmSeen(user.id); router.push("/groups/create") }} />
       )}
     </main>
   )

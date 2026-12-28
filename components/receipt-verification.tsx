@@ -8,6 +8,7 @@ import { Adjustment } from "@/lib/bill"
 import { CurrencySelect } from "@/components/currency-select"
 import { VoiceAssignButton } from "@/components/voice-assign-button"
 import { formatMoney, formatSigned, MAX_AMOUNT, typedMoney } from "@/lib/currency"
+import { ClipHint } from "@/components/clip-hint"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -109,6 +110,7 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
 
   return (
     <div className="space-y-4">
+      <ClipHint file="say-who-had-what" />
       <VoiceAssignButton groupId={groupId} items={receiptItems} onAssigned={handleVoiceAssigned} />
 
       <div className="space-y-3">
