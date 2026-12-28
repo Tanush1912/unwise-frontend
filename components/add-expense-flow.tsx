@@ -710,7 +710,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       </header>
 
       {/* What is being saved cannot change any more. */}
-      <div inert={isSaving} className="flex-1 flex flex-col justify-center px-6 space-y-8 max-w-md mx-auto w-full pb-32">
+      <div inert={isSaving} className="flex-1 flex flex-col justify-center px-6 space-y-8 max-w-md mx-auto w-full pb-40">
         {/* Description Field */}
         <div className="flex items-center gap-4">
           <div className="h-12 w-12 border-2 border-black rounded-xl flex items-center justify-center bg-white shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] shrink-0">
@@ -781,6 +781,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       </div>
 
       {/* Date & Toolbar Row (Splitwise Style) */}
+      {/* What scrolls by must not show between the bars. */}
+      <div aria-hidden className="fixed inset-x-0 bottom-0 z-10 h-[184px] bg-white" />
       <div inert={isSaving} className="fixed bottom-[184px] left-0 right-0 px-4 py-2 bg-white flex items-center justify-between border-t border-gray-100 z-20">
         <Popover>
           <PopoverTrigger asChild>
