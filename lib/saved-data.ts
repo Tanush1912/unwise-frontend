@@ -1,4 +1,5 @@
 import { dehydrate, DehydratedState, hydrate, QueryClient } from "@tanstack/react-query"
+import { ApiError } from "@/lib/api-error"
 import { deviceStore } from "@/lib/device-store"
 import { drafts } from "@/lib/draft"
 import { ticketsPrefix } from "@/lib/ticket-files"
@@ -42,8 +43,9 @@ export const keepData = (client: QueryClient, userId: string) => {
     timer = undefined
     const state = dehydrate(client, {
       shouldDehydrateMutation: () => false,
-      // Also when asking again failed: what was known before is still worth having.
-      shouldDehydrateQuery: ({ queryKey, state }) => state.data !== undefined && KEPT.includes(String(queryKey[0])) && queryKey[2] !== "tab",
+      // Also when asking again failed: what was known before is still worth having, unless the server says that it is
+      // gone or not for this person any more.
+      shouldDehydrateQuery: ({ queryKey, state }) => state.data !== undefined && !(state.error instanceof ApiError && [403, 404].includes(state.error.status ?? 0)) && KEPT.includes(String(queryKey[0])) && queryKey[2] !== "tab",
     })
     state.queries.forEach((query) => { query.state = { ...query.state, status: "success", error: null, fetchFailureReason: null, fetchStatus: "idle" } })
     deviceStore.set(keyOf(userId), { format: FORMAT, savedAt: Date.now(), state } satisfies Saved).catch(() => {})
