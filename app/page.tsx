@@ -7,15 +7,18 @@ import { Dashboard } from "@/components/dashboard"
 import { BottomNav } from "@/components/bottom-nav"
 import { useAuth } from "@/contexts/auth-context"
 import { useRouter, useSearchParams } from "next/navigation"
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { supabase } from "@/lib/supabase"
 import { DashboardLoading } from "@/components/dashboard-loading"
+import { WelcomeFilm } from "@/components/welcome-film"
+import { filmWaits, markFilmSeen, shouldSeeFilm } from "@/lib/film"
 
 function HomeContent() {
   const { user, loading } = useAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
+  const [isFilmDone, setIsFilmDone] = useState(false)
 
   useEffect(() => {
     const handleOAuthCallback = async () => {
@@ -59,6 +62,9 @@ function HomeContent() {
     <main className="min-h-screen pb-24">
       <Dashboard />
       <BottomNav />
+      {!isFilmDone && shouldSeeFilm(user) && (
+        <WelcomeFilm isWaiting={filmWaits.get()} onDone={() => { markFilmSeen(user.id); setIsFilmDone(true) }} />
+      )}
     </main>
   )
 }

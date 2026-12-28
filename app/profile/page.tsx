@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/dialog"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { MySpending } from "@/components/my-spending"
+import { HelpClips } from "@/components/help-clips"
 import { Owl } from "@/components/owl"
 import { initialsOf } from "@/lib/names"
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
@@ -205,9 +206,10 @@ export default function ProfilePage() {
 
             <Drawer open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
                 <DrawerContent aria-describedby={undefined}>
-                    <div className="mx-auto w-full max-w-md px-6 pt-4 pb-10">
+                    <div className="mx-auto w-full max-w-md overflow-y-auto px-6 pt-4 pb-10">
                         <DrawerTitle className="text-2xl font-black tracking-tight">Settings</DrawerTitle>
                         <div className="space-y-4 pt-4">
+                            <HelpClips />
 
                             <Button
                                 onClick={handleResetPassword}

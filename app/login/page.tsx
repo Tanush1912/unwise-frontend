@@ -14,6 +14,7 @@ import { Owl } from "@/components/owl"
 import { InstallGuide } from "@/components/install-guide"
 import { useSharedGroup } from "@/hooks/use-links"
 import { pendingInvite } from "@/lib/links"
+import { filmWaits } from "@/lib/film"
 import { detectInstallWay, InstallWay, skipInstall } from "@/lib/install"
 
 export default function LoginPage() {
@@ -49,6 +50,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setIsLoading(true)
+    filmWaits.set()
 
     try {
       if (isSignUp) {
