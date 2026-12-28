@@ -68,6 +68,14 @@ export const changesBetween = (before: BillVersion, after: BillVersion, nameOf: 
   const is = (amount: number) => formatMoney(amount, after.currency)
   const day = (date: string) => format(parseISO(date), "d MMM yyyy")
 
+  // One amount from one person to another: nobody has a share of it.
+  if (before.category !== "EXPENSE" && after.category !== "EXPENSE") {
+    compare("Amount", was(before.amount), is(after.amount))
+    compare("Date", day(before.date), day(after.date))
+    compare("From", before.payers.map((p) => nameOf(p.user_id)).join(", "), after.payers.map((p) => nameOf(p.user_id)).join(", "))
+    compare("To", before.splits.map((s) => nameOf(s.user_id)).join(", "), after.splits.map((s) => nameOf(s.user_id)).join(", "))
+    return changes
+  }
   compare("Name", before.description, after.description)
   compare("Total", was(before.amount), is(after.amount))
   compare("Date", day(before.date), day(after.date))

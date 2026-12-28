@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
-import { currencySymbol, formatMoney } from "@/lib/currency"
+import { currencySymbol, formatMoney, typedMoney, LONG_AMOUNT, fitMoney } from "@/lib/currency"
 import { Amounts } from "@/lib/split"
 import { Input } from "@/components/ui/input"
 import { X, Check } from "lucide-react"
@@ -36,7 +36,7 @@ export const PaidByDrawer = ({
     if (!isOpen) return
     setMode(typeof selectedPayer === "string" ? "single" : "multiple")
     setMultiplePayers(typeof selectedPayer === "string" ? {} : Object.fromEntries(
-      Object.entries(selectedPayer).map(([id, amount]) => [id, amount.toFixed(2)])
+      Object.entries(selectedPayer).map(([id, amount]) => [id, Number.isInteger(amount) ? String(amount) : amount.toFixed(2)])
     ))
   }, [isOpen])
 
@@ -49,12 +49,7 @@ export const PaidByDrawer = ({
   }
 
   const handleMultipleAmountChange = (payer: string, amount: string) => {
-    const sanitized = amount.replace(/[^0-9.]/g, "")
-    const parts = sanitized.split(".")
-    if (parts.length > 2) return
-    if (parts[1] && parts[1].length > 2) return
-
-    setMultiplePayers({ ...multiplePayers, [payer]: sanitized })
+    setMultiplePayers({ ...multiplePayers, [payer]: typedMoney(amount, multiplePayers[payer] ?? "", currency) })
   }
 
   const handleMultipleSave = () => {
@@ -82,7 +77,7 @@ export const PaidByDrawer = ({
             )}
             <h2 className="text-xl font-bold">Who paid?</h2>
           </div>
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8 rounded-full">
+          <Button aria-label="Close" variant="ghost" size="icon" onClick={onClose} className="h-8 w-8 rounded-full">
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -139,7 +134,7 @@ export const PaidByDrawer = ({
                       className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
                     >
                       <label className="min-w-0 flex-1 basis-28 font-bold text-lg [overflow-wrap:anywhere]">{member.name}</label>
-                      <div className="relative w-48 shrink-0">
+                      <div className={cn("relative shrink-0", (multiplePayers[member.id]?.length ?? 0) > LONG_AMOUNT ? "w-full" : "w-48")}>
                         <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">{currencySymbol(currency).trim()}</span>
                         <Input
                           type="text"
@@ -155,7 +150,7 @@ export const PaidByDrawer = ({
                 {totalAmount > 0 && (
                   <div className="flex flex-wrap justify-between items-center gap-x-3 p-4 bg-black text-white rounded-xl">
                     <span className="font-bold opacity-80">Remaining:</span>
-                    <span className={cn("font-black text-2xl", remaining === 0 ? "text-green-400" : "text-orange-400")}>
+                    <span className={cn("ml-auto font-black", remaining === 0 ? "text-green-400" : "text-orange-400")} style={fitMoney([`-${formatMoney(remaining, currency)}`], 24, "9rem")}>
                       {remaining < 0 && "-"}{formatMoney(remaining, currency)}
                     </span>
                   </div>

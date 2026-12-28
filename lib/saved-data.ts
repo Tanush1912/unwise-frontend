@@ -1,5 +1,4 @@
 import { dehydrate, DehydratedState, hydrate, QueryClient } from "@tanstack/react-query"
-import { lastChange } from "@/lib/last-change"
 import { deviceStore } from "@/lib/device-store"
 import { drafts } from "@/lib/draft"
 import { ticketsPrefix } from "@/lib/ticket-files"
@@ -26,12 +25,9 @@ export const restoreData = async (client: QueryClient, userId: string) => {
     const saved = await deviceStore.get<Saved>(keyOf(userId))
     if (saved?.format === FORMAT && Date.now() - saved.savedAt < KEEP_FOR) {
       hydrate(client, saved.state)
-      // Saving something and closing the app right away leaves what was stored a moment before. It is still shown,
-      // but asked for again.
-      // A version of the app from before this was noted can have changed anything until now.
-      if (!lastChange.get()) lastChange.set()
-      const changed = lastChange.get()
-      client.invalidateQueries({ predicate: (query) => query.state.dataUpdatedAt <= changed, refetchType: "none" })
+      // Shown at once, and asked for again: others can have changed anything since, and so can this person right
+      // before closing the app.
+      client.invalidateQueries({ refetchType: "none" })
     }
   } catch {
     // Private windows can refuse storage. Everything is loaded instead.

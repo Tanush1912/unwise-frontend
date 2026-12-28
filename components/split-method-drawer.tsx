@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { currencySymbol, formatMoney } from "@/lib/currency"
+import { currencySymbol, formatMoney, typedMoney, LONG_AMOUNT, fitMoney } from "@/lib/currency"
 import { useSetDefaultSplit } from "@/hooks/use-groups"
 import { Amounts, DefaultSplit, fromDefaultSplit, isSameDefault, Split, SplitMethod, splitShares, sumAmounts, toDefaultSplit } from "@/lib/split"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -30,12 +30,6 @@ const toText = (amounts: Amounts) =>
 
 const toNumbers = (texts: Record<string, string>): Amounts =>
   Object.fromEntries(Object.entries(texts).map(([id, text]) => [id, parseFloat(text) || 0] as const).filter(([, n]) => n > 0))
-
-/** Null when the text is not a number with at most two decimals. */
-const cleanDecimal = (text: string) => {
-  const cleaned = text.replace(/[^0-9.]/g, "")
-  return /^\d*\.?\d{0,2}$/.test(cleaned) ? cleaned : null
-}
 
 export const SplitMethodDrawer = ({
   isOpen,
@@ -80,13 +74,12 @@ export const SplitMethodDrawer = ({
     setEqualIds(checked ? [...equalIds, id] : equalIds.filter((other) => other !== id))
 
   const handleExactAmountChange = (id: string, value: string) => {
-    const cleaned = cleanDecimal(value)
-    if (cleaned !== null) setExactAmounts({ ...exactAmounts, [id]: cleaned })
+    setExactAmounts({ ...exactAmounts, [id]: typedMoney(value, exactAmounts[id] ?? "", currency) })
   }
 
   const handlePercentageChange = (id: string, value: string) => {
-    const cleaned = cleanDecimal(value)
-    if (cleaned !== null && (parseFloat(cleaned) || 0) <= 100) setPercentages({ ...percentages, [id]: cleaned })
+    const cleaned = typedMoney(value, percentages[id] ?? "", currency, 2)
+    if ((parseFloat(cleaned) || 0) <= 100) setPercentages({ ...percentages, [id]: cleaned })
   }
 
   const totalParts = sumAmounts(partsOf)
@@ -133,13 +126,13 @@ export const SplitMethodDrawer = ({
       >
         <div className="flex items-center justify-between px-4 py-3 border-b-2 border-black shrink-0">
           <h2 className="text-xl font-bold">How to split?</h2>
-          <Button variant="ghost" size="icon" onClick={onClose} className="h-8 w-8 rounded-full">
+          <Button aria-label="Close" variant="ghost" size="icon" onClick={onClose} className="h-8 w-8 rounded-full">
             <X className="h-4 w-4" />
           </Button>
         </div>
 
         <div className="flex border-b-2 border-black bg-white z-10 shrink-0">
-          <button
+          <button aria-label="Equally"
             onClick={() => setMethod("equally")}
             className={cn(
               "flex-1 py-3 font-black text-xl border-r-2 border-black transition-all",
@@ -148,7 +141,7 @@ export const SplitMethodDrawer = ({
           >
             =
           </button>
-          <button
+          <button aria-label="Exact amounts"
             onClick={() => setMethod("exact")}
             className={cn(
               "flex-1 py-3 font-black text-xl border-r-2 border-black transition-all",
@@ -157,7 +150,7 @@ export const SplitMethodDrawer = ({
           >
             1.23
           </button>
-          <button
+          <button aria-label="Percentages"
             onClick={() => setMethod("percentage")}
             className={cn(
               "flex-1 py-3 font-black text-xl border-r-2 border-black transition-all",
@@ -166,7 +159,7 @@ export const SplitMethodDrawer = ({
           >
             %
           </button>
-          <button
+          <button aria-label="Shares"
             onClick={() => setMethod("shares")}
             className={cn(
               "flex-1 py-3 font-black text-xl transition-all",
@@ -217,7 +210,7 @@ export const SplitMethodDrawer = ({
                     className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
                   >
                     <label className="min-w-0 flex-1 basis-28 font-bold text-lg [overflow-wrap:anywhere]">{member.name}</label>
-                    <div className="relative w-48 shrink-0">
+                    <div className={cn("relative shrink-0", (exactAmounts[member.id]?.length ?? 0) > LONG_AMOUNT ? "w-full" : "w-48")}>
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">
                         {currencySymbol(currency).trim()}
                       </span>
@@ -235,7 +228,7 @@ export const SplitMethodDrawer = ({
                 <div className="mt-8 p-6 bg-black text-white border-2 border-black rounded-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.2)]">
                   <div className="flex flex-wrap justify-between items-center gap-x-3 mb-2">
                     <span className="font-bold opacity-80">Total split:</span>
-                    <span className="font-black text-2xl">
+                    <span className="ml-auto font-black" style={fitMoney([formatMoney(exactTotal, currency), formatMoney(totalAmount, currency)], 24, "9rem")}>
                       {formatMoney(exactTotal, currency)} / {formatMoney(totalAmount, currency)}
                     </span>
                   </div>
@@ -243,9 +236,10 @@ export const SplitMethodDrawer = ({
                     <span className="font-bold opacity-80">Remaining:</span>
                     <span
                       className={cn(
-                        "font-black text-2xl",
+                        "ml-auto font-black",
                         Math.abs(exactRemaining) < 0.01 ? "text-green-400" : "text-orange-400"
                       )}
+                      style={fitMoney([`-${formatMoney(exactRemaining, currency)}`], 24, "9rem")}
                     >
                       {exactRemaining < 0 && "-"}{formatMoney(exactRemaining, currency)}
                     </span>

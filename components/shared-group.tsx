@@ -16,7 +16,7 @@ import { TabBar } from "@/components/tab-bar"
 import { useAuth } from "@/contexts/auth-context"
 import { useGroups } from "@/hooks/use-groups"
 import { SharedGroup, useSharedGroup, useSuggest, useClaimItems } from "@/hooks/use-links"
-import { fitMoney, balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, formatSigned } from "@/lib/currency"
+import { fitMoney, balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, formatSigned, typedMoney } from "@/lib/currency"
 import { forViewer, partnerOf, standIn } from "@/lib/couples"
 import { agreedInvite } from "@/lib/links"
 import { cn } from "@/lib/utils"
@@ -111,7 +111,7 @@ const SuggestDrawer = ({ code, group, meId, isOpen, onClose }: { code: string; g
           <Input value={description} onChange={(e) => setDescription(e.target.value)} maxLength={100} placeholder="What was it for?" aria-label="What was it for?" className="h-14 rounded-xl border-2 border-black text-base font-bold" />
           <div className="flex gap-2">
             <CurrencySelect value={currency} onChange={setCurrency} recent={[group.currency]} compact className="!h-14 w-20 shrink-0 rounded-xl border-2 border-black text-base font-bold" />
-            <Input value={amount} onChange={(e) => setAmount(e.target.value)} type="number" inputMode="decimal" step="0.01" min="0" placeholder="0.00" aria-label="Amount" className="h-14 rounded-xl border-2 border-black text-xl font-black" />
+            <Input value={amount} onChange={(e) => setAmount(typedMoney(e.target.value, amount, currency))} type="number" inputMode="decimal" step="0.01" min="0" placeholder="0.00" aria-label="Amount" style={fitMoney([amount], 20, "10rem")} className="h-14 rounded-xl border-2 border-black font-black" />
           </div>
           <fieldset>
             <legend className="mb-2 font-bold">Who paid?</legend>

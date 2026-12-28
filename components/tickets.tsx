@@ -107,7 +107,7 @@ const TicketForm = ({ groupId, members, ticket, pages, name, onDone }: TicketFor
   const save = useSaveTicket(groupId)
   const [title, setTitle] = useState(ticket?.title ?? name ?? "")
   const [day, setDay] = useState(ticket?.day ?? null)
-  const [people, setPeople] = useState(ticket?.people?.filter((id) => members.some((m) => m.id === id)) ?? null)
+  const [people, setPeople] = useState<string[] | null>(ticket ? ticket.people?.filter((id) => members.some((m) => m.id === id)) ?? null : [])
   const [isPicking, setIsPicking] = useState(false)
   // Whoever added it always sees it.
   const others = members.filter((m) => m.id !== (ticket?.user_id ?? user?.id))
@@ -134,13 +134,13 @@ const TicketForm = ({ groupId, members, ticket, pages, name, onDone }: TicketFor
         <fieldset>
           <legend className="mb-2 font-bold">Who can see it?</legend>
           <div className="flex flex-wrap gap-2">
-            <button type="button" aria-pressed={!people} onClick={() => setPeople(people ? null : [])} className={cn(chip, !people && "bg-black text-white")}>Everyone</button>
+            <button type="button" aria-pressed={people?.length === 0} onClick={() => setPeople([])} className={cn(chip, people?.length === 0 && "bg-black text-white")}>Only you</button>
+            <button type="button" aria-pressed={!people} onClick={() => setPeople(null)} className={cn(chip, !people && "bg-black text-white")}>Everyone</button>
             {others.map(({ id, name }) => {
               const isOn = !!people?.includes(id)
               return <button key={id} type="button" aria-pressed={isOn} onClick={() => setPeople(isOn ? people!.filter((p) => p !== id) : [...(people ?? []), id])} className={cn(chip, isOn && "bg-black text-white")}>{name}</button>
             })}
           </div>
-          {people?.length === 0 && <p className="mt-2 font-medium text-[#666]">Only you</p>}
         </fieldset>
       )}
       <Button type="submit" disabled={!title.trim() || save.isPending} className="h-14 w-full rounded-xl bg-black text-base font-bold text-white hover:bg-gray-800">

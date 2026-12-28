@@ -157,6 +157,17 @@ export const WHOLE_UNIT = [
 /** The smallest amount that people can hand over. Nobody can pay 0.33 yen. */
 export const smallestUnit = (total: number, code: string) => (WHOLE_UNIT.includes(code) && Number.isInteger(total) ? 1 : 0.01)
 
+/**
+ * The text of an amount after someone typed. A digit too many is not taken: rounding it later would change the bill
+ * without a word, and nobody can pay half a yen. Deleting always works, also in amounts from before this.
+ */
+export const typedMoney = (text: string, before: string, code: string, digits = WHOLE_UNIT.includes(code) ? 0 : 2) => {
+  if (/e/i.test(text)) return before
+  // "12,5" is how half of Europe writes it, and "1,234" is a thousand.
+  const cleaned = (text.includes(".") ? text : text.replace(/,(\d{0,2})$/, ".$1")).replace(/[^0-9.]/g, "")
+  return cleaned.length < before.length || (digits === 0 ? /^\d*$/ : new RegExp(`^\\d*\\.?\\d{0,${digits}}$`)).test(cleaned) ? cleaned : before
+}
+
 export const DEFAULT_CURRENCY = "INR"
 
 /** High enough for everyday amounts in rupiah or dong. */
@@ -217,6 +228,9 @@ export const balancesFromDebts = (debts: Debt[], userId: string) =>
 export const joinMoney = (amounts: CurrencyAmount[], emptyCurrency: string, decimals = 2) =>
   amounts.map(({ currency, amount }) => formatMoney(amount, currency, decimals)).join(" + ") ||
   formatMoney(0, emptyCurrency, decimals)
+
+/** How long an amount can be before its field needs a line of its own. */
+export const LONG_AMOUNT = 9
 
 /** The font size at which the longest of these fits on one line. A cut off amount reads as another amount. */
 export const fitMoney = (texts: string[], largest: number, margins = "7rem") => ({

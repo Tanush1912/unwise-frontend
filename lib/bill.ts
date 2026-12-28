@@ -66,6 +66,12 @@ export const withoutIncluded = (items: ReceiptItem[], adjustments: Adjustment[],
   return readings.reduce((best, other) => (distance(other) < distance(best) - 0.005 ? other : best))
 }
 
+/** For a new scan. When no reading explains the total, everything that is printed stays, and the gap is shown as unexplained. */
+export const readingFor = (items: ReceiptItem[], printed: Adjustment[], total: number, currency: string) => {
+  const reading = withoutIncluded(items, printed, total)
+  return isRounding(workOutBill(items, reading).sum - total, total, currency) ? reading : printed
+}
+
 /** For bills from before discounts and taxes had their own items. */
 export const adjustmentsFromTaxes = ({ tax, cgst, sgst, serviceCharge }: { tax: number; cgst: number; sgst: number; serviceCharge: number }): Adjustment[] =>
   ([

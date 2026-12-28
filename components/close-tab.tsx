@@ -19,7 +19,7 @@ import { Owl } from "@/components/owl"
 import { ReceiptUpload } from "@/components/receipt-upload"
 import { GroupDetails } from "@/hooks/use-groups"
 import { matchTab, TabTile, useCloseTab } from "@/hooks/use-tab"
-import { currencySymbol, formatMoney, formatSigned, MAX_AMOUNT } from "@/lib/currency"
+import { currencySymbol, formatMoney, formatSigned, MAX_AMOUNT, typedMoney, LONG_AMOUNT } from "@/lib/currency"
 import { BillLine, dishOf, peopleOn, tabItems, tileTotal } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
 import { useExpenseStore } from "@/store/expense-store"
@@ -187,24 +187,24 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
         {header("What did one cost?", () => setStep("start"))}
         <ul className="mx-auto max-w-2xl divide-y-2 divide-black border-b-2 border-black">
           {tiles.map((tile) => (
-            <li key={tile.id} className="flex items-center gap-3 px-4 py-3">
+            <li key={tile.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
               <span className="text-3xl">{tile.emoji}</span>
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-0 basis-28">
                 <p className="text-lg leading-tight font-black line-clamp-2 [overflow-wrap:anywhere]">{tile.name}</p>
                 {tileTotal(tile) === 1 ? <p className="text-sm font-bold text-muted-foreground">×1{peopleOn(tile) > 1 && `, shared by ${peopleOn(tile)}`}</p> : counter(tile)}
                 {orderedOf(tile) < tileTotal(tile) && <p className="text-sm font-bold text-muted-foreground">shared by {peopleOn(tile)}</p>}
               </div>
-              <label className="flex items-center gap-2">
+              <label className="ml-auto flex items-center gap-2">
                 <span className="font-black">{currencySymbol(currency)}</span>
                 <Input
                   id={`price-${tile.id}`}
                   type="text"
                   inputMode="decimal"
                   value={prices[tile.id] ?? ""}
-                  onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && setPrices({ ...prices, [tile.id]: e.target.value })}
+                  onChange={(e) => setPrices({ ...prices, [tile.id]: typedMoney(e.target.value, prices[tile.id] ?? "", currency) })}
                   placeholder="0"
                   aria-label={`Price of one ${tile.name}`}
-                  className={cn("w-28 h-12 rounded-xl border-2 border-black text-right font-black", (prices[tile.id]?.length ?? 0) > 8 ? "text-sm md:text-sm" : "text-lg md:text-lg")}
+                  className={cn("h-12 rounded-xl border-2 border-black text-right text-lg md:text-lg font-black", (prices[tile.id]?.length ?? 0) > LONG_AMOUNT - 1 ? "w-52" : "w-28")}
                 />
               </label>
             </li>

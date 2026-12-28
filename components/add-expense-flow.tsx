@@ -33,7 +33,7 @@ import { alsoChangeNext, wait, waitingFor, sendNew } from "@/lib/outbox"
 import { NotOnPhone } from "@/components/connection"
 import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
-import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit } from "@/lib/currency"
+import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit, typedMoney, WHOLE_UNIT, fitMoney } from "@/lib/currency"
 import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill, tooLargeDiscount } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts, personInCredit } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
@@ -46,6 +46,7 @@ import { drafts } from "@/lib/draft"
 import { tellApart } from "@/lib/names"
 import { ItemClaim, useItemClaims } from "@/hooks/use-links"
 import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
+import { lastCurrency } from "@/lib/last-currency"
 
 const METHODS = { equally: "EQUAL", exact: "EXACT_AMOUNT", percentage: "PERCENTAGE", shares: "SHARES" } as const
 
@@ -64,29 +65,6 @@ const loadSplit = (expense: SavedExpense): Split => {
     return { ...EQUAL_SPLIT, ids: splits.map((s) => s.user_id) }
   }
   return { ...EQUAL_SPLIT, method: "exact", amounts }
-}
-
-/**
- * The currency this person last picked in a group, so that a week in Thailand does not mean
- * picking baht every time. Forgotten once the group's default changes.
- */
-const lastCurrency = {
-  key: (groupId: string) => `unwise-currency:${groupId}`,
-  get: (groupId: string, groupDefault: string) => {
-    try {
-      const [code, savedDefault] = (localStorage.getItem(lastCurrency.key(groupId)) ?? "").split("|")
-      return code && savedDefault === groupDefault ? code : null
-    } catch {
-      return null
-    }
-  },
-  set: (groupId: string, code: string, groupDefault: string) => {
-    try {
-      localStorage.setItem(lastCurrency.key(groupId), `${code}|${groupDefault}`)
-    } catch {
-      // Private windows can refuse storage. The default is used instead.
-    }
-  },
 }
 
 interface AddExpenseFlowProps {
@@ -461,9 +439,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       return
     }
 
-    if (!isUntouched && smallestUnit(total, currency) === 1 && [...Object.values(paid), ...Object.values(shares)].some((amount) => !Number.isInteger(amount))) {
+    if (!isUntouched && WHOLE_UNIT.includes(currency) && [total, ...Object.values(paid), ...Object.values(shares)].some((amount) => !Number.isInteger(amount))) {
       toast.error(`Use whole amounts, like ${formatMoney(Math.ceil(total / 2), currency)}`)
-      if (Object.values(shares).every(Number.isInteger)) setIsPaidByOpen(true)
+      if (!Number.isInteger(total)) setIsReceiptOpen(false)
+      else if (Object.values(shares).every(Number.isInteger)) setIsPaidByOpen(true)
       else openSplit()
       return
     }
@@ -560,8 +539,6 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
       // Two people can save the same tab or suggestion. The first one counts.
       const saved = await response.json() as SavedExpense
-      if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
-      else toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // The expense is saved either way, and the place can still be added later.
       if (place && !expenseId) await saveMemory(saved.id, { place, only_first: true }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
@@ -570,6 +547,10 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (claimRef.current) dismissClaim.mutate(claimRef.current)
       if (repeat) await repeatBill(saved.id, repeat).catch(() => toast.error("The bill is saved, but it does not repeat. Try again from its menu."))
       await invalidateBalances(queryClient)
+      // The page of the bill still has the old numbers. Without them it shows the group's list, which is new by now.
+      if (expenseId) queryClient.removeQueries({ queryKey: ["expense", expenseId], type: "inactive" })
+      if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
+      else toast.success(expenseId ? "Expense updated!" : "Expense added!")
       if (savedExpense?.recurring_id && looksDifferent) {
         const repeating = recurring ?? await queryClient.fetchQuery(recurringQuery(internalGroupId)).catch(() => [])
         if (repeating.some((r) => r.id === savedExpense.recurring_id)) return setIsAskingNext(true)
@@ -626,7 +607,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       >
         <header className="sticky top-0 z-40 bg-white border-b-2 border-black">
           <div className="flex items-center px-4 py-3">
-            <Button
+            <Button aria-label="Close"
               variant="ghost"
               size="icon"
               onClick={() => router.back()}
@@ -676,7 +657,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       <header className="sticky top-0 z-40 bg-white border-b-2 border-black">
         <div className="flex flex-col px-4 py-3 gap-2">
           <div className="flex items-center justify-between">
-            <Button
+            <Button aria-label="Close"
               variant="ghost"
               size="icon"
               onClick={() => router.back()}
@@ -756,10 +737,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               type="number"
               placeholder="0.00"
               value={amount}
-              onChange={(e) => handleAmountChange(e.target.value)}
+              onChange={(e) => handleAmountChange(typedMoney(e.target.value, amount, currency))}
               step="0.01"
               min="0"
-              className="w-full bg-transparent border-0 focus:outline-none focus:ring-0 text-2xl font-black placeholder:text-gray-300"
+              style={fitMoney([amount], 24, "9rem")}
+              className="w-full bg-transparent border-0 focus:outline-none focus:ring-0 font-black placeholder:text-gray-300"
             />
           </div>
         </div>
@@ -893,7 +875,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           <DrawerHeader className="relative">
             <DrawerTitle className="text-2xl font-bold">{tab ? "Check the split" : "Scan Receipt"}</DrawerTitle>
             {receiptStep !== "upload" && (
-              <Button
+              <Button aria-label="Close"
                 variant="ghost"
                 size="icon"
                 onClick={() => setShowCloseConfirm(true)}

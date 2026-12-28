@@ -179,7 +179,46 @@ const tripTxs: DemoTx[] = [
   }),
 ]
 
-const store = {
+type DemoPerson = typeof ME & { is_placeholder?: boolean }
+interface DemoGroup {
+  id: string
+  name: string
+  type?: string
+  default_currency: string
+  members: DemoPerson[]
+  readonly debts: Debt[]
+  transactions: DemoTx[]
+}
+
+const people: DemoPerson[] = [ME, MAYA, ARJUN, SOFIA]
+const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "Someone"
+
+const addGuest = (name: string) => {
+  const guest = { id: `u-${crypto.randomUUID()}`, name, email: "", is_placeholder: true }
+  people.push(guest)
+  return guest
+}
+
+const NEEDS_ACCOUNT = "This needs an account."
+
+/** Puts the amounts of the form into a bill of the demo. */
+const fill = (tx: DemoTx, body: { description?: string; total_amount: number; currency?: string; date?: string; type?: string; splits: { user_id: string; amount: number }[]; payers: { user_id: string; amount_paid: number }[] }) => {
+  const paid = body.payers.find((p) => p.user_id === ME.id)?.amount_paid ?? 0
+  const share = body.splits.find((p) => p.user_id === ME.id)?.amount ?? 0
+  const net = Math.round((paid - share) * 100) / 100
+  Object.assign(tx, {
+    description: body.description ?? tx.description, total_amount: body.total_amount, currency: body.currency ?? tx.currency,
+    ...(body.date && { date: body.date.slice(0, 10), date_iso: body.date }),
+    splits: body.splits.map((p) => ({ ...p, user_name: nameOf(p.user_id) })),
+    payers: body.payers.map((p) => ({ ...p, user_name: nameOf(p.user_id) })),
+    paid_by_user: { id: body.payers[0].user_id, name: nameOf(body.payers[0].user_id), email: "" },
+    user_share: share, user_net_amount: net, user_is_owed: net > 0, user_is_lent: net > 0, user_is_payer: paid > 0,
+    user_is_recipient: tx.type === "PAYMENT" && share > 0,
+  })
+  return tx
+}
+
+const store: { groups: DemoGroup[] } = {
   groups: [
     {
       id: "g-flat",
@@ -202,7 +241,6 @@ const store = {
 
 /** Worked out from the bills, so that every screen agrees. */
 function demoDebts(transactions: DemoTx[]): Debt[] {
-  const names = new Map([ME, MAYA, ARJUN, SOFIA].map((u) => [u.id, u.name]))
   return [...new Set(transactions.map((t) => t.currency))].flatMap((currency) => {
     const cents = new Map<string, number>()
     const change = (id: string, amount: number) => cents.set(id, (cents.get(id) ?? 0) + Math.round(amount * 100))
@@ -219,7 +257,7 @@ function demoDebts(transactions: DemoTx[]): Debt[] {
       if (amount <= 0) return debts
       cents.set(from, owes + amount)
       cents.set(to, gets - amount)
-      debts.push({ from_user: { id: from, name: names.get(from) ?? from }, to_user: { id: to, name: names.get(to) ?? to }, amount: amount / 100, currency })
+      debts.push({ from_user: { id: from, name: nameOf(from) }, to_user: { id: to, name: nameOf(to) }, amount: amount / 100, currency })
     }
   })
 }
@@ -346,6 +384,17 @@ export async function resolveDemoRequest(
     )
   }
 
+  if (path === "/groups" && method === "POST") {
+    const body = JSON.parse(String(options.body))
+    if (body.member_emails?.length) return json({ error: "Inviting someone by email needs an account. A name works here." }, 400)
+    const group: DemoGroup = {
+      id: `g-${crypto.randomUUID()}`, name: body.name, type: body.type, default_currency: body.currency,
+      members: [ME, ...(body.guests ?? []).map(addGuest)], get debts() { return demoDebts(this.transactions) }, transactions: [],
+    }
+    store.groups.unshift(group)
+    return json({ id: group.id, name: group.name }, 201)
+  }
+
   if (path === "/dashboard") {
     return json({
       user: { id: ME.id, name: ME.name },
@@ -390,6 +439,35 @@ export async function resolveDemoRequest(
       const { transactions: _t, debts: _d, ...g } = group
       return json(g)
     }
+    if (!sub && method === "DELETE") {
+      store.groups = store.groups.filter((g) => g !== group)
+      return json({ success: true })
+    }
+    if (!sub) {
+      const { name, type } = JSON.parse(String(options.body))
+      Object.assign(group, { ...(name && { name }), ...(type && { type }) })
+      return json({ success: true })
+    }
+    if (sub === "placeholders") {
+      group.members.push(addGuest(JSON.parse(String(options.body)).name))
+      return json({ success: true })
+    }
+    if (sub === "settle") {
+      const { payments, payer_id, receiver_id, amount, currency } = JSON.parse(String(options.body))
+      for (const p of payments ?? [{ from_user_id: payer_id, to_user_id: receiver_id, amount, currency }]) {
+        const tx = makeTx({ description: `Payment from ${nameOf(p.from_user_id)} to ${nameOf(p.to_user_id)}`, amount: p.amount, paidBy: ME, splitWith: [ME], when: new Date().toISOString(), groupId: group.id, type: "PAYMENT", currency: p.currency })
+        group.transactions.unshift(fill(tx, { total_amount: p.amount, splits: [{ user_id: p.to_user_id, amount: p.amount }], payers: [{ user_id: p.from_user_id, amount_paid: p.amount }] }))
+      }
+      return json({ success: true }, 201)
+    }
+    if (sub.startsWith("members/") && method === "DELETE") {
+      const id = sub.slice("members/".length)
+      if (group.debts.some((d) => d.from_user.id === id || d.to_user.id === id)) return json({ error: "Settle up first." }, 400)
+      group.members = group.members.filter((m) => m.id !== id)
+      if (id === ME.id) store.groups = store.groups.filter((g) => g !== group)
+      return json({ success: true })
+    }
+    if (sub === "receipts") return json({})
     if (sub === "currency") {
       group.default_currency = JSON.parse(String(options.body)).currency
       return json({ success: true })
@@ -423,13 +501,12 @@ export async function resolveDemoRequest(
       })
       return json({ ...plan, days, spent: Object.values(days).reduce((a, b) => a + b, 0), is_estimate: group.transactions.some((t) => t.currency !== plan.currency) })
     }
-    if (sub === "awards") return json(DEMO_TEA[group.id].awards)
-    if (sub === "roast") return json({ roast: DEMO_TEA[group.id].roast })
+    if (sub === "awards") return json(DEMO_TEA[group.id]?.awards ?? [])
+    if (sub === "roast") return DEMO_TEA[group.id] ? json({ roast: DEMO_TEA[group.id].roast }) : json({ error: "The owl only knows the two groups that came with the demo." }, 400)
     if (sub === "transactions") {
       return json([...group.transactions].sort((a, b) => (a.date_iso < b.date_iso ? 1 : -1)))
     }
-    // members / placeholders / settings mutations — accept quietly.
-    return json({ success: true })
+    return method === "GET" ? json([]) : json({ error: NEEDS_ACCOUNT }, 400)
   }
 
   const categoryMatch = path.match(/^\/expenses\/([^/]+)\/category$/)
@@ -492,40 +569,19 @@ export async function resolveDemoRequest(
       if (group) group.transactions = group.transactions.filter((t) => t.id !== tx.id)
       return json({ success: true })
     }
-    return json({ success: true })
+    if (method === "PUT" && tx) return json(fill(tx, JSON.parse(String(options.body))))
+    return json({ error: NEEDS_ACCOUNT }, 400)
   }
 
   if (path === "/expenses" && method === "POST") {
-    // Best-effort: append the new expense to its group so the demo feels live.
-    try {
-      const body = JSON.parse(String(options.body || "{}"))
-      const group =
-        store.groups.find((g) => g.id === (body.group_id || body.groupId)) || store.groups[0]
-      const tx = makeTx({
-        description: body.description || "New expense",
-        amount: Number(body.total_amount || body.amount) || 10,
-        paidBy: ME,
-        splitWith: group.members.map((m) => ({ id: m.id, name: m.name, email: m.email })),
-        when: new Date().toISOString(),
-        groupId: group.id,
-        currency: body.currency || group.default_currency,
-      })
-      const nameOf = (id: string) => group.members.find((m) => m.id === id)?.name ?? "Someone"
-      if (body.splits?.length && body.payers?.length) {
-        tx.splits = body.splits.map((s: { user_id: string; amount: number }) => ({ ...s, user_name: nameOf(s.user_id) }))
-        tx.payers = body.payers.map((p: { user_id: string; amount_paid: number }) => ({ ...p, user_name: nameOf(p.user_id) }))
-        const paid = tx.payers.find((p) => p.user_id === ME.id)?.amount_paid ?? 0
-        tx.user_share = tx.splits.find((s) => s.user_id === ME.id)?.amount ?? 0
-        tx.user_net_amount = Math.round((paid - tx.user_share) * 100) / 100
-        tx.user_is_owed = tx.user_is_lent = tx.user_net_amount > 0
-        tx.user_is_payer = paid > 0
-        tx.paid_by_user = { id: tx.payers[0].user_id, name: tx.payers[0].user_name, email: "" }
-      }
-      group.transactions.unshift(tx)
-      return json(tx, 201)
-    } catch {
-      return json({ success: true }, 201)
-    }
+    const body = JSON.parse(String(options.body))
+    const group = store.groups.find((g) => g.id === body.group_id)
+    if (!group) return json({ error: "Group not found" }, 404)
+    const known = group.transactions.find((t) => t.id === body.id)
+    if (known) return json(known)
+    const tx = makeTx({ description: body.description, amount: body.total_amount, paidBy: ME, splitWith: [ME], when: new Date().toISOString(), groupId: group.id, currency: body.currency })
+    group.transactions.unshift(fill({ ...tx, id: body.id ?? tx.id }, body))
+    return json(group.transactions[0], 201)
   }
 
   if (path === "/friends" && method === "GET") {
@@ -569,7 +625,6 @@ export async function resolveDemoRequest(
     })
   }
 
-  // Any other mutation or unknown read: succeed quietly so the demo never
-  // dead-ends. Real error handling is the production backend's job.
-  return json(method === "GET" ? [] : { success: true })
+  // Never "success" for something that did not happen: the next page would not find it.
+  return method === "GET" ? json([]) : json({ error: NEEDS_ACCOUNT }, 400)
 }

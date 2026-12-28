@@ -7,7 +7,7 @@ import { BillLines } from "@/components/bill-lines"
 import { Adjustment } from "@/lib/bill"
 import { CurrencySelect } from "@/components/currency-select"
 import { VoiceAssignButton } from "@/components/voice-assign-button"
-import { formatMoney, formatSigned, MAX_AMOUNT } from "@/lib/currency"
+import { formatMoney, formatSigned, MAX_AMOUNT, typedMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Card, CardContent } from "@/components/ui/card"
@@ -135,13 +135,13 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
                       <Input
                         type="number"
                         value={editPrice}
-                        onChange={(e) => setEditPrice(e.target.value)}
+                        onChange={(e) => setEditPrice(typedMoney(e.target.value, editPrice, currency))}
                         placeholder="Price"
                         step="0.01"
                         min="0"
                         className="flex-1"
                       />
-                      <Button
+                      <Button aria-label="Save this item"
                         size="icon"
                         onClick={() => handleEditSave(item.id)}
                         disabled={!editName.trim() || isNaN(parseFloat(editPrice)) || parseFloat(editPrice) <= 0}
@@ -157,7 +157,7 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
                         <h3 className="font-semibold text-lg">{item.name}</h3>
                         <p className="text-2xl font-bold">{formatSigned(item.price, currency)}</p>
                       </div>
-                      <Button
+                      <Button aria-label="Change this item"
                         variant="ghost"
                         size="icon"
                         onClick={() => handleEditStart(item.id)}

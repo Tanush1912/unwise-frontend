@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { CurrencySelect } from "@/components/currency-select"
-import { balancesFromDebts, Debt, formatMoney, MAX_AMOUNT } from "@/lib/currency"
+import { balancesFromDebts, Debt, formatMoney, MAX_AMOUNT, typedMoney, fitMoney, LONG_AMOUNT } from "@/lib/currency"
 import { Couples, standIn } from "@/lib/couples"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -28,6 +28,7 @@ import { authFetch } from "@/lib/auth-fetch"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances } from "@/hooks/use-groups"
 import { initialsOf } from "@/lib/names"
+import { cn, localTime } from "@/lib/utils"
 
 interface Member {
   id: string
@@ -161,8 +162,8 @@ export const SettleUpDialog = ({
         const isListedDebt = openedDebts.some((d) =>
           d.from_user.id === inDebts(payerId) && d.to_user.id === inDebts(recipientId) && d.currency === currency && numAmount <= d.amount)
         const payload = isListedDebt
-          ? { payments: [{ from_user_id: payerId, to_user_id: recipientId, amount: numAmount, currency }] }
-          : { payer_id: payerId, receiver_id: recipientId, amount: numAmount, currency, ...(inDebts(payerId) !== inDebts(recipientId) && { payer_net: payerNet() }) }
+          ? { at: localTime(), payments: [{ from_user_id: payerId, to_user_id: recipientId, amount: numAmount, currency }] }
+          : { at: localTime(), payer_id: payerId, receiver_id: recipientId, amount: numAmount, currency, ...(inDebts(payerId) !== inDebts(recipientId) && { payer_net: payerNet() }) }
         response = await authFetch(`/api/groups/${groupId}/settle`, {
           method: "POST",
           headers: {
@@ -214,24 +215,24 @@ export const SettleUpDialog = ({
           {/* Visual: Two Avatars with Arrow */}
           {payer && recipient && (
             <div className="flex items-center justify-center gap-4 py-3">
-              <div className="flex flex-col items-center gap-1.5">
+              <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
                 <Avatar className="h-14 w-14 border-4 border-black">
                   {payer.avatar_url && <AvatarImage src={payer.avatar_url} />}
                   <AvatarFallback className="bg-primary/10 text-primary font-bold text-lg">
                     {initialsOf(payer.name)}
                   </AvatarFallback>
                 </Avatar>
-                <p className="text-sm font-bold">{payer.name}</p>
+                <p className="w-full text-center text-sm font-bold line-clamp-2">{payer.name}</p>
               </div>
-              <ArrowRight className="h-6 w-6 text-muted-foreground" />
-              <div className="flex flex-col items-center gap-1.5">
+              <ArrowRight className="h-6 w-6 shrink-0 text-muted-foreground" />
+              <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
                 <Avatar className="h-14 w-14 border-4 border-black">
                   {recipient.avatar_url && <AvatarImage src={recipient.avatar_url} />}
                   <AvatarFallback className="bg-green-100 text-green-700 font-bold text-lg">
                     {initialsOf(recipient.name)}
                   </AvatarFallback>
                 </Avatar>
-                <p className="text-sm font-bold">{recipient.name}</p>
+                <p className="w-full text-center text-sm font-bold line-clamp-2">{recipient.name}</p>
               </div>
             </div>
           )}
@@ -240,7 +241,7 @@ export const SettleUpDialog = ({
           <div className="space-y-2">
             <Label htmlFor="payer" className="text-base font-semibold">Payer</Label>
             <Select value={payerId} onValueChange={(id) => change({ payerId: id })}>
-              <SelectTrigger id="payer" className="border-2 border-black h-12">
+              <SelectTrigger id="payer" className="w-full min-w-0 border-2 border-black h-12 [&>span]:truncate">
                 <SelectValue placeholder="Select payer" />
               </SelectTrigger>
               <SelectContent>
@@ -257,7 +258,7 @@ export const SettleUpDialog = ({
           <div className="space-y-2">
             <Label htmlFor="recipient" className="text-base font-semibold">Recipient</Label>
             <Select value={recipientId} onValueChange={(id) => change({ recipientId: id })}>
-              <SelectTrigger id="recipient" className="border-2 border-black h-12">
+              <SelectTrigger id="recipient" className="w-full min-w-0 border-2 border-black h-12 [&>span]:truncate">
                 <SelectValue placeholder="Select recipient" />
               </SelectTrigger>
               <SelectContent>
@@ -275,7 +276,7 @@ export const SettleUpDialog = ({
           {/* Amount Input */}
           <div className="space-y-2">
             <Label htmlFor="amount" className="text-sm font-bold">Amount</Label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <CurrencySelect
                 compact
                 value={currency}
@@ -289,12 +290,15 @@ export const SettleUpDialog = ({
                 placeholder="0.00"
                 value={amount}
                 onChange={(e) => {
-                  setAmount(e.target.value)
-                  setIsTyped(!!e.target.value)
+                  // What is owed from an old bill can have a fraction, and then so can the payment.
+                  const next = typedMoney(e.target.value, amount, currency, Number.isInteger(payerNet()) ? undefined : 2)
+                  setAmount(next)
+                  setIsTyped(!!next)
                 }}
                 step="0.01"
                 min="0"
-                className="flex-1 min-w-0 px-4 py-4 text-2xl font-black text-center border-2 border-black h-auto"
+                style={fitMoney([amount], 24, "8.75rem")}
+                className={cn("min-w-0 px-4 py-4 font-black text-center border-2 border-black h-auto", amount.length > LONG_AMOUNT ? "basis-full" : "flex-1")}
               />
             </div>
             {extra && payer && (
