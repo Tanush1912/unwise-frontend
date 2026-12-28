@@ -111,8 +111,8 @@ export const MySpending = () => {
 
       {friends.length > 0 && (
         <section className="pt-6">
-          <h3 className="px-5 pb-1 text-xl font-black tracking-tight">With friends</h3>
-          <Few items={friends} noun="friends">
+          <h3 className="px-5 pb-1 text-xl font-black tracking-tight">People you shared bills with</h3>
+          <Few items={friends} noun="people">
             {([id, count]) => {
               const person = people.find((p) => p.id === id)
               const name = person?.name ?? "Someone who left"

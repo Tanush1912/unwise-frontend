@@ -4,7 +4,7 @@ import { useState, useMemo } from "react"
 import { useRouter } from "next/navigation"
 import { NotOnPhone } from "@/components/connection"
 import { useFriends, useRemoveFriend, Friend } from "@/hooks/use-friends"
-import { isComing } from "@/hooks/use-groups"
+import { isComing, useGroups } from "@/hooks/use-groups"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { QrCode, Trash2, Smile, Users, Plus, Loader2 } from "lucide-react"
@@ -41,6 +41,7 @@ const getAccentColor = (name: string) => {
 export const FriendsView = () => {
     const router = useRouter()
     const { data: friends, isPending, isPaused, refetch } = useFriends()
+    const { data: groups } = useGroups()
     const { mutate: removeFriend } = useRemoveFriend()
 
     const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
@@ -58,7 +59,7 @@ export const FriendsView = () => {
             net: sumByCurrency(balances),
         }
     }, [friends])
-    const emptyCurrency = friends?.[0]?.groups[0]?.currency ?? DEFAULT_CURRENCY
+    const emptyCurrency = friends?.[0]?.groups[0]?.currency ?? groups?.[0]?.currency ?? DEFAULT_CURRENCY
 
     const [isCodeOpen, setIsCodeOpen] = useState(false)
 
@@ -173,7 +174,7 @@ export const FriendsView = () => {
                         </div>
                         <h2 className="text-3xl font-black mb-3 italic uppercase tracking-tighter">Loneliness detected!</h2>
                         <p className="text-lg font-bold text-[#757575] mb-8 max-w-sm mx-auto">
-                            Unwise is better with friends. Add your buddies to start tracking shared expenses.
+                            People from your groups are not added by themselves. Add someone to see everything between you two in one place.
                         </p>
                         <Button
                             className="bg-black text-white hover:bg-gray-800 border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] rounded-xl font-bold h-14 px-10 text-xl"

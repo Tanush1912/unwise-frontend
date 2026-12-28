@@ -325,7 +325,7 @@ export const SplitwiseImportDialog = ({
                                     <SelectItem value="create_placeholder">
                                         <div className="flex items-center gap-1">
                                             <UserPlus className="h-3 w-3" />
-                                            <span className="text-xs">New placeholder</span>
+                                            <span className="text-xs">New guest</span>
                                         </div>
                                     </SelectItem>
                                     {members.map((member) => (
@@ -408,7 +408,7 @@ export const SplitwiseImportDialog = ({
 
             {(importResult?.created_placeholders?.length || 0) > 0 && (
                 <div className="bg-yellow-50 border-2 border-yellow-300 rounded-xl p-4">
-                    <p className="font-bold text-sm mb-2">Created placeholders:</p>
+                    <p className="font-bold text-sm mb-2">New guests:</p>
                     <div className="flex flex-wrap gap-2">
                         {importResult?.created_placeholders.map((name) => (
                             <span

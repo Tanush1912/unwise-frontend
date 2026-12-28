@@ -27,7 +27,7 @@ export const CreateGroupPage = () => {
   const { data: groups } = useGroups()
   const currency = pickedCurrency ?? groups?.[0]?.currency ?? DEFAULT_CURRENCY
 
-  const [members, setMembers] = useState<{ who: string; label: string }[]>([])
+  const [members, setMembers] = useState<{ who: string; label: string; isGuest?: boolean }[]>([])
   const [searchQuery, setSearchQuery] = useState("")
 
   const debouncedQuery = useDebounce(searchQuery, 300)
@@ -35,25 +35,23 @@ export const CreateGroupPage = () => {
   const { data: searchResults, isLoading: isSearching } = useSearchUsers(debouncedQuery)
 
   /** An address that was typed, or the ID of someone they know. */
-  const handleAddMember = (who: string, label: string) => {
+  const handleAddMember = (who: string, label: string, isGuest = false) => {
     if (members.some((member) => member.who === who)) {
       toast.error("Member already added")
       return
     }
-    setMembers([...members, { who, label }])
+    setMembers([...members, { who, label, ...(isGuest && { isGuest }) }])
     setSearchQuery("")
   }
 
   const displayUsers = searchQuery && searchResults ? searchResults : friends || []
   
-  const addEmail = () => {
-    const email = searchQuery.trim().toLowerCase()
-    if (!email) return
-    if (!email.includes("@")) {
-      toast.error("Please enter a valid email")
-      return
-    }
-    handleAddMember(email, email)
+  const typed = searchQuery.trim()
+  /** An email address invites someone. A name is enough for a guest. */
+  const addTyped = () => {
+    if (!typed) return
+    if (typed.includes("@")) handleAddMember(typed.toLowerCase(), typed.toLowerCase())
+    else handleAddMember(`guest:${typed.toLowerCase()}`, typed.slice(0, 50), true)
   }
 
   const handleSubmit = async () => {
@@ -70,7 +68,8 @@ export const CreateGroupPage = () => {
           name: groupName.trim(),
           type: groupType,
           currency,
-          member_emails: members.map((member) => member.who),
+          member_emails: members.filter((member) => !member.isGuest).map((member) => member.who),
+          guests: members.filter((member) => member.isGuest).map((member) => member.label),
         }),
       })
 
@@ -158,7 +157,7 @@ export const CreateGroupPage = () => {
         {/* Invite Members Section */}
         <div className="space-y-6">
           <label className="text-sm font-bold text-gray-500 uppercase tracking-wider block">
-            Invite Members
+            People
           </label>
 
           {/* Search Input */}
@@ -172,14 +171,15 @@ export const CreateGroupPage = () => {
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault()
-                  addEmail()
+                  addTyped()
                 }
               }}
               className="w-full bg-transparent border-b-2 border-black py-2 pl-8 text-lg focus:outline-none placeholder-gray-300"
             />
             {searchQuery && (
               <button
-                onClick={addEmail}
+                onClick={addTyped}
+                aria-label="Add"
                 className="absolute right-0 top-1/2 -translate-y-1/2 p-1 text-black hover:bg-gray-100 rounded-md"
               >
                 <Plus className="h-5 w-5" />
@@ -190,12 +190,12 @@ export const CreateGroupPage = () => {
           {/* Selected Members Chips */}
           {members.length > 0 && (
             <div className="flex flex-wrap gap-2">
-              {members.map(({ who, label }) => (
+              {members.map(({ who, label, isGuest }) => (
                 <div
                   key={who}
                   className="flex items-center gap-2 px-3 py-1.5 bg-black text-white rounded-xl text-sm font-bold border-2 border-black"
                 >
-                  <span>{label}</span>
+                  <span>{label}{isGuest && <span className="font-medium text-white/70"> guest</span>}</span>
                   <button
                     type="button"
                     onClick={() => setMembers(members.filter((member) => member.who !== who))}
@@ -253,10 +253,14 @@ export const CreateGroupPage = () => {
               </>
             )}
 
-            {!isFriendsLoading && !isSearching && displayUsers.length === 0 && searchQuery && (
-              <div className="text-center py-4 text-gray-500 font-medium">
-                No users found. Press Enter to invite by email.
-              </div>
+            {typed && (
+              <button type="button" onClick={addTyped} className="flex min-h-14 w-full items-center gap-3 rounded-xl px-3 py-2 text-left active:bg-gray-100">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-black"><Plus className="h-5 w-5" strokeWidth={2.5} /></span>
+                <span className="min-w-0">
+                  <span className="block truncate font-bold">{typed.includes("@") ? `Add ${typed}` : `Add ${typed} as a guest`}</span>
+                  {!typed.includes("@") && <span className="block text-sm font-medium text-gray-500">No account needed. They can join later.</span>}
+                </span>
+              </button>
             )}
           </div>
         </div>

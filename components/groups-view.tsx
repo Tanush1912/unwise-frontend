@@ -70,6 +70,9 @@ export const GroupsView = () => {
               <Owl isBlack isAwake={false} className="h-10 w-[35px]" />
               <h1 className="text-3xl font-black text-black tracking-tighter uppercase italic">Groups</h1>
             </div>
+            <Button onClick={() => router.push("/groups/create")} className="h-11 rounded-xl px-4 font-bold">
+              <Plus className="h-5 w-5" strokeWidth={3} /> New group
+            </Button>
           </div>
           {/* Without an answer, "nothing owed" would be a guess. */}
           {dashboardData && <BalanceHeader net={net} owe={owe} owed={owed} emptyCurrency={emptyCurrency} />}
@@ -129,14 +132,6 @@ export const GroupsView = () => {
             ))}
           </div>
         )}
-
-        <Button
-          onClick={() => router.push("/groups/create")}
-          className="fixed bottom-28 right-6 h-16 w-16 rounded-2xl bg-black text-white border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] z-40 hover:bg-gray-800 transition-all active:shadow-none active:translate-x-1 active:translate-y-1"
-          size="icon"
-        >
-          <Plus className="h-8 w-8" />
-        </Button>
       </div>
     </div>
   )

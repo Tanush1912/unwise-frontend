@@ -1,5 +1,7 @@
 import { dehydrate, DehydratedState, hydrate, QueryClient } from "@tanstack/react-query"
+import { lastChange } from "@/lib/last-change"
 import { deviceStore } from "@/lib/device-store"
+import { drafts } from "@/lib/draft"
 import { ticketsPrefix } from "@/lib/ticket-files"
 
 /** Goes up when the shape of the data changes, so that an update never reads old data wrongly. */
@@ -22,7 +24,13 @@ const keyOf = (userId: string) => `data:${userId}`
 export const restoreData = async (client: QueryClient, userId: string) => {
   try {
     const saved = await deviceStore.get<Saved>(keyOf(userId))
-    if (saved?.format === FORMAT && Date.now() - saved.savedAt < KEEP_FOR) hydrate(client, saved.state)
+    if (saved?.format === FORMAT && Date.now() - saved.savedAt < KEEP_FOR) {
+      hydrate(client, saved.state)
+      // Saving something and closing the app right away leaves what was stored a moment before. It is still shown,
+      // but asked for again.
+      const changed = lastChange.get()
+      client.invalidateQueries({ predicate: (query) => query.state.dataUpdatedAt <= changed, refetchType: "none" })
+    }
   } catch {
     // Private windows can refuse storage. Everything is loaded instead.
   }
@@ -59,5 +67,7 @@ export const forgetOtherTickets = (userId?: string) =>
     .then((keys) => Promise.all(keys.filter((key) => !userId || !key.startsWith(ticketsPrefix(userId))).map((key) => deviceStore.remove(key))))
     .then(() => {}, () => {})
 
-export const forgetData = (userId: string) =>
-  Promise.all([deviceStore.remove(keyOf(userId)), deviceStore.removeAll(ticketsPrefix(userId))]).then(() => {}, () => {})
+export const forgetData = (userId: string) => {
+  drafts.forget(userId)
+  return Promise.all([deviceStore.remove(keyOf(userId)), deviceStore.removeAll(ticketsPrefix(userId))]).then(() => {}, () => {})
+}

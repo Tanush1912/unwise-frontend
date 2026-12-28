@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { Adjustment, workOutBill } from "@/lib/bill"
 import { EQUAL_SPLIT, personInCredit, receiptShares, splitShares, sumAmounts } from "@/lib/split"
+import { explainShares } from "@/components/bill-shares"
+import type { Expense } from "@/hooks/use-groups"
 import { useExpenseStore } from "@/store/expense-store"
 
 // The same numbers every time, so that a failure can be repeated.
@@ -48,4 +50,25 @@ test("a new price moves the total of a bill that added up, and keeps a printed o
   store.setReceipt({ receiptItems: items, totalAmount: 30 })
   store.updateReceiptItem("x", { price: 22 })
   assert.equal(useExpenseStore.getState().totalAmount, 30)
+})
+
+test("the explanation of a share ends at that share", () => {
+  let explained = 0
+  for (let i = 0; i < 3_000; i++) {
+    const items = Array.from({ length: 1 + random(8) }, (_, n) => ({ id: `${n}`, name: `${n}`, price: (1 + random(200_000)) / 100, assignedUsers: some() }))
+    const adjustments = [
+      { kind: "discount" as const, name: "Coupon", amount: 0, percent: random(40), items: null },
+      { kind: "charge" as const, name: "Service", amount: random(500) / 100, items: [0] },
+      { kind: "tax" as const, name: "GST", amount: 0, percent: random(28), items: null },
+    ]
+    const loaded: Adjustment[] = adjustments.map(({ items: at, ...a }, n) => ({ ...a, id: `adjustment-${n}`, itemIds: at && at.map((x) => items[x].id) }))
+    const total = workOutBill(items, loaded).sum
+    if (total <= 0) continue
+    const shares = receiptShares(items, total, loaded, "INR")
+    const lines = explainShares({ amount: total, currency: "INR", receipt_items: items, adjustments, splits: Object.entries(shares).map(([userId, amount]) => ({ userId, userName: userId, amount })) } as unknown as Expense)
+    if (!lines) continue
+    explained++
+    Object.entries(shares).forEach(([id, share]) => assert.equal(Math.round(lines[id].reduce((sum, line) => sum + line.amount, 0) * 100), Math.round(share * 100)))
+  }
+  assert.ok(explained > 2_900, `only ${explained} explained`)
 })

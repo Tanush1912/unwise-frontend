@@ -42,6 +42,7 @@ import { EveryPicker } from "@/components/recurring"
 import { changeNextBills, Every, EVERY, recurringQuery, repeatBill, useRecurring } from "@/hooks/use-recurring"
 import { saveMemory } from "@/hooks/use-memories"
 import { Owl } from "@/components/owl"
+import { drafts } from "@/lib/draft"
 import { tellApart } from "@/lib/names"
 import { ItemClaim, useItemClaims } from "@/hooks/use-links"
 import { lastPeople, likelyGroup, rememberGroup } from "@/lib/smart-defaults"
@@ -181,7 +182,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const claimRef = useRef<ItemClaim | null>(null)
   const [isLoaded, setIsLoaded] = useState(!expenseId)
   // Kept when saving is tried again, so a lost connection cannot add the expense twice.
-  const [newId] = useState(() => suggestion?.id ?? tab?.id ?? crypto.randomUUID())
+  const [newId, setNewId] = useState(() => suggestion?.id ?? tab?.id ?? crypto.randomUUID())
   // The items and split as loaded. While these and the total are untouched, so is everyone's share.
   const loadedItemsRef = useRef("")
   const loadedSplitRef = useRef<Split | null>(null)
@@ -279,6 +280,64 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     recentRef.current = { groupId: internalGroupId, ids: recentIds }
   }
   const split = pickedSplit ?? (suggestedIds.length > 0 ? { ...EQUAL_SPLIT, ids: suggestedIds } : groupDefault ?? { ...EQUAL_SPLIT, ids: recentRef.current?.ids ?? null })
+  const canDraft = !expenseId && !tab && !suggestion
+  /** The group whose draft this form shows now. */
+  const [draftGroupId, setDraftGroupId] = useState<string>()
+  const [isRestored, setIsRestored] = useState(false)
+  const isDoneRef = useRef(false)
+  useEffect(() => {
+    if (!canDraft || !user || !internalGroupId || !detailsData || draftGroupId === internalGroupId) return
+    const isEmpty = !description.trim() && !amount && receiptItems.length === 0
+    const draft = isEmpty ? drafts.get(user.id, internalGroupId) : null
+    // What was typed moves along to another group.
+    if (draftGroupId) drafts.set(user.id, draftGroupId, null)
+    setDraftGroupId(internalGroupId)
+    if (!draft) return
+    const isHere = (ids: string[]) => ids.every((id) => detailsData.group.members.some((m) => m.id === id))
+    setNewId(draft.id)
+    setDescription(draft.description)
+    setAmount(draft.amount)
+    setPickedCurrency(draft.currency)
+    if (draft.payer && isHere(typeof draft.payer === "string" ? [draft.payer] : Object.keys(draft.payer))) setPickedPayer(draft.payer)
+    if (draft.split && isHere([...(draft.split.ids ?? []), ...Object.keys(draft.split.amounts), ...Object.keys(draft.split.percentages), ...Object.keys(draft.split.shares)])) setSplit(draft.split)
+    if (draft.date) setPickedDate(new Date(draft.date))
+    if (draft.receipt) {
+      setReceipt({ ...draft.receipt, receiptItems: draft.receipt.receiptItems?.map((item) => ({ ...item, assignedUsers: item.assignedUsers.filter((id) => isHere([id])) })) })
+      setIsItemized(true)
+      setReceiptStep("verify")
+    }
+    setIsRestored(true)
+  }, [canDraft, user, internalGroupId, detailsData, draftGroupId])
+
+  useEffect(() => {
+    // Not before the draft is in the form, or the empty form would replace it.
+    if (!canDraft || !user || !internalGroupId || draftGroupId !== internalGroupId || isDoneRef.current) return
+    const hasReceipt = isItemized && receiptItems.length > 0
+    const { receiptImageUrl, place, tax, cgst, sgst, serviceCharge } = useExpenseStore.getState()
+    drafts.set(user.id, internalGroupId, !description.trim() && !amount && !hasReceipt ? null : {
+      id: newId, description, amount, currency: pickedCurrency, payer: pickedPayer, split: pickedSplit, date: pickedDate?.toISOString() ?? null,
+      ...(hasReceipt && { receipt: { receiptItems, adjustments, totalAmount, rounding, receiptImageUrl, place, tax, cgst, sgst, serviceCharge } }),
+    })
+  }, [canDraft, user, internalGroupId, draftGroupId, newId, description, amount, pickedCurrency, pickedPayer, pickedSplit, pickedDate, isItemized, receiptItems, adjustments, totalAmount, rounding])
+
+  const finishDraft = () => {
+    if (!canDraft) return
+    isDoneRef.current = true
+    if (user && internalGroupId) drafts.set(user.id, internalGroupId, null)
+  }
+  const startOver = () => {
+    discardReceipt()
+    setDescription("")
+    setAmount("")
+    setPickedCurrency(null)
+    setPickedPayer(null)
+    setSplit(null)
+    setPickedDate(null)
+    setNewId(crypto.randomUUID())
+    setIsRestored(false)
+    descriptionRef.current?.focus()
+  }
+
   const total = Math.round((parseFloat(amount) || 0) * 100) / 100
   const followsGroup = !expenseId && !pickedSplit && !isItemized && suggestedIds.length === 0
   const groupRule = detailsData && ruleOf(detailsData.group)
@@ -449,6 +508,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         ...(wasSent && { tried: [body] }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }), ...(suggestion && { isSuggestion: true }),
       })
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
+      finishDraft()
       if (savedExpense?.recurring_id && looksDifferent && (!recurring || recurring.some((r) => r.id === savedExpense.recurring_id))) return setIsAskingNext(true)
       if (isItemized && !expenseId) router.push(`/groups/${internalGroupId}`)
       else router.back()
@@ -474,6 +534,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (!response.ok) throw await parseApiError(response)
 
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
+      finishDraft()
       // Two people can save the same tab or suggestion. The first one counts.
       const saved = await response.json() as SavedExpense
       if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
@@ -628,6 +689,12 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             </div>
           </div>
         </div>
+        {isRestored && (
+          <div className="flex min-h-12 items-center justify-between gap-3 border-t-2 border-black bg-[#FFF6CC] px-5 font-bold">
+            Where you left off
+            <button onClick={startOver} className="h-12 shrink-0 underline underline-offset-4">Start over</button>
+          </div>
+        )}
       </header>
 
       <div className="flex-1 flex flex-col justify-center px-6 space-y-8 max-w-md mx-auto w-full pb-32">

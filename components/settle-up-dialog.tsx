@@ -10,7 +10,8 @@ import {
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { CurrencySelect } from "@/components/currency-select"
-import { Debt, formatMoney, MAX_AMOUNT } from "@/lib/currency"
+import { balancesFromDebts, Debt, formatMoney, MAX_AMOUNT } from "@/lib/currency"
+import { Couples, standIn } from "@/lib/couples"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -41,6 +42,7 @@ interface SettleUpDialogProps {
   isOpen: boolean
   onClose: () => void
   debts?: Debt[]
+  couples?: Couples
   prefill?: { payerId: string; recipientId: string; amount: number; currency: string }
   /** The payment being edited, exactly as it was just loaded. */
   editing?: { id: string; version: string; description: string }
@@ -53,12 +55,15 @@ export const SettleUpDialog = ({
   isOpen,
   onClose,
   debts = [],
+  couples = [],
   prefill,
   editing,
 }: SettleUpDialogProps) => {
   const [payerId, setPayerId] = useState<string>("")
   const [recipientId, setRecipientId] = useState<string>("")
   const [amount, setAmount] = useState<string>("")
+  /** An amount that nobody typed belongs to two people, and goes when one of them changes. */
+  const [isTyped, setIsTyped] = useState(false)
   const [currency, setCurrency] = useState(defaultCurrency)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const isSubmittingRef = useRef(false)
@@ -77,8 +82,31 @@ export const SettleUpDialog = ({
     setRecipientId(prefill?.recipientId ?? debt?.to_user.id ?? "")
     setAmount((prefill?.amount ?? debt?.amount)?.toFixed(2) ?? "")
     setCurrency(prefill?.currency ?? debt?.currency ?? defaultCurrency)
+    setIsTyped(false)
     // Only on opening, so a background refresh never overwrites what was typed.
   }, [isOpen])
+
+  const inDebts = (id: string) => standIn(couples, id, user?.id)
+  const change = (next: { payerId?: string; recipientId?: string; currency?: string }) => {
+    const [from, to, paidIn] = [next.payerId ?? payerId, next.recipientId ?? recipientId, next.currency ?? currency]
+    setPayerId(from)
+    setRecipientId(to)
+    setCurrency(paidIn)
+    // Correcting who paid does not change what was paid.
+    if (isTyped || editing) return
+    const debt = openedDebts.find((d) => d.from_user.id === inDebts(from) && d.to_user.id === inDebts(to) && d.currency === paidIn)
+    setAmount(debt?.amount.toFixed(2) ?? "")
+  }
+
+  /** What this payment leaves the payer with, when that is more than they owe. */
+  const paysTooMuch = () => {
+    const paid = parseFloat(amount)
+    if (editing || !payerId || !recipientId || payerId === recipientId || !(paid > 0)) return null
+    const before = balancesFromDebts(openedDebts, inDebts(payerId)).find((b) => b.currency === currency)?.amount ?? 0
+    const after = Math.round((before + paid) * 100) / 100
+    return after > 0 ? { owes: Math.max(0, -before), after } : null
+  }
+  const extra = paysTooMuch()
 
   const handleSubmit = async () => {
     const numAmount = parseFloat(amount)
@@ -209,7 +237,7 @@ export const SettleUpDialog = ({
           {/* Payer Select */}
           <div className="space-y-2">
             <Label htmlFor="payer" className="text-base font-semibold">Payer</Label>
-            <Select value={payerId} onValueChange={setPayerId}>
+            <Select value={payerId} onValueChange={(id) => change({ payerId: id })}>
               <SelectTrigger id="payer" className="border-2 border-black h-12">
                 <SelectValue placeholder="Select payer" />
               </SelectTrigger>
@@ -226,7 +254,7 @@ export const SettleUpDialog = ({
           {/* Recipient Select */}
           <div className="space-y-2">
             <Label htmlFor="recipient" className="text-base font-semibold">Recipient</Label>
-            <Select value={recipientId} onValueChange={setRecipientId}>
+            <Select value={recipientId} onValueChange={(id) => change({ recipientId: id })}>
               <SelectTrigger id="recipient" className="border-2 border-black h-12">
                 <SelectValue placeholder="Select recipient" />
               </SelectTrigger>
@@ -249,7 +277,7 @@ export const SettleUpDialog = ({
               <CurrencySelect
                 compact
                 value={currency}
-                onChange={setCurrency}
+                onChange={(code) => change({ currency: code })}
                 recent={Array.from(new Set([defaultCurrency, ...debts.map((d) => d.currency)]))}
                 className="w-auto data-[size=default]:h-auto text-2xl font-black"
               />
@@ -258,12 +286,22 @@ export const SettleUpDialog = ({
                 type="number"
                 placeholder="0.00"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => {
+                  setAmount(e.target.value)
+                  setIsTyped(!!e.target.value)
+                }}
                 step="0.01"
                 min="0"
                 className="flex-1 min-w-0 px-4 py-4 text-2xl font-black text-center border-2 border-black h-auto"
               />
             </div>
+            {extra && payer && (
+              <p role="status" className="rounded-xl border-2 border-black bg-[#FFD60A] px-4 py-3 font-bold">
+                {payerId === user?.id
+                  ? <>You owe {extra.owes ? `only ${formatMoney(extra.owes, currency)}` : "nothing"}. After this, the others owe you {formatMoney(extra.after, currency)}.</>
+                  : <>{payer.name} owes {extra.owes ? `only ${formatMoney(extra.owes, currency)}` : "nothing"}. After this, the others owe {payer.name} {formatMoney(extra.after, currency)}.</>}
+              </p>
+            )}
           </div>
         </div>
 
@@ -280,7 +318,7 @@ export const SettleUpDialog = ({
             disabled={!payerId || !recipientId || payerId === recipientId || !amount || parseFloat(amount) <= 0 || isSubmitting}
             className="flex-1 h-12 text-base font-semibold"
           >
-            {isSubmitting ? "Saving..." : editing ? "Update Payment" : "Save Payment"}
+            {isSubmitting ? "Saving..." : editing ? "Update Payment" : extra ? "Save anyway" : "Save Payment"}
           </Button>
         </div>
       </DialogContent>

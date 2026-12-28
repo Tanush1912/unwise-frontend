@@ -13,6 +13,8 @@ export interface TabTile {
   kind: "food" | "drink"
   /** How many each person had, by user ID. */
   counts: Record<string, number>
+  /** Everyone on it shares one plate. */
+  is_shared?: boolean
 }
 
 export interface Tab {
@@ -172,7 +174,7 @@ export const useLiveTab = (source: TabSource) => {
   }, [oldest])
 
   const addTile = useMutation({
-    mutationFn: (tile: Pick<TabTile, "name" | "emoji" | "kind">) => request(source, "/tiles", tile),
+    mutationFn: (tile: Pick<TabTile, "name" | "emoji" | "kind" | "is_shared">) => request<{ id: string }>(source, "/tiles", tile),
     onSuccess: () => {
       nudge()
       return reload()

@@ -18,6 +18,8 @@ export interface Suggestion {
 }
 
 export interface SharedGroup {
+  /** The group only lets people join with its link, so there are no bills or balances in here. */
+  hides_bills?: boolean
   id: string
   name: string
   avatar_url?: string
@@ -117,10 +119,15 @@ export const useLinkCode = (groupId: string | undefined, enabled: boolean) => {
   const queryClient = useQueryClient()
   const url = groupId ? `/api/groups/${groupId}/link` : "/api/user/link"
   const queryKey = ["link-code", groupId ?? user?.id]
-  const load = async (reset: boolean) => (await send<{ code: string }>(url, "POST", { reset })).code
+  const load = (reset: boolean) => send<{ code: string; hides_bills?: boolean }>(url, "POST", { reset })
   const query = useQuery({ queryKey, queryFn: () => load(false), enabled: enabled && !!user, staleTime: 0 })
-  const reset = useMutation({ mutationFn: () => load(true), onSuccess: (code) => queryClient.setQueryData(queryKey, code) })
-  return { ...query, reset }
+  const reset = useMutation({ mutationFn: () => load(true), onSuccess: (link) => queryClient.setQueryData(queryKey, link) })
+  const hideBills = useMutation({
+    mutationFn: (hides_bills: boolean) => send(url, "PUT", { hides_bills }),
+    onMutate: (hides_bills) => { queryClient.setQueryData<{ code: string }>(queryKey, (link) => link && { ...link, hides_bills }) },
+    onError: () => queryClient.invalidateQueries({ queryKey }),
+  })
+  return { ...query, reset, hideBills }
 }
 
 /** Follows a link as the signed in person, and returns where to go next. */

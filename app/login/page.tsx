@@ -12,6 +12,8 @@ import { toast } from "sonner"
 import { useAuth } from "@/contexts/auth-context"
 import { Owl } from "@/components/owl"
 import { InstallGuide } from "@/components/install-guide"
+import { useSharedGroup } from "@/hooks/use-links"
+import { pendingInvite } from "@/lib/links"
 import { detectInstallWay, InstallWay, skipInstall } from "@/lib/install"
 
 export default function LoginPage() {
@@ -24,6 +26,14 @@ export default function LoginPage() {
   const { user } = useAuth()
   // Undefined until the browser is known, so the form does not flash up before the guide.
   const [way, setWay] = useState<InstallWay | null>()
+  /** The group whose link brought them here. */
+  const [code, setCode] = useState("")
+  useEffect(() => {
+    const [, kind, invite] = pendingInvite.get()?.split("/") ?? []
+    if (kind === "j") setCode(invite)
+  }, [])
+  const { data: group } = useSharedGroup(code, !!code)
+  const invited = group?.name
 
   useEffect(() => setWay(detectInstallWay()), [])
 
@@ -70,6 +80,18 @@ export default function LoginPage() {
     } finally {
       setIsLoading(false)
     }
+  }
+
+  const sendReset = async () => {
+    if (!email.trim()) {
+      toast.error("Type your email first")
+      document.getElementById("email")?.focus()
+      return
+    }
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` })
+    if (error) toast.error(error.message)
+    // The same answer for every address, or this would tell who has an account.
+    else toast.success("If this address has an account, a link is on its way.")
   }
 
   const handleGoogleSignIn = async () => {
@@ -119,8 +141,8 @@ export default function LoginPage() {
           {/* Animated Title */}
           <h1 className="text-5xl font-black text-black tracking-tighter uppercase italic mb-2 animate-title-slide">Unwise</h1>
           {/* Animated Subtitle */}
-          <p className="text-sm font-bold text-muted-foreground uppercase tracking-widest animate-subtitle-fade">
-            {isSignUp ? "Join the chaos" : "Back for more math?"}
+          <p className="max-w-xs text-base font-bold text-balance text-black/70 break-words animate-subtitle-fade">
+            {invited ? `${isSignUp ? "Sign up" : "Sign in"} to join ${invited}` : "Split trips, rent and dinners with friends"}
           </p>
 
           <style jsx>{`
@@ -206,11 +228,9 @@ export default function LoginPage() {
                 minLength={6}
                 className="h-12 border-2 border-black rounded-xl focus:outline-none focus:ring-2 focus:ring-black text-sm"
               />
-              {!isSignUp && (
-                <p className="text-xs text-muted-foreground">
-                  Password must be at least 6 characters
-                </p>
-              )}
+              {isSignUp
+                ? <p className="text-sm font-medium text-muted-foreground">At least 6 characters</p>
+                : <button type="button" onClick={sendReset} className="flex h-11 items-center text-sm font-bold underline underline-offset-4">Forgot your password?</button>}
             </div>
 
             <Button

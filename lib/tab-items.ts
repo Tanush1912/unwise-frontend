@@ -7,7 +7,12 @@ export interface BillLine {
   price: number
 }
 
-export const tileTotal = (tile: TabTile) => Object.values(tile.counts).reduce((sum, count) => sum + count, 0)
+/** How often it was ordered. A shared plate is one plate, however many people are on it. */
+export const tileTotal = (tile: TabTile) => {
+  const counts = Object.values(tile.counts)
+  return tile.is_shared ? Math.max(0, ...counts) : counts.reduce((sum, count) => sum + count, 0)
+}
+export const peopleOn = (tile: TabTile) => Object.values(tile.counts).filter((count) => count > 0).length
 
 /**
  * Turns lines of the bill into items with people on them. A line is shared by how often each

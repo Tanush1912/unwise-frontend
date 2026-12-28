@@ -20,7 +20,7 @@ import { ReceiptUpload } from "@/components/receipt-upload"
 import { GroupDetails } from "@/hooks/use-groups"
 import { matchTab, TabTile, useCloseTab } from "@/hooks/use-tab"
 import { currencySymbol, formatMoney, formatSigned, MAX_AMOUNT } from "@/lib/currency"
-import { BillLine, tabItems, tileTotal } from "@/lib/tab-items"
+import { BillLine, peopleOn, tabItems, tileTotal } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
 import { useExpenseStore } from "@/store/expense-store"
 
@@ -172,17 +172,20 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
               <span className="text-3xl">{tile.emoji}</span>
               <div className="flex-1 min-w-0">
                 <p className="truncate text-lg font-black">{tile.name}</p>
-                {tileTotal(tile) === 1 ? <p className="text-sm font-bold text-muted-foreground">×1</p> : (
+                {tileTotal(tile) === 1 ? <p className="text-sm font-bold text-muted-foreground">×1{peopleOn(tile) > 1 && `, shared by ${peopleOn(tile)}`}</p> : (
                   <div className="-ml-3 flex items-center">
                     <button onClick={() => setOrdered({ ...ordered, [tile.id]: orderedOf(tile) - 1 })} disabled={orderedOf(tile) === 1} aria-label={`Fewer ${tile.name} ordered`} className="h-11 w-11 flex items-center justify-center disabled:opacity-25"><Minus className="h-4 w-4" strokeWidth={3} /></button>
                     <span className="min-w-8 text-center font-black tabular-nums" aria-live="polite">×{orderedOf(tile)}</span>
                     <button onClick={() => setOrdered({ ...ordered, [tile.id]: orderedOf(tile) + 1 })} disabled={orderedOf(tile) === tileTotal(tile)} aria-label={`More ${tile.name} ordered`} className="h-11 w-11 flex items-center justify-center disabled:opacity-25"><Plus className="h-4 w-4" strokeWidth={3} /></button>
+                    {parseFloat(prices[tile.id]) > 0 && <span className="ml-1 truncate font-bold text-muted-foreground tabular-nums">{formatMoney(parseFloat(prices[tile.id]) * orderedOf(tile), currency)}</span>}
                   </div>
                 )}
+                {orderedOf(tile) < tileTotal(tile) && <p className="text-sm font-bold text-muted-foreground">shared by {peopleOn(tile)}</p>}
               </div>
               <label className="flex items-center gap-2">
                 <span className="font-black">{currencySymbol(currency)}</span>
                 <Input
+                  id={`price-${tile.id}`}
                   type="text"
                   inputMode="decimal"
                   value={prices[tile.id] ?? ""}
@@ -199,6 +202,13 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
           <Button
             disabled={total <= 0 || total > MAX_AMOUNT}
             onClick={() => {
+              // Left empty, it would be missing from the bill without a word. Free things get a 0.
+              const forgotten = tiles.find((tile) => !prices[tile.id])
+              if (forgotten) {
+                toast.error(`What did one ${forgotten.name} cost?`)
+                document.getElementById(`price-${forgotten.id}`)?.focus()
+                return
+              }
               setReceipt({ receiptImageUrl: null, totalAmount: total, tax: 0, cgst: 0, sgst: 0, serviceCharge: 0, adjustments: [], place: "", isSaved: false })
               finish(priced.filter(({ price }) => price > 0).map(({ tile, price }) => ({ name: tile.name, price, tile })), currency)
             }}

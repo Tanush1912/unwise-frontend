@@ -11,6 +11,7 @@ import { useRestoreBill } from "@/hooks/use-history"
 import { formatMoney } from "@/lib/currency"
 import { Button } from "@/components/ui/button"
 import { ExpenseSkeleton } from "@/components/ui/skeleton-loaders"
+import { BillShares } from "@/components/bill-shares"
 import { BillMemory } from "@/components/bill-memory"
 import { CategoryPicker } from "@/components/category-picker"
 import { RepeatDrawer } from "@/components/recurring"
@@ -199,7 +200,7 @@ export default function ExpensePage() {
 
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-10 w-10 rounded-full hover:bg-gray-100">
+                            <Button variant="ghost" size="icon" aria-label="More" className="h-10 w-10 rounded-full hover:bg-gray-100">
                                 <MoreVertical className="h-5 w-5" />
                             </Button>
                         </DropdownMenuTrigger>
@@ -246,31 +247,7 @@ export default function ExpensePage() {
                             {expense.group_id && expense.type === "expense" && !expense.isWaiting && <CategoryPicker groupId={expense.group_id} expenseId={expense.id} />}
                         </div>
 
-                        {/* Split Details */}
-                        <div className="border-2 border-black rounded-xl overflow-hidden">
-                            <div className="bg-gray-50 px-4 py-2 border-b-2 border-black font-bold text-sm uppercase tracking-wider text-gray-500">
-                                Split with
-                            </div>
-                            {expense.expense_type === "ITEMIZED" && expense.receipt_items && expense.receipt_items.length > 0 && (
-                                <div className="bg-orange-50 border-b-2 border-black px-4 py-2 text-xs font-medium text-orange-800">
-                                    <AlertCircle className="inline h-3 w-3 mr-1" />
-                                    Itemized expense - showing calculated splits
-                                </div>
-                            )}
-                            <div className="divide-y-2 divide-black">
-                                {expense.splits.map((split) => (
-                                    <div key={split.userId} className="flex items-center justify-between p-4 bg-white">
-                                        <div className="flex items-center gap-3">
-                                            <div className="h-8 w-8 rounded-full bg-black text-white flex items-center justify-center text-xs font-bold">
-                                                {split.userName.charAt(0).toUpperCase()}
-                                            </div>
-                                            <span className="font-bold">{split.userName}</span>
-                                        </div>
-                                        <span className="font-bold">{formatMoney(split.amount, expense.currency)}</span>
-                                    </div>
-                                ))}
-                            </div>
-                        </div>
+                        <BillShares expense={expense} />
 
                         {/* Receipt (if exists) */}
                         {expense.receiptImage && (
@@ -303,7 +280,7 @@ export default function ExpensePage() {
                         {expense.group_id && expense.type === "expense" && !expense.isWaiting && <BillMemory groupId={expense.group_id} expenseId={expense.id} />}
 
                         <div className="text-center text-xs font-bold text-gray-400 uppercase tracking-widest">
-                            {format(parseISO(expense.full_date), "MMMM d, yyyy • h:mm a")}
+                            {format(parseISO(expense.time ? `${expense.date}T${expense.time}` : expense.date), expense.time ? "MMMM d, yyyy • h:mm a" : "MMMM d, yyyy")}
                         </div>
                         {repeating && (
                             <p className="-mt-3 flex items-center justify-center gap-1.5 text-sm font-bold"><Repeat className="h-4 w-4" strokeWidth={2.5} /> {EVERY[repeating.every]}</p>

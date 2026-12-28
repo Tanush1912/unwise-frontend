@@ -44,6 +44,8 @@ const UserAvatar = () => {
 
 export const BottomNav = () => {
   const pathname = usePathname()
+  // From a group, the bill is for that group.
+  const groupId = /^\/groups\/([0-9a-f-]{36})/.exec(pathname)?.[1]
 
   const navItems = [
     {
@@ -52,9 +54,10 @@ export const BottomNav = () => {
       href: "/",
     },
     {
-      title: "Add Expense",
-      icon: <Plus className="h-full w-full" />,
-      href: "/expenses/add",
+      title: "Add a bill",
+      icon: <Plus className="h-full w-full" strokeWidth={3} />,
+      href: groupId ? `/expenses/add?groupId=${groupId}` : "/expenses/add",
+      isMain: true,
     },
     {
       title: "Groups",

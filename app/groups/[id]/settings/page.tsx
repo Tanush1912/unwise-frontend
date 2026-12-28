@@ -169,7 +169,7 @@ export default function GroupSettingsPage() {
 
         try {
             await addPlaceholderAction.mutateAsync(placeholderName.trim())
-            toast.success("Placeholder added successfully")
+            toast.success("Guest added")
             setPlaceholderName("")
             setIsAddPlaceholderDialogOpen(false)
         } catch (error) {
@@ -183,7 +183,7 @@ export default function GroupSettingsPage() {
 
         try {
             await removeMemberAction.mutateAsync(memberToDelete.id)
-            toast.success("Placeholder removed")
+            toast.success("Guest removed")
             setMemberToDelete(null)
             setIsConfirmRemoveOpen(false)
         } catch (error) {
@@ -484,7 +484,7 @@ export default function GroupSettingsPage() {
                             <div className="h-12 w-12 rounded-full border-2 border-black border-dashed flex items-center justify-center bg-white">
                                 <VenetianMask className="h-6 w-6" />
                             </div>
-                            <span className="text-lg font-bold">Add placeholder</span>
+                            <span className="text-lg font-bold">Add a guest</span>
                         </button>
 
                         {/* Members List */}
@@ -689,8 +689,8 @@ export default function GroupSettingsPage() {
                                     <Users className="h-6 w-6 text-black" />
                                 </div>
                                 <div className="flex-1">
-                                    <span className="text-lg font-bold block">Assign placeholders</span>
-                                    <span className="text-sm text-muted-foreground">Link virtual users to real accounts</span>
+                                    <span className="text-lg font-bold block">A guest has an account now</span>
+                                    <span className="text-sm text-muted-foreground">Move their bills to it</span>
                                 </div>
                             </button>
                         )}
@@ -777,9 +777,9 @@ export default function GroupSettingsPage() {
                 <DialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0 overflow-hidden">
                     <div className="p-6 space-y-6">
                         <DialogHeader>
-                            <DialogTitle className="text-2xl font-black">Add placeholder</DialogTitle>
+                            <DialogTitle className="text-2xl font-black">Add a guest</DialogTitle>
                             <DialogDescription className="text-[#757575] font-bold">
-                                Create a virtual member for someone without an account. Only available in this group.
+                                For someone without an account. They can join as themselves later.
                             </DialogDescription>
                         </DialogHeader>
 
@@ -820,7 +820,7 @@ export default function GroupSettingsPage() {
                 <AlertDialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0 overflow-hidden gap-0">
                     <div className="p-6 space-y-4">
                         <AlertDialogHeader>
-                            <AlertDialogTitle className="text-2xl font-black text-red-600">Remove placeholder?</AlertDialogTitle>
+                            <AlertDialogTitle className="text-2xl font-black text-red-600">Remove guest?</AlertDialogTitle>
                             <AlertDialogDescription className="text-black font-bold text-base">
                                 Are you sure you want to remove <span className="underline decoration-2 decoration-red-500">{memberToDelete?.name}</span> from the group? This cannot be undone.
                             </AlertDialogDescription>

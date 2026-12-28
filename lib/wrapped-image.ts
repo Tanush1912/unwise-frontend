@@ -75,10 +75,22 @@ export const drawWrapped = async (title: string, rows: [label: string, value: st
   const inner = card.width - 120
   ctx.fillStyle = "#000"
   ctx.textAlign = "center"
+  const name = title.toUpperCase()
+  // The most even way to put it on two lines, for when one would make it tiny.
+  const words = name.split(/\s+/)
+  const halves = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")])
+  const width = (text: string) => ctx.measureText(text).width
   let size = 168
   do ctx.font = font(size -= 8, 900, "italic")
-  while (size > 64 && ctx.measureText(title.toUpperCase()).width > inner)
-  ctx.fillText(fit(title.toUpperCase(), inner), WIDTH / 2, top + 520)
+  while (size > 88 && width(name) > inner)
+  const best = halves.sort((a, b) => Math.max(...a.map(width)) - Math.max(...b.map(width)))[0]
+  if (width(name) <= inner || !best) {
+    while (size > 64 && width(name) > inner) ctx.font = font(size -= 4, 900, "italic")
+    ctx.fillText(fit(name, inner), WIDTH / 2, top + 520)
+  } else {
+    while (size > 52 && Math.max(...best.map(width)) > inner) ctx.font = font(size -= 4, 900, "italic")
+    best.forEach((line, i) => ctx.fillText(fit(line, inner), WIDTH / 2, top + 455 + i * size * 0.95))
+  }
 
   let y = top + 575
   const left = card.x + 60

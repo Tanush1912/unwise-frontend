@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { QrCode } from "@/components/qr-code"
 import { QrScanner } from "@/components/qr-scanner"
@@ -24,7 +25,8 @@ import { cn } from "@/lib/utils"
 const ROW = "flex-1 h-12 flex items-center justify-center gap-2 text-sm font-bold active:opacity-60"
 
 const CodeCard = ({ group, isOpen }: { group?: { id: string; name: string }; isOpen: boolean }) => {
-  const { data: code, error, refetch, reset } = useLinkCode(group?.id, isOpen)
+  const { data: link, error, refetch, reset, hideBills } = useLinkCode(group?.id, isOpen)
+  const code = link?.code
   const [isConfirming, setIsConfirming] = useState(false)
   const url = code && linkUrl({ kind: group ? "j" : "f", code })
 
@@ -39,7 +41,7 @@ const CodeCard = ({ group, isOpen }: { group?: { id: string; name: string }; isO
   const share = async () => {
     if (!navigator.share) return copy()
     try {
-      await navigator.share({ title: "Unwise", text: group ? `See what you owe in ${group.name}` : "Let's split bills on Unwise", url: url! })
+      await navigator.share({ title: "Unwise", text: group ? (link?.hides_bills ? `Join ${group.name} on Unwise` : `See what you owe in ${group.name}`) : "Let's split bills on Unwise", url: url! })
     } catch {
       // The share menu was closed.
     }
@@ -56,7 +58,20 @@ const CodeCard = ({ group, isOpen }: { group?: { id: string; name: string }; isO
           )}
         </div>
       </div>
-      <Button onClick={share} disabled={!url} className="mt-6 w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
+      {group && link && (
+        <label className="mt-6 flex min-h-14 cursor-pointer items-center gap-4">
+          <Checkbox
+            checked={!link.hides_bills}
+            onCheckedChange={(checked) => hideBills.mutate(checked !== true, { onError: (e) => toast.error(e.message) })}
+            className="h-6 w-6 border-2 border-black data-[state=checked]:bg-black"
+          />
+          <span>
+            <span className="block font-bold">Show bills and balances</span>
+            <span className="block text-sm font-medium text-black/60">{link.hides_bills ? "People see them once they have joined" : "Anyone with the link sees who owes what"}</span>
+          </span>
+        </label>
+      )}
+      <Button onClick={share} disabled={!url} className="mt-4 w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
         <Share className="h-5 w-5" strokeWidth={2.5} /> Share link
       </Button>
       <div className="mt-1 flex">
@@ -68,7 +83,7 @@ const CodeCard = ({ group, isOpen }: { group?: { id: string; name: string }; isO
         <AlertDialogContent className="border-2 border-black">
           <AlertDialogHeader>
             <AlertDialogTitle className="text-xl font-black">Make a new link?</AlertDialogTitle>
-            <AlertDialogDescription className="text-base font-medium">The old link and code stop working.</AlertDialogDescription>
+            <AlertDialogDescription className="text-base font-medium">The old link and code stop working. Whoever has joined stays.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="border-2 border-black h-12">Cancel</AlertDialogCancel>

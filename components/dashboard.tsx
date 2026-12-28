@@ -290,11 +290,12 @@ export const Dashboard = () => {
             recent_activity.map((activity) => {
               const { icon: Icon, color } = getCategoryIcon(activity.description, activity.type)
               const isExpense = activity.type === "EXPENSE"
+              const net = activity.user_net
 
               return (
                 <div
                   key={activity.id}
-                  onClick={() => router.push(isExpense ? `/expenses/${activity.id}` : "/groups")}
+                  onClick={() => router.push(`/expenses/${activity.id}`)}
                   className="flex items-center gap-4 p-4 bg-white border-2 border-black rounded-xl hover:bg-gray-50 transition-colors cursor-pointer"
                 >
                   <div className={cn("h-12 w-12 rounded-full flex items-center justify-center shrink-0 border-2 border-black", color)}>
@@ -303,22 +304,23 @@ export const Dashboard = () => {
 
                   <div className="flex-1 min-w-0">
                     <p className="font-bold text-base mb-1 truncate text-black">{activity.description}</p>
-                    <div className="flex items-center gap-2">
-                      <p className="text-xs text-muted-foreground">
-                        {activity.action_text}
-                      </p>
-                    </div>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {isExpense && activity.paid_by ? `${activity.paid_by} paid ${formatMoney(activity.amount, activity.currency)}` : activity.action_text}
+                    </p>
                     <p className="text-xs text-muted-foreground">
-                      {activity.date && activity.date !== activity.created_at.split('T')[0]
-                        ? `For ${format(parseISO(activity.date), "MMM d, yyyy")}`
+                      {activity.day && activity.day !== format(parseISO(activity.created_at), "yyyy-MM-dd")
+                        ? `For ${format(parseISO(activity.day), "MMM d, yyyy")}`
                         : getTimeAgo(activity.created_at)}
                     </p>
                   </div>
 
                   <div className="text-right shrink-0">
-                    <p className="font-bold text-lg text-black">
-                      {isExpense ? "-" : "+"}{formatMoney(activity.amount, activity.currency)}
-                    </p>
+                    {isExpense && net !== undefined ? net === 0 ? <p className="text-xs font-medium text-muted-foreground">not involved</p> : (
+                      <>
+                        <p className={cn("text-xs font-semibold", net > 0 ? "text-green-600" : "text-orange-600")}>{net > 0 ? "you lent" : "you borrowed"}</p>
+                        <p className={cn("font-bold text-lg", net > 0 ? "text-green-600" : "text-orange-600")}>{net > 0 ? "+" : "-"}{formatMoney(net, activity.currency)}</p>
+                      </>
+                    ) : <p className="font-bold text-lg text-black">{formatMoney(activity.amount, activity.currency)}</p>}
                   </div>
                 </div>
               )
@@ -326,15 +328,6 @@ export const Dashboard = () => {
           )}
         </div>
       </div>
-
-      <Button
-        onClick={() => router.push("/expenses/add")}
-        aria-label="Add a bill"
-        className="fixed bottom-28 right-4 h-14 w-14 rounded-full bg-black text-white border-2 border-black shadow-lg z-40 hover:bg-gray-800 transition-colors"
-        size="icon"
-      >
-        <Plus className="h-6 w-6" />
-      </Button>
     </div>
   )
 }

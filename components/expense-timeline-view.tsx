@@ -8,6 +8,7 @@ import { CacheSnapshot, WindowVirtualizer, WindowVirtualizerHandle } from "virtu
 import { savedPlace, savePlace } from "@/lib/place"
 import { cn } from "@/lib/utils"
 import { formatMoney } from "@/lib/currency"
+import { whoPaid } from "@/lib/search"
 import { dayName } from "@/components/expense-list-view"
 import { ChangeLine, changesOf } from "@/components/bill-history"
 import { useGroupHistory } from "@/hooks/use-history"
@@ -304,7 +305,7 @@ function TimelineItem({
               {isRepayment ? (
                 <>
                   <h3 className="font-bold text-lg mb-1">
-                    {expense.paidBy.name} paid {isRecipient ? "you" : expense.splits.find((s: { userId: string; userName: string }) => s.userId !== expense.paidBy.id)?.userName || "someone"} {formatMoney(expense.amount, expense.currency)}
+                    {expense.paidBy.name} paid {isRecipient ? "you" : expense.splits.find((s: { userId: string; userName: string }) => s.userId !== expense.paidBy.id)?.userName || "someone"}
                   </h3>
                   <p className="text-sm text-muted-foreground">
                     Payment recorded
@@ -314,7 +315,7 @@ function TimelineItem({
                 <>
                   <h3 className="font-bold text-lg mb-1">{expense.description}</h3>
                   <p className="text-sm text-muted-foreground">
-                    Paid by {expense.paidBy.name}
+                    {whoPaid(expense, currentUserId)} paid {formatMoney(expense.amount, expense.currency)}
                   </p>
                 </>
               )}
@@ -335,23 +336,13 @@ function TimelineItem({
                       className={cn(
                         "font-bold text-xl",
                         isRepayment
-                          ? isRecipient
-                            ? "text-green-600"
-                            : "text-gray-600"
+                          ? "text-black"
                           : isOwed
                             ? "text-green-600"
                             : "text-orange-600"
                       )}
                     >
-                      {isRepayment
-                        ? isRecipient
-                          ? "+"
-                          : isPayer
-                            ? "-"
-                            : ""
-                        : isOwed
-                          ? "+"
-                          : "-"}{formatMoney(amount, expense.currency)}
+                      {isRepayment ? "" : isOwed ? "+" : "-"}{formatMoney(isRepayment ? expense.amount : amount, expense.currency)}
                     </p>
                   )}
                 </>

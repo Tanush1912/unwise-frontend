@@ -10,13 +10,21 @@ import {
 import Link from "next/link";
 import { useRef, useState } from "react";
 
+interface DockItem {
+  title: string;
+  icon: React.ReactNode;
+  href: string;
+  /** The one thing that people come for. */
+  isMain?: boolean;
+}
+
 export const FloatingDock = ({
   items,
   desktopClassName,
   mobileClassName,
   activePath,
 }: {
-  items: { title: string; icon: React.ReactNode; href: string }[];
+  items: DockItem[];
   desktopClassName?: string;
   mobileClassName?: string;
   activePath?: string;
@@ -34,7 +42,7 @@ const FloatingDockMobile = ({
   className,
   activePath,
 }: {
-  items: { title: string; icon: React.ReactNode; href: string }[];
+  items: DockItem[];
   className?: string;
   activePath?: string;
 }) => {
@@ -51,7 +59,7 @@ const FloatingDockMobile = ({
               "flex h-12 w-12 items-center justify-center rounded-full border-2 transition-all duration-150 active:scale-90",
               isActive
                 ? "bg-black border-black"
-                : "bg-white border-black active:bg-gray-100"
+                : item.isMain ? "bg-[#FFD60A] border-black" : "bg-white border-black active:bg-gray-100"
             )}
           >
             <motion.div
@@ -72,7 +80,7 @@ const FloatingDockDesktop = ({
   className,
   activePath,
 }: {
-  items: { title: string; icon: React.ReactNode; href: string }[];
+  items: DockItem[];
   className?: string;
   activePath?: string;
 }) => {
@@ -98,12 +106,14 @@ function IconContainer({
   title,
   icon,
   href,
+  isMain,
   activePath,
 }: {
   mouseX: MotionValue;
   title: string;
   icon: React.ReactNode;
   href: string;
+  isMain?: boolean;
   activePath?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -160,7 +170,7 @@ function IconContainer({
           "relative flex aspect-square items-center justify-center rounded-full border-2 transition-colors",
           isActive
             ? "bg-black border-black"
-            : "bg-white border-black hover:bg-gray-100"
+            : isMain ? "bg-[#FFD60A] border-black" : "bg-white border-black hover:bg-gray-100"
         )}
       >
         <AnimatePresence>

@@ -254,6 +254,8 @@ export const SharedGroupView = ({ code }: { code: string }) => {
   const debtorName = (person: { id: string; name: string }) => (partnerOf(group.couples, person.id) ? undefined : group.members.find((m) => m.id === person.id)?.name) ?? person.name
   const debts = forViewer(group.debts, group.couples, me?.id)
   const myDebts = me ? debts.filter((d) => d.from_user.id === me.id || d.to_user.id === me.id) : []
+  /** Whoever is not in the group has no reason to read its bills. */
+  const isClosed = group.hides_bills || !me
   const join = () => {
     agreedInvite.set(code)
     router.push(`/j/${code}/join${me ? `?me=${me.id}` : ""}`)
@@ -272,7 +274,9 @@ export const SharedGroupView = ({ code }: { code: string }) => {
               <p className="text-lg font-bold">
                 Hi {me.name}. <button onClick={() => pick(null)} className="text-white/60 underline underline-offset-4">Not you?</button>
               </p>
-              {myDebts.length === 0 ? (
+              {group.hides_bills ? (
+                <p className="mt-1 text-4xl font-black tracking-tighter leading-none">Join to see your bills</p>
+              ) : myDebts.length === 0 ? (
                 <p className="mt-1 text-4xl font-black tracking-tighter">You&apos;re settled up</p>
               ) : myDebts.map((debt) => {
                 const isOwing = debt.from_user.id === me.id
@@ -290,7 +294,12 @@ export const SharedGroupView = ({ code }: { code: string }) => {
 
       {group.has_open_tab && me && <TabBar onOpen={() => router.push(`/j/${code}/tab`)} />}
 
-      <div className="mx-auto max-w-2xl">
+      {isClosed ? (
+        <div className="flex flex-col items-center gap-5 px-6 pt-16 text-center">
+          <Owl isBlack isFull className="h-40 w-[145px]" />
+          {!me && <p className="max-w-xs text-2xl font-black tracking-tight text-balance">Join to see the bills and who owes what</p>}
+        </div>
+      ) : <div className="mx-auto max-w-2xl">
         <h2 className="px-5 pt-6 pb-2 text-xl font-black">Everyone</h2>
         <ul className="divide-y-2 divide-black border-y-2 border-black">
           {/* A couple has one balance, so also one row. */}
@@ -331,7 +340,7 @@ export const SharedGroupView = ({ code }: { code: string }) => {
             <SharedBill key={`${bill.id}-${bill.version}`} code={code} bill={bill} me={me} nameOf={nameOf} />
           ))}
         </ul>
-      </div>
+      </div>}
 
       <div className="fixed inset-x-0 bottom-0 z-40 bg-white border-t-4 border-black px-5 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)]">
         <div className="mx-auto max-w-2xl flex gap-3">
