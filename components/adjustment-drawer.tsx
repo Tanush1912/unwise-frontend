@@ -72,7 +72,7 @@ export const AdjustmentDrawer = ({ editing, currency, onClose }: { editing: Adju
               min="0"
               step="any"
               value={value}
-              onChange={(e) => setValue(typedMoney(e.target.value, value, currency, isPercent ? 3 : undefined))}
+              onChange={(e) => setValue(typedMoney(e.target.value, value, isPercent ? 3 : 2))}
               placeholder="0"
               aria-label={isPercent ? "Percentage" : "Amount"}
               style={fitMoney([value], 24, "12.5rem")}

@@ -49,7 +49,7 @@ export const PaidByDrawer = ({
   }
 
   const handleMultipleAmountChange = (payer: string, amount: string) => {
-    setMultiplePayers({ ...multiplePayers, [payer]: typedMoney(amount, multiplePayers[payer] ?? "", currency) })
+    setMultiplePayers({ ...multiplePayers, [payer]: typedMoney(amount, multiplePayers[payer] ?? "") })
   }
 
   const handleMultipleSave = () => {

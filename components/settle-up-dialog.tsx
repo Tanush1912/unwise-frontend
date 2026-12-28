@@ -290,8 +290,7 @@ export const SettleUpDialog = ({
                 placeholder="0.00"
                 value={amount}
                 onChange={(e) => {
-                  // What is owed from an old bill can have a fraction, and then so can the payment.
-                  const next = typedMoney(e.target.value, amount, currency, Number.isInteger(payerNet()) ? undefined : 2)
+                  const next = typedMoney(e.target.value, amount)
                   setAmount(next)
                   setIsTyped(!!next)
                 }}

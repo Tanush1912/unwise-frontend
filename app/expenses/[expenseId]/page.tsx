@@ -6,7 +6,7 @@ import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { useQueryClient } from "@tanstack/react-query"
 import { useExpenseDetails, useDeleteExpense, useWaiting } from "@/hooks/use-groups"
-import { useReceiptLinks } from "@/hooks/use-memories"
+import { receiptOf, useReceiptLinks } from "@/hooks/use-memories"
 import { useRouteId } from "@/hooks/use-route-id"
 import { useRestoreBill } from "@/hooks/use-history"
 import { fitMoney, formatMoney } from "@/lib/currency"
@@ -56,7 +56,8 @@ export default function ExpensePage() {
     const restore = useRestoreBill()
     const expenseId = useRouteId(params.expenseId as string)
     const { data: expense, isLoading, isError, refetch } = useExpenseDetails(expenseId)
-    const receiptLink = useReceiptLinks(expense?.group_id, !!expense?.receiptImage).data?.[expenseId]
+    const { data: receiptLinks } = useReceiptLinks(expense?.group_id, !!expense?.receiptImage)
+    const receiptLink = expense && receiptOf(expense, receiptLinks)
     const problem = useWaiting().find((item) => item.expenseId === expenseId && item.problem)
     const { data: recurring } = useRecurring(expense?.group_id)
     const repeating = recurring?.find((r) => r.id === expense?.recurring_id)

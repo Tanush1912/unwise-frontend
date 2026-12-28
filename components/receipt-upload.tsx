@@ -197,7 +197,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
             </Button>
           ))}
           <div className="flex gap-2">
-            <input value={otherTotal} onChange={(e) => setOtherTotal(typedMoney(e.target.value, otherTotal, question.currency ?? ""))} type="number" inputMode="decimal" min="0" step="0.01" placeholder="Another amount" aria-label="Another amount" className="h-14 min-w-0 flex-1 rounded-xl border-2 border-black px-4 font-bold placeholder:font-medium placeholder:text-black/40" style={fitMoney([otherTotal], 18, "11rem")} />
+            <input value={otherTotal} onChange={(e) => setOtherTotal(typedMoney(e.target.value, otherTotal))} type="number" inputMode="decimal" min="0" step="0.01" placeholder="Another amount" aria-label="Another amount" className="h-14 min-w-0 flex-1 rounded-xl border-2 border-black px-4 font-bold placeholder:font-medium placeholder:text-black/40" style={fitMoney([otherTotal], 18, "11rem")} />
             <Button type="submit" disabled={!(parseFloat(otherTotal) > 0)} className="h-14 rounded-xl px-6 font-bold">Next</Button>
           </div>
         </form>

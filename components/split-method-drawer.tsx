@@ -74,11 +74,11 @@ export const SplitMethodDrawer = ({
     setEqualIds(checked ? [...equalIds, id] : equalIds.filter((other) => other !== id))
 
   const handleExactAmountChange = (id: string, value: string) => {
-    setExactAmounts({ ...exactAmounts, [id]: typedMoney(value, exactAmounts[id] ?? "", currency) })
+    setExactAmounts({ ...exactAmounts, [id]: typedMoney(value, exactAmounts[id] ?? "") })
   }
 
   const handlePercentageChange = (id: string, value: string) => {
-    const cleaned = typedMoney(value, percentages[id] ?? "", currency, 2)
+    const cleaned = typedMoney(value, percentages[id] ?? "")
     if ((parseFloat(cleaned) || 0) <= 100) setPercentages({ ...percentages, [id]: cleaned })
   }
 

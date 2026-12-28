@@ -135,7 +135,7 @@ export const ReceiptVerification = ({ onComplete, groupId, groupMembers = [], cu
                       <Input
                         type="number"
                         value={editPrice}
-                        onChange={(e) => setEditPrice(typedMoney(e.target.value, editPrice, currency))}
+                        onChange={(e) => setEditPrice(typedMoney(e.target.value, editPrice))}
                         placeholder="Price"
                         step="0.01"
                         min="0"

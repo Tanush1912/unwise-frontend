@@ -33,7 +33,7 @@ import { alsoChangeNext, wait, waitingFor, sendNew } from "@/lib/outbox"
 import { NotOnPhone } from "@/components/connection"
 import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
-import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit, typedMoney, WHOLE_UNIT, fitMoney } from "@/lib/currency"
+import { DEFAULT_CURRENCY, formatMoney, MAX_AMOUNT, smallestUnit, typedMoney, fitMoney, hasFraction } from "@/lib/currency"
 import { adjustmentsFromTaxes, isRounding, loadAdjustments, SavedAdjustment, saveAdjustments, withoutIncluded, workOutBill, tooLargeDiscount } from "@/lib/bill"
 import { Amounts, EQUAL_SPLIT, fromDefaultSplit, receiptShares, Split, splitShares, sumAmounts, personInCredit } from "@/lib/split"
 import { useAuth } from "@/contexts/auth-context"
@@ -439,10 +439,14 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       return
     }
 
-    if (!isUntouched && WHOLE_UNIT.includes(currency) && [total, ...Object.values(paid), ...Object.values(shares)].some((amount) => !Number.isInteger(amount))) {
+    if (!isUntouched && hasFraction(total, currency)) {
+      toast.error(`There is nothing smaller than ${formatMoney(1, currency)}. Use a whole amount.`)
+      setIsReceiptOpen(false)
+      return
+    }
+    if (!isUntouched && smallestUnit(total, currency) === 1 && [...Object.values(paid), ...Object.values(shares)].some((amount) => !Number.isInteger(amount))) {
       toast.error(`Use whole amounts, like ${formatMoney(Math.ceil(total / 2), currency)}`)
-      if (!Number.isInteger(total)) setIsReceiptOpen(false)
-      else if (Object.values(shares).every(Number.isInteger)) setIsPaidByOpen(true)
+      if (Object.values(shares).every(Number.isInteger)) setIsPaidByOpen(true)
       else openSplit()
       return
     }
@@ -737,7 +741,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               type="number"
               placeholder="0.00"
               value={amount}
-              onChange={(e) => handleAmountChange(typedMoney(e.target.value, amount, currency))}
+              onChange={(e) => handleAmountChange(typedMoney(e.target.value, amount))}
               step="0.01"
               min="0"
               style={fitMoney([amount], 24, "9rem")}

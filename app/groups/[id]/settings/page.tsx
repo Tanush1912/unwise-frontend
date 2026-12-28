@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { balancesFromDebts, CurrencyAmount, formatMoney, joinMoney } from "@/lib/currency"
+import { balancesFromDebts, CurrencyAmount, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
 import { MoneyStack } from "@/components/money-stack"
 import { CurrencySelect } from "@/components/currency-select"
 import { useAuth } from "@/contexts/auth-context"
@@ -303,13 +303,19 @@ export default function GroupSettingsPage() {
         setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     }
 
+    /** Without what a partner owes. The two settle together, but each of them can go alone. */
+    const ownBalances = (id: string) => sumByCurrency((data?.expenses ?? []).flatMap((e) => [
+        ...e.payers.filter((p) => p.userId === id).map((p) => ({ currency: e.currency, amount: p.amount })),
+        ...e.splits.filter((p) => p.userId === id).map((p) => ({ currency: e.currency, amount: -p.amount })),
+    ]))
+
     const handleLeaveGroupClick = () => {
         if (!user) {
             toast.error("You must be logged in to leave a group.")
             return
         }
 
-        const mine = balancesFromDebts(group.debts, user.id)
+        const mine = ownBalances(user.id)
         if (mine.length > 0) return setUnsettled({ balances: mine })
 
         setIsLeaveGroupDialogOpen(true)
@@ -543,7 +549,8 @@ export default function GroupSettingsPage() {
                                                     size="sm"
                                                     className="h-6 px-2 text-red-500 hover:text-red-700 hover:bg-red-50 -mr-2"
                                                     onClick={() => {
-                                                        if (balances.length > 0) return setUnsettled({ name: member.name, balances })
+                                                        const own = ownBalances(member.id)
+                                                        if (own.length > 0) return setUnsettled({ name: member.name, balances: own })
                                                         setMemberToDelete({ id: member.id, name: member.name })
                                                         setIsConfirmRemoveOpen(true)
                                                     }}

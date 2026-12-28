@@ -157,15 +157,20 @@ export const WHOLE_UNIT = [
 /** The smallest amount that people can hand over. Nobody can pay 0.33 yen. */
 export const smallestUnit = (total: number, code: string) => (WHOLE_UNIT.includes(code) && Number.isInteger(total) ? 1 : 0.01)
 
+/** These have nothing smaller at all. A card can still be charged 100.50 forint. Keep in sync with the server's currency.go. */
+const NO_SMALLER_UNIT = ["BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF"]
+
+/** Whether this has a fraction that nobody can pay, like 100.50 yen. */
+export const hasFraction = (amount: number, code: string) => NO_SMALLER_UNIT.includes(code) && !Number.isInteger(amount)
+
 /**
- * The text of an amount after someone typed. A digit too many is not taken: rounding it later would change the bill
- * without a word, and nobody can pay half a yen. Deleting always works, also in amounts from before this.
+ * The text of an amount after someone typed. It stays what they typed: without its point, 100.50 would become
+ * 10050. Only a digit after the cents is not taken, and what cannot be paid is refused when it is saved.
  */
-export const typedMoney = (text: string, before: string, code: string, digits = WHOLE_UNIT.includes(code) ? 0 : 2) => {
-  if (/e/i.test(text)) return before
+export const typedMoney = (text: string, before: string, digits = 2) => {
   // "12,5" is how half of Europe writes it, and "1,234" is a thousand.
-  const cleaned = (text.includes(".") ? text : text.replace(/,(\d{0,2})$/, ".$1")).replace(/[^0-9.]/g, "")
-  return cleaned.length < before.length || (digits === 0 ? /^\d*$/ : new RegExp(`^\\d*\\.?\\d{0,${digits}}$`)).test(cleaned) ? cleaned : before
+  const cleaned = (text.includes(".") ? text : text.replace(/,(\d{0,2})$/, ".$1")).replace(/[^\d.\-e]/gi, "")
+  return cleaned.length > before.length && new RegExp(`\\.\\d{${digits + 1}}`).test(cleaned) ? before : cleaned
 }
 
 export const DEFAULT_CURRENCY = "INR"

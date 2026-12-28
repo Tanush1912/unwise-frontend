@@ -115,7 +115,7 @@ export const BudgetDrawer = ({ groupId, currency: groupCurrency, expenses, isOpe
               min="0"
               step="any"
               value={amount}
-              onChange={(e) => setAmount(typedMoney(e.target.value, amount, currency))}
+              onChange={(e) => setAmount(typedMoney(e.target.value, amount))}
               placeholder="0"
               aria-label="Amount"
               style={fitMoney([amount], 24, "11rem")}

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { Adjustment, workOutBill, readingFor } from "@/lib/bill"
 import { EQUAL_SPLIT, personInCredit, receiptShares, splitShares, sumAmounts } from "@/lib/split"
-import { typedMoney } from "@/lib/currency"
+import { hasFraction, typedMoney } from "@/lib/currency"
 import { tabItems, tileTotal } from "@/lib/tab-items"
 import { explainShares } from "@/components/bill-shares"
 import type { Expense } from "@/hooks/use-groups"
@@ -88,17 +88,15 @@ test("two shared plates on one line of the bill", () => {
   assert.deepEqual(receiptShares(items, 24, [], "GBP"), { asha: 12, ben: 6, chen: 6 })
 })
 
-test("only amounts that someone can pay are typed", () => {
-  const type = (keys: string, code: string) => [...keys].reduce((text, key) => typedMoney(text + key, text, code), "")
-  assert.equal(type("1.035", "GBP"), "1.03")
-  assert.equal(type("100.50", "JPY"), "10050")
-  assert.equal(type("12,5", "EUR"), "12.5")
-  assert.equal(typedMoney("£1,234.50", "", "GBP"), "1234.50")
-  assert.equal(typedMoney("1,234", "", "INR"), "1234")
-  assert.equal(typedMoney("1e5", "1", "GBP"), "1")
-  // An old bill of 100.5 yen can be corrected key by key.
-  assert.equal(typedMoney("100.", "100.5", "JPY"), "100.")
-  assert.equal(typedMoney("100", "100.", "JPY"), "100")
+test("an amount stays what was typed", () => {
+  const type = (keys: string) => [...keys].reduce((text, key) => typedMoney(text + key, text), "")
+  assert.equal(type("1.035"), "1.03")
+  assert.equal(type("100.50"), "100.50")
+  assert.equal(type("-12.34"), "-12.34")
+  assert.equal(type("12,5"), "12.5")
+  assert.equal(typedMoney("£1,234.50", ""), "1234.50")
+  assert.equal(typedMoney("1,234", ""), "1234")
+  assert.ok(hasFraction(100.5, "JPY") && !hasFraction(100, "JPY") && !hasFraction(100.5, "HUF") && !hasFraction(100.5, "GBP"))
 })
 
 test("a total that nothing explains keeps every printed line", () => {
@@ -107,4 +105,6 @@ test("a total that nothing explains keeps every printed line", () => {
   assert.equal(readingFor(items, printed, 41.4, "GBP").length, 3)
   assert.deepEqual(readingFor(items, printed, 55.4, "GBP"), printed)
   assert.deepEqual(readingFor(items, printed, 40, "GBP"), [])
+  // Tax that is in the prices already is not charged again because a pound is missing somewhere.
+  assert.deepEqual(readingFor([{ ...items[0], price: 100 }], [{ ...printed[1], amount: 10 }], 101, "GBP"), [])
 })

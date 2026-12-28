@@ -19,7 +19,7 @@ import { Owl } from "@/components/owl"
 import { ReceiptUpload } from "@/components/receipt-upload"
 import { GroupDetails } from "@/hooks/use-groups"
 import { matchTab, TabTile, useCloseTab } from "@/hooks/use-tab"
-import { currencySymbol, formatMoney, formatSigned, MAX_AMOUNT, typedMoney, LONG_AMOUNT } from "@/lib/currency"
+import { currencySymbol, formatMoney, formatSigned, MAX_AMOUNT, typedMoney, LONG_AMOUNT, hasFraction } from "@/lib/currency"
 import { BillLine, dishOf, peopleOn, tabItems, tileTotal } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
 import { useExpenseStore } from "@/store/expense-store"
@@ -201,7 +201,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
                   type="text"
                   inputMode="decimal"
                   value={prices[tile.id] ?? ""}
-                  onChange={(e) => setPrices({ ...prices, [tile.id]: typedMoney(e.target.value, prices[tile.id] ?? "", currency) })}
+                  onChange={(e) => setPrices({ ...prices, [tile.id]: typedMoney(e.target.value, prices[tile.id] ?? "") })}
                   placeholder="0"
                   aria-label={`Price of one ${tile.name}`}
                   className={cn("h-12 rounded-xl border-2 border-black text-right text-lg md:text-lg font-black", (prices[tile.id]?.length ?? 0) > LONG_AMOUNT - 1 ? "w-52" : "w-28")}
@@ -219,6 +219,12 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
               if (forgotten) {
                 toast.error(`What did one ${forgotten.name} cost?`)
                 document.getElementById(`price-${forgotten.id}`)?.focus()
+                return
+              }
+              const broken = tiles.find((tile) => hasFraction(parseFloat(prices[tile.id]), currency))
+              if (broken) {
+                toast.error(`There is nothing smaller than ${formatMoney(1, currency)}. Use a whole amount.`)
+                document.getElementById(`price-${broken.id}`)?.focus()
                 return
               }
               setReceipt({ receiptImageUrl: null, totalAmount: total, tax: 0, cgst: 0, sgst: 0, serviceCharge: 0, adjustments: [], place: "", isSaved: false })
