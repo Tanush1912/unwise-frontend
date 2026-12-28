@@ -13,6 +13,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
+import { ClipHint } from "@/components/clip-hint"
 import { Button } from "@/components/ui/button"
 import { CurrencySelect } from "@/components/currency-select"
 import { Member, useSettleDebt, useSimplifiedDebts } from "@/hooks/use-groups"
@@ -100,6 +101,7 @@ export const BalancesView = ({
 
   return (
     <div>
+      <ClipHint file="record-a-payment" isUseful={exactDebts.some((d) => [d.from_user.id, d.to_user.id].includes(currentUserId))} className="px-4 pt-4" />
       <div className="px-4 py-4 border-b-2 border-black space-y-4">
         <div className="flex gap-3">
           <Button

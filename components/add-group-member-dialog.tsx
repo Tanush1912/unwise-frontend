@@ -140,7 +140,7 @@ export const AddGroupMemberDialog = ({
                     </div>
 
                     {/* Scrollable Content */}
-                    <div className="flex-1 overflow-y-auto px-6 pb-6 pt-4 space-y-4">
+                    <div className="flex-1 overflow-y-auto overscroll-contain px-6 pb-6 pt-4 space-y-4">
                         {/* Add new contact option */}
                         <button
                             className="w-full flex items-center gap-4 py-3 hover:bg-gray-50 transition-colors text-left rounded-xl -mx-2 px-2"

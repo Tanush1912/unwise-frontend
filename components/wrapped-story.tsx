@@ -413,7 +413,7 @@ export const WrappedStory = ({ title, facts, members, stops: givenStops = NO_STO
 
   const rows: Row[] = [
     { label: "Spent", value: isMoneyHidden ? HIDDEN_AMOUNT : (facts.is_estimate ? "≈" : "") + formatMoney(facts.total, facts.currency, 0), isAmount: true },
-    ...(facts.top_payer ? [{ label: "Paid the most", value: nameOf(facts.top_payer) }] : []),
+    ...(facts.top_payer ? [{ label: "Paid most often", value: nameOf(facts.top_payer) }] : []),
     ...(facts.worst_day && !facts.night ? [{ label: hasYears(facts) ? "Worst year" : hasMonths(facts) ? "Worst month" : "Worst day", value: dayName(facts, facts.worst_day) }] : []),
     ...(facts.never_paid ? [{ label: "Missing wallet", value: `${nameOf(facts.never_paid.user_id)}'s`, canLeaveOut: true }] : []),
   ].filter(({ label }) => !leftOut.includes(label))
@@ -475,6 +475,24 @@ export const WrappedStory = ({ title, facts, members, stops: givenStops = NO_STO
         tabIndex={-1}
         className="relative h-full w-full max-w-[440px] overflow-hidden bg-black text-black outline-none select-none [-webkit-touch-callout:none]"
       >
+        {/* Around the cards and not on top of them, because the last one has buttons of its own. */}
+        <div
+          className="absolute inset-0 touch-manipulation"
+          onPointerDown={() => {
+            heldSince.current = Date.now()
+            setIsHeld(true)
+          }}
+          onPointerUp={(event) => {
+            setIsHeld(false)
+            if ((event.target as Element).closest("button")) return
+            // Holding pauses, so letting go should not skip ahead.
+            if (Date.now() - heldSince.current > 300) return
+            const box = event.currentTarget.getBoundingClientRect()
+            go(index + (event.clientX - box.left < box.width * 0.32 ? -1 : 1))
+          }}
+          onPointerLeave={() => setIsHeld(false)}
+          onPointerCancel={() => setIsHeld(false)}
+        >
         <AnimatePresence initial={false}>
           <motion.div
             key={index}
@@ -490,23 +508,7 @@ export const WrappedStory = ({ title, facts, members, stops: givenStops = NO_STO
               : <Summary title={title} rows={rows} isMoneyHidden={isMoneyHidden} onToggleMoney={() => setIsMoneyHidden(!isMoneyHidden)} onLeaveOut={(label) => setLeftOut([...leftOut, label])} />}
           </motion.div>
         </AnimatePresence>
-
-        <div
-          className="absolute inset-0 z-10 touch-manipulation"
-          onPointerDown={() => {
-            heldSince.current = Date.now()
-            setIsHeld(true)
-          }}
-          onPointerUp={(event) => {
-            setIsHeld(false)
-            // Holding pauses, so letting go should not skip ahead.
-            if (Date.now() - heldSince.current > 300) return
-            const box = event.currentTarget.getBoundingClientRect()
-            go(index + (event.clientX - box.left < box.width * 0.32 ? -1 : 1))
-          }}
-          onPointerLeave={() => setIsHeld(false)}
-          onPointerCancel={() => setIsHeld(false)}
-        />
+        </div>
 
         <div className={cn("absolute top-[calc(env(safe-area-inset-top)+1.1rem)] left-5 right-16 z-20 flex gap-[5px] pointer-events-none", isDark ? "text-white" : "text-black")}>
           {Array.from({ length: last + 1 }, (_, i) => (

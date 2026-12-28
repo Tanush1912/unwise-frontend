@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { DrawerNested, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { Adjustment } from "@/lib/bill"
-import { currencySymbol, MAX_AMOUNT } from "@/lib/currency"
+import { currencySymbol, MAX_AMOUNT, typedMoney, fitMoney } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { useExpenseStore } from "@/store/expense-store"
 
@@ -72,10 +72,11 @@ export const AdjustmentDrawer = ({ editing, currency, onClose }: { editing: Adju
               min="0"
               step="any"
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onChange={(e) => setValue(typedMoney(e.target.value, value, isPercent ? 3 : 2))}
               placeholder="0"
               aria-label={isPercent ? "Percentage" : "Amount"}
-              className="h-14 w-full min-w-0 rounded-xl border-2 border-black px-4 text-2xl font-black placeholder:text-black/30"
+              style={fitMoney([value], 24, "12.5rem")}
+              className="h-14 w-full min-w-0 rounded-xl border-2 border-black px-4 font-black placeholder:text-black/30"
             />
             {[true, false].map((percent) => (
               <button key={String(percent)} type="button" aria-pressed={percent === isPercent} onClick={() => setIsPercent(percent)} className={cn("h-14 min-w-14 shrink-0 rounded-xl border-2 border-black px-3 text-xl font-black", percent === isPercent && "bg-black text-white")}>

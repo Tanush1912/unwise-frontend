@@ -151,14 +151,14 @@ export const FriendsView = () => {
                                 <Button variant="ghost" size="icon" onClick={() => setIsCodeOpen(true)} aria-label="Scan a code" className="h-9 w-9 rounded-xl border-2 border-black">
                                     <QrCode className="h-4 w-4" />
                                 </Button>
-                                <Button
+                                {friends.length > 0 && <Button
                                     variant="ghost"
                                     size="sm"
                                     className="font-bold border-2 border-black rounded-xl px-4 hover:bg-gray-100 h-9 text-sm shrink-0"
                                     onClick={() => setIsRemoveMode(true)}
                                 >
                                     Manage
-                                </Button>
+                                </Button>}
                             </div>
                         )}
                     </div>
@@ -207,7 +207,7 @@ export const FriendsView = () => {
                 )}
             </div>
 
-            <AddFriendDialog isOpen={isAddDialogOpen} onClose={() => setIsAddDialogOpen(false)} />
+            <AddFriendDialog isOpen={isAddDialogOpen} onClose={() => setIsAddDialogOpen(false)} onUseCode={() => { setIsAddDialogOpen(false); setIsCodeOpen(true) }} />
 
             <Dialog open={!!friendToDelete} onOpenChange={(open) => !open && setFriendToDelete(null)}>
                 <DialogContent className="border-4 border-black shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] bg-white p-6 rounded-2xl">
@@ -428,7 +428,7 @@ const FriendCard = ({
 
                 {/* Delete Button (when not in remove mode) */}
                 {!isRemoveMode && (
-                    <button
+                    <button aria-label="Remove this friend"
                         className="absolute top-2 right-2 p-1.5 text-red-500 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100 z-20"
                         onClick={(e) => {
                             e.stopPropagation()

@@ -6,6 +6,7 @@ import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
 import { useQueryClient } from "@tanstack/react-query"
 import { useExpenseDetails, useDeleteExpense, useWaiting } from "@/hooks/use-groups"
+import { receiptOf, useReceiptLinks } from "@/hooks/use-memories"
 import { useRouteId } from "@/hooks/use-route-id"
 import { useRestoreBill } from "@/hooks/use-history"
 import { fitMoney, formatMoney } from "@/lib/currency"
@@ -55,6 +56,8 @@ export default function ExpensePage() {
     const restore = useRestoreBill()
     const expenseId = useRouteId(params.expenseId as string)
     const { data: expense, isLoading, isError, refetch } = useExpenseDetails(expenseId)
+    const { data: receiptLinks } = useReceiptLinks(expense?.group_id, !!expense?.receiptImage)
+    const receiptLink = expense && receiptOf(expense, receiptLinks)
     const problem = useWaiting().find((item) => item.expenseId === expenseId && item.problem)
     const { data: recurring } = useRecurring(expense?.group_id)
     const repeating = recurring?.find((r) => r.id === expense?.recurring_id)
@@ -191,7 +194,7 @@ export default function ExpensePage() {
             <div className="min-h-screen bg-white pb-20">
                 {/* Header */}
                 <div className="sticky top-0 z-20 bg-white border-b-2 border-black px-4 py-3 flex items-center justify-between">
-                    <Button
+                    <Button aria-label="Back"
                         variant="ghost"
                         size="icon"
                         onClick={() => router.back()}
@@ -253,7 +256,7 @@ export default function ExpensePage() {
                         <BillShares expense={expense} />
 
                         {/* Receipt (if exists) */}
-                        {expense.receiptImage && (
+                        {receiptLink && (
                             <div className="space-y-2">
                                 <p className="font-bold text-sm text-gray-500 uppercase">Receipt</p>
                                 <button
@@ -261,7 +264,7 @@ export default function ExpensePage() {
                                     className="w-full h-48 bg-gray-100 rounded-xl border-2 border-black overflow-hidden relative group"
                                 >
                                     <img
-                                        src={expense.receiptImage}
+                                        src={receiptLink}
                                         className="w-full h-full object-cover"
                                         alt="Receipt"
                                     />
@@ -308,7 +311,7 @@ export default function ExpensePage() {
                         onClick={() => setShowReceiptLightbox(false)}
                     >
                         <img
-                            src={expense.receiptImage || ""}
+                            src={receiptLink}
                             className="max-w-full max-h-full rounded-lg shadow-2xl border-2 border-white"
                             alt="Full Receipt"
                         />

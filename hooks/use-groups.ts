@@ -1,3 +1,4 @@
+import { localTime } from "@/lib/utils"
 import { useEffect, useMemo } from "react"
 import {
     QueryClient,
@@ -640,7 +641,7 @@ export const useSettleDebt = (groupId: string) => {
         mutationFn: async (payments: Payment[]) => {
             const response = await authFetch(`/api/groups/${groupId}/settle`, {
                 method: "POST",
-                body: JSON.stringify({ payments }),
+                body: JSON.stringify({ payments, at: localTime() }),
             })
             if (!response.ok) {
                 throw await parseApiError(response)

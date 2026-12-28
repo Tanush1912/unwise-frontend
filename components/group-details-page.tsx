@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
+import { ClipHint } from "@/components/clip-hint"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
@@ -82,7 +83,8 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const [isSearchOpen, setIsSearchOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
 
-  const matches = searchQuery ? expenses.map((e) => ({ e, match: matchBill(e, searchQuery) })).filter(({ match }) => match) : []
+  const { data: memories } = useMemories(groupId)
+  const matches = searchQuery ? expenses.map((e) => ({ e, match: matchBill(e, searchQuery, memories?.[e.id]) })).filter(({ match }) => match) : []
   const filteredExpenses = searchQuery ? matches.map(({ e }) => e) : expenses
   /** The receipt line that was found, by bill. */
   const foundItems = Object.fromEntries(matches.map(({ e, match }) => [e.id, match?.item]))
@@ -98,6 +100,11 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   )
   const currentUserId = user?.id || ""
   const [activeTab, setActiveTab] = useState(() => savedPlace<string>("tab") ?? "list")
+  // Not above: on the way here from another page, the address is still the old one at that moment.
+  useEffect(() => {
+    const asked = new URLSearchParams(window.location.search).get("tab")
+    if (asked && !savedPlace("tab")) setActiveTab(asked)
+  }, [])
   // There are more tabs than fit on a phone.
   useEffect(() => {
     const isCalm = window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -115,7 +122,6 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const [story, setStory] = useState<{ facts: WrappedFacts; dates?: { from: string; to: string } } | null>(null)
   const { data: recurring = [] } = useRecurring(groupId)
   const [isRecurringOpen, setIsRecurringOpen] = useState(false)
-  const { data: memories } = useMemories(groupId)
   const stops = useMemo(() => (story && memories ? stopsOf(expenses, memories, story.facts.from, story.facts.to) : []), [story, memories])
   const answerTrip = useAnswerTrip(groupId ?? "")
   const showStory = useShowStory(groupId ?? "")
@@ -205,7 +211,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
             {!isSearchOpen ? (
               <>
                 <div className="flex items-center gap-2 flex-1 min-w-0">
-                  <Button
+                  <Button aria-label="Back"
                     variant="ghost"
                     size="icon"
                     onClick={() => router.back()}
@@ -344,6 +350,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
           </div>
 
           <TabsContent value="list" className="mt-0">
+            <ClipHint file="invite-without-account" isUseful={expenses.length === 0} className="px-4 pt-4" />
             {searchQuery && matches.length === 0 ? <NothingFound query={searchQuery} onClear={() => setSearchQuery("")} /> : <ExpenseListView
               expenses={filteredExpenses}
               foundItems={foundItems}

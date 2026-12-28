@@ -35,6 +35,23 @@ export const memoriesQuery = (groupId?: string) => ({
   },
 })
 
+/** Links to the receipt photos, by the ID of the bill. They stop working after a day, and only the group gets them. */
+export const useReceiptLinks = (groupId?: string, isNeeded = true) =>
+  useQuery({
+    queryKey: ["group", groupId, "receipts"],
+    queryFn: async () => {
+      const response = await authFetch(`/api/groups/${groupId}/receipts`)
+      if (!response.ok) throw await parseApiError(response)
+      return await response.json() as Record<string, string>
+    },
+    enabled: !!groupId && isNeeded,
+    retry: false,
+  })
+
+/** What is stored about one of our own photos only names it. A picture from anywhere else opens as it is. */
+export const receiptOf = (bill: { id: string; receiptImage?: string }, links?: Record<string, string>) =>
+  links?.[bill.id] ?? (bill.receiptImage?.includes("/object/public/") ? undefined : bill.receiptImage)
+
 export const useMemories = (groupId?: string) => useQuery({ ...memoriesQuery(groupId), enabled: !!groupId, retry: false })
 
 /** With `only_first`, whatever someone has written there already stays. */

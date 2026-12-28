@@ -1,10 +1,10 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
-import { Search, UserPlus, Loader2 } from "lucide-react"
+import { Search, UserPlus, Loader2, QrCode } from "lucide-react"
 import { useSearchUsers, useAddFriend } from "@/hooks/use-friends"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { toast } from "sonner"
@@ -13,6 +13,7 @@ import { initialsOf } from "@/lib/names"
 interface AddFriendDialogProps {
     isOpen: boolean
     onClose: () => void
+    onUseCode?: () => void
 }
 
 function useDebounce<T>(value: T, delay: number): T {
@@ -31,7 +32,7 @@ function useDebounce<T>(value: T, delay: number): T {
     return debouncedValue
 }
 
-export const AddFriendDialog = ({ isOpen, onClose }: AddFriendDialogProps) => {
+export const AddFriendDialog = ({ isOpen, onClose, onUseCode }: AddFriendDialogProps) => {
     const [searchQuery, setSearchQuery] = useState("")
     const debouncedQuery = useDebounce(searchQuery, 300)
     const { data: searchResults, isLoading: isSearching } = useSearchUsers(debouncedQuery)
@@ -52,12 +53,9 @@ export const AddFriendDialog = ({ isOpen, onClose }: AddFriendDialogProps) => {
 
     return (
         <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] max-w-md">
+            <DialogContent aria-describedby={undefined} className="border-4 border-black shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] max-w-md">
                 <DialogHeader>
                     <DialogTitle className="text-2xl font-black uppercase italic">Add a Friend</DialogTitle>
-                    <DialogDescription className="font-medium text-black/60">
-                        Search for people by name or email to add them to your friends list.
-                    </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-4 pt-4">
@@ -77,8 +75,11 @@ export const AddFriendDialog = ({ isOpen, onClose }: AddFriendDialogProps) => {
                                 <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
                             </div>
                         ) : searchResults?.length === 0 && debouncedQuery.length >= 2 ? (
-                            <div className="text-center py-8 text-gray-500 font-medium">
-                                No users found.
+                            <div className="flex flex-col items-center gap-4 py-6 text-center font-bold">
+                                Nobody here has that name or email
+                                {onUseCode && <Button type="button" variant="outline" onClick={onUseCode} className="h-12 rounded-xl border-2 border-black px-5 font-bold">
+                                    <QrCode className="h-5 w-5" /> Use a code instead
+                                </Button>}
                             </div>
                         ) : searchResults && searchResults.length > 0 ? (
                             searchResults.map((user) => (

@@ -1,4 +1,7 @@
 
+/** The server will say the same again: it is gone, or not for this person. */
+export const isGone = (error: unknown) => error instanceof ApiError && [403, 404].includes(error.status)
+
 export class ApiError extends Error {
     code: string
     details?: string

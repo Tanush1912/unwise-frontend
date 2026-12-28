@@ -2,14 +2,13 @@
 
 export const dynamic = "force-dynamic"
 
-import { useRef } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/contexts/auth-context"
 import { Button } from "@/components/ui/button"
 import { LogOut, Trash2, AlertTriangle, Loader2, Camera, KeyRound, Settings } from "lucide-react"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { BottomNav } from "@/components/bottom-nav"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
 import { Skeleton } from "@/components/ui/skeleton"
 import { authFetch } from "@/lib/auth-fetch"
@@ -28,8 +27,10 @@ import {
 } from "@/components/ui/dialog"
 import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { MySpending } from "@/components/my-spending"
+import { HelpClips } from "@/components/help-clips"
 import { Owl } from "@/components/owl"
 import { initialsOf } from "@/lib/names"
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 
 export default function ProfilePage() {
     const { user, loading, signOut } = useAuth()
@@ -39,6 +40,13 @@ export default function ProfilePage() {
     const queryClient = useQueryClient()
     const unsent = useWaiting().length
     const [isSettingsOpen, setIsSettingsOpen] = useState(false)
+    const [isSettingsStill, setIsSettingsStill] = useState(false)
+    useEffect(() => {
+        setIsSettingsStill(false)
+        if (!isSettingsOpen) return
+        const timer = setTimeout(() => setIsSettingsStill(true), 600)
+        return () => clearTimeout(timer)
+    }, [isSettingsOpen])
     const [isAskingUnsent, setIsAskingUnsent] = useState(false)
     const { uploadAvatar, isUploading: isUploadingAvatar } = useAvatarUpload()
     const { data } = useDashboard()
@@ -174,6 +182,7 @@ export default function ProfilePage() {
                         <Button
                             size="icon"
                             variant="secondary"
+                            aria-label="Change your picture"
                             className="absolute -bottom-2 -right-2 h-9 w-9 rounded-full border-2 border-black shadow-none bg-white hover:bg-gray-100"
                             onClick={() => fileInputRef.current?.click()}
                             disabled={isUploadingAvatar}
@@ -197,9 +206,10 @@ export default function ProfilePage() {
 
             <Drawer open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
                 <DrawerContent aria-describedby={undefined}>
-                    <div className="mx-auto w-full max-w-md px-6 pt-4 pb-10">
+                    <div className="mx-auto w-full max-w-md overflow-y-auto px-6 pt-4 pb-10">
                         <DrawerTitle className="text-2xl font-black tracking-tight">Settings</DrawerTitle>
                         <div className="space-y-4 pt-4">
+                            <HelpClips />
 
                             <Button
                                 onClick={handleResetPassword}
@@ -233,6 +243,8 @@ export default function ProfilePage() {
                             </Button>
 
                             <Button
+                                // While the sheet slides in, a tap meant for the button above can land here.
+                                disabled={!isSettingsStill}
                                 onClick={() => {
                             setIsSettingsOpen(false)
                             setShowDeleteConfirm(true)
@@ -266,42 +278,21 @@ export default function ProfilePage() {
                 </DialogContent>
             </Dialog>
 
-            <Dialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-                <DialogContent className="border-4 border-black sm:max-w-[425px] p-6">
-                    <DialogHeader className="gap-2">
-                        <div className="mx-auto bg-red-100 p-3 rounded-full border-2 border-black w-fit">
-                            <AlertTriangle className="h-6 w-6 text-red-600" />
-                        </div>
-                        <DialogTitle className="text-2xl font-black text-center">Are you sure?</DialogTitle>
-                        <DialogDescription className="text-center text-gray-700 font-medium">
-                            This action is permanent and cannot be undone. All your data will be cleared from <strong>Unwise</strong>.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter className="flex-col sm:flex-col gap-3 mt-4">
-                        <Button
-                            onClick={handleDeleteAccount}
-                            disabled={isDeleting}
-                            className="bg-red-600 hover:bg-red-700 text-white border-4 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] font-black h-14 rounded-xl active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-                        >
-                            {isDeleting ? (
-                                <>
-                                    <Loader2 className="mr-2 h-5 w-5 animate-spin" />
-                                    Deleting Account...
-                                </>
-                            ) : (
-                                "Yes, delete my account"
-                            )}
+            {/* An alert, so that Cancel has the focus: a second tap or Enter must never delete an account. */}
+            <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
+                <AlertDialogContent className="border-4 border-black p-6 sm:max-w-[425px]">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle className="text-center text-2xl font-black">Delete your account?</AlertDialogTitle>
+                        <AlertDialogDescription className="text-center font-medium text-gray-700">Your name, email, messages and tickets are removed for good. Old bills stay for the others, from a "Deleted user".</AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter className="mt-4 flex-col gap-3 sm:flex-col">
+                        <AlertDialogCancel className="h-14 rounded-xl border-4 border-black font-black hover:bg-gray-100">Cancel</AlertDialogCancel>
+                        <Button onClick={handleDeleteAccount} disabled={isDeleting} variant="outline" className="h-14 rounded-xl border-2 border-red-600 font-black text-red-600 hover:bg-red-50">
+                            {isDeleting && <Loader2 className="h-5 w-5 animate-spin" />} {isDeleting ? "Deleting..." : "Yes, delete my account"}
                         </Button>
-                        <Button
-                            variant="outline"
-                            onClick={() => setShowDeleteConfirm(false)}
-                            className="border-4 border-black font-black h-14 rounded-xl hover:bg-gray-100"
-                        >
-                            Cancel
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
 
 
             <BottomNav />

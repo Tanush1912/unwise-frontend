@@ -10,7 +10,7 @@ import { getQueryClient } from "@/components/providers/query-provider"
 // Here because every page loads this, and the event it waits for comes early.
 import "@/lib/install"
 import { pendingInvite } from "@/lib/links"
-import { isDemoMode, DEMO_USER } from "@/lib/demo-mode"
+import { endDemo, isDemoMode, DEMO_USER } from "@/lib/demo-mode"
 
 interface AuthContextType {
   user: User | null
@@ -146,6 +146,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
   }, [loading, user, pathname, router])
 
   const signOut = async () => {
+    // The real account in another tab has nothing to do with the demo.
+    if (isDemoMode()) {
+      endDemo()
+      return window.location.replace("/login")
+    }
     getQueryClient().clear()
     if (user) await forgetData(user.id)
     await endSession()

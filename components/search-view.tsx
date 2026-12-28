@@ -11,6 +11,7 @@ import { parseApiError } from "@/lib/api-error"
 import { formatMoney } from "@/lib/currency"
 import { savedPlace, savePlace } from "@/lib/place"
 import { matchBill } from "@/lib/search"
+import { Memories, memoriesQuery } from "@/hooks/use-memories"
 import { NothingFound } from "@/components/nothing-found"
 import { cn } from "@/lib/utils"
 
@@ -34,8 +35,9 @@ const MOST = 50
 const searchPhone = (queryClient: QueryClient, query: string): SearchResult[] => {
   return queryClient.getQueriesData<{ group?: GroupDetails; expenses?: Expense[] }>({ queryKey: ["group"] }).flatMap(([, data]) => {
     if (!data?.group || !Array.isArray(data.expenses)) return []
+    const memories = queryClient.getQueryData<Memories>(memoriesQuery(data.group.id).queryKey)
     return data.expenses.flatMap((e) => {
-      const match = matchBill(e, query)
+      const match = matchBill(e, query, memories?.[e.id])
       if (!match) return []
       return [{ id: e.id, group_id: data.group!.id, group_name: data.group!.name, description: e.description, amount: e.amount, currency: e.currency, date: e.date, paid_by: e.payers.map((p) => p.userName).join(" and "), item: match.item }]
     })

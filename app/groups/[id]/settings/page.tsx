@@ -47,7 +47,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
-import { balancesFromDebts, formatMoney } from "@/lib/currency"
+import { balancesFromDebts, CurrencyAmount, formatMoney, joinMoney, sumByCurrency } from "@/lib/currency"
 import { MoneyStack } from "@/components/money-stack"
 import { CurrencySelect } from "@/components/currency-select"
 import { useAuth } from "@/contexts/auth-context"
@@ -99,6 +99,8 @@ export default function GroupSettingsPage() {
     const [editedGroupName, setEditedGroupName] = useState("")
     const [memberToDelete, setMemberToDelete] = useState<{ id: string, name: string } | null>(null)
     const [isConfirmRemoveOpen, setIsConfirmRemoveOpen] = useState(false)
+    /** Someone who cannot go yet, because of what is still open. Without a name it is the person themselves. */
+    const [unsettled, setUnsettled] = useState<{ name?: string; balances: CurrencyAmount[] } | null>(null)
     const [isExporting, setIsExporting] = useState(false)
     const [isMakingReport, setIsMakingReport] = useState(false)
     const [isImportDialogOpen, setIsImportDialogOpen] = useState(false)
@@ -301,16 +303,20 @@ export default function GroupSettingsPage() {
         setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
     }
 
+    /** Without what a partner owes. The two settle together, but each of them can go alone. */
+    const ownBalances = (id: string) => sumByCurrency((data?.expenses ?? []).flatMap((e) => [
+        ...e.payers.filter((p) => p.userId === id).map((p) => ({ currency: e.currency, amount: p.amount })),
+        ...e.splits.filter((p) => p.userId === id).map((p) => ({ currency: e.currency, amount: -p.amount })),
+    ]))
+
     const handleLeaveGroupClick = () => {
         if (!user) {
             toast.error("You must be logged in to leave a group.")
             return
         }
 
-        if (balancesFromDebts(group.debts, user.id).length > 0) {
-            toast.error("You cannot leave the group with an outstanding balance. Settle up first!")
-            return
-        }
+        const mine = ownBalances(user.id)
+        if (mine.length > 0) return setUnsettled({ balances: mine })
 
         setIsLeaveGroupDialogOpen(true)
     }
@@ -362,7 +368,7 @@ export default function GroupSettingsPage() {
             {/* Header */}
             <header className="sticky top-0 z-40 bg-white border-b-2 border-black px-4 py-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                    <Button
+                    <Button aria-label="Back"
                         variant="ghost"
                         size="icon"
                         onClick={() => router.back()}
@@ -380,14 +386,7 @@ export default function GroupSettingsPage() {
                     <div className="relative group/avatar">
                         <Avatar className="h-20 w-20 rounded-2xl border-4 border-black shrink-0">
                             <AvatarImage src={group.avatar_url || undefined} className="object-cover" />
-                            <AvatarFallback className="bg-[#2D4A53] rounded-none">
-                                <div className="grid grid-cols-2 gap-0.5 p-3 w-full h-full">
-                                    <div className="w-full h-full border border-white/20"></div>
-                                    <div className="w-full h-full border border-white/20"></div>
-                                    <div className="w-full h-full border border-white/30"></div>
-                                    <div className="w-full h-full border border-white/20"></div>
-                                </div>
-                            </AvatarFallback>
+                            <AvatarFallback className="rounded-none bg-[#2D4A53] text-2xl font-black text-white">{initialsOf(group.name)}</AvatarFallback>
                         </Avatar>
 
                         <input
@@ -401,7 +400,8 @@ export default function GroupSettingsPage() {
                         <Button
                             size="icon"
                             variant="secondary"
-                            className="absolute -bottom-2 -right-2 h-8 w-8 rounded-full border-2 border-black shadow-none bg-white hover:bg-gray-100 opacity-0 group-hover/avatar:opacity-100 transition-opacity"
+                            aria-label="Change the group's picture"
+                            className="absolute -bottom-2 -right-2 h-9 w-9 rounded-full border-2 border-black shadow-none bg-white hover:bg-gray-100"
                             onClick={() => fileInputRef.current?.click()}
                             disabled={isUploadingAvatar}
                         >
@@ -549,6 +549,8 @@ export default function GroupSettingsPage() {
                                                     size="sm"
                                                     className="h-6 px-2 text-red-500 hover:text-red-700 hover:bg-red-50 -mr-2"
                                                     onClick={() => {
+                                                        const own = ownBalances(member.id)
+                                                        if (own.length > 0) return setUnsettled({ name: member.name, balances: own })
                                                         setMemberToDelete({ id: member.id, name: member.name })
                                                         setIsConfirmRemoveOpen(true)
                                                     }}
@@ -831,6 +833,23 @@ export default function GroupSettingsPage() {
                 </AlertDialogContent>
             </AlertDialog>
 
+            <AlertDialog open={!!unsettled} onOpenChange={(open) => !open && setUnsettled(null)}>
+                <AlertDialogContent aria-describedby={undefined} className="border-4 border-black rounded-3xl">
+                    <AlertDialogHeader>
+                        <AlertDialogTitle className="text-2xl font-black">
+                            {unsettled && [
+                                [unsettled.name ? "owes" : "owe", unsettled.balances.filter((b) => b.amount < 0)] as const,
+                                [unsettled.name ? "gets back" : "get back", unsettled.balances.filter((b) => b.amount > 0)] as const,
+                            ].filter(([, amounts]) => amounts.length > 0).map(([verb, amounts], i) => `${i ? " and " : `${unsettled.name ?? "You"} still `}${verb} ${joinMoney(amounts, group.currency)}`)}
+                        </AlertDialogTitle>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                        <AlertDialogCancel className="h-12 rounded-xl border-2 border-black font-bold">Cancel</AlertDialogCancel>
+                        <Button onClick={() => router.push(`/groups/${groupId}?tab=balances`)} className="h-12 rounded-xl font-bold">Settle up first</Button>
+                    </AlertDialogFooter>
+                </AlertDialogContent>
+            </AlertDialog>
+
             {/* Confirm Leave Group Dialog */}
             <AlertDialog open={isLeaveGroupDialogOpen} onOpenChange={setIsLeaveGroupDialogOpen}>
                 <AlertDialogContent className="border-4 border-black rounded-3xl sm:max-w-md p-0 overflow-hidden gap-0">
@@ -891,7 +910,7 @@ export default function GroupSettingsPage() {
             <RecurringDrawer bills={recurring} isOpen={isRecurringOpen} onClose={() => setIsRecurringOpen(false)} />
 
             <TicketsDrawer groupId={group.id} members={group.members} isOpen={isTicketsOpen} onClose={() => setIsTicketsOpen(false)} />
-            <ReceiptsDrawer expenses={receipts} isOpen={isReceiptsOpen} onClose={() => setIsReceiptsOpen(false)} />
+            <ReceiptsDrawer groupId={groupId} expenses={receipts} isOpen={isReceiptsOpen} onClose={() => setIsReceiptsOpen(false)} />
 
             <CodeDrawer isOpen={isCodeOpen} onClose={() => setIsCodeOpen(false)} group={group} />
 

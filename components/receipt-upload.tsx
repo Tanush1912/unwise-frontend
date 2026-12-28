@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useExpenseStore } from "@/store/expense-store"
+import { ClipHint } from "@/components/clip-hint"
 import { Button } from "@/components/ui/button"
 import { Camera, X } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { toast } from "sonner"
-import { formatMoney } from "@/lib/currency"
+import { formatMoney, typedMoney, fitMoney } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { shrinkImage } from "@/lib/shrink-image"
 import { apiRequestFormData } from "@/lib/api-client"
-import { adjustmentsFromTaxes, loadAdjustments, SavedAdjustment, withoutIncluded, workOutBill } from "@/lib/bill"
+import { adjustmentsFromTaxes, readingFor, loadAdjustments, SavedAdjustment, workOutBill } from "@/lib/bill"
 
 interface ReceiptUploadProps {
   /** The currency is missing when the receipt does not make it clear. */
@@ -97,7 +98,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         setReceipt({
           receiptItems,
           // Rounding of the size of a small tax must not hide it.
-          adjustments: withoutIncluded(receiptItems, scannedAdjustments, total - rounding),
+          adjustments: readingFor(receiptItems, scannedAdjustments, total - rounding, data.currency ?? ""),
           totalAmount: total,
           rounding,
           receiptImageUrl: data.receipt_image_url || null,
@@ -142,6 +143,8 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
         className="hidden"
       />
 
+      {!preview && <ClipHint file="scan-a-receipt" />}
+
       {preview ? (
         <Card className="relative border-2 border-black">
           <div className={cn("relative w-full overflow-hidden rounded-xl", question ? "h-[38svh] touch-pinch-zoom" : "aspect-video")}>
@@ -150,7 +153,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
               alt="Receipt preview"
               className="h-full w-full object-contain"
             />
-            <Button
+            <Button aria-label="Remove this picture"
               variant="destructive"
               size="icon"
               className="absolute right-2 top-2 h-10 w-10 rounded-full"
@@ -197,7 +200,7 @@ export const ReceiptUpload = ({ onUploaded }: ReceiptUploadProps) => {
             </Button>
           ))}
           <div className="flex gap-2">
-            <input value={otherTotal} onChange={(e) => setOtherTotal(e.target.value)} type="number" inputMode="decimal" min="0" step="0.01" placeholder="Another amount" aria-label="Another amount" className="h-14 min-w-0 flex-1 rounded-xl border-2 border-black px-4 text-lg font-bold placeholder:font-medium placeholder:text-black/40" />
+            <input value={otherTotal} onChange={(e) => setOtherTotal(typedMoney(e.target.value, otherTotal))} type="number" inputMode="decimal" min="0" step="0.01" placeholder="Another amount" aria-label="Another amount" className="h-14 min-w-0 flex-1 rounded-xl border-2 border-black px-4 font-bold placeholder:font-medium placeholder:text-black/40" style={fitMoney([otherTotal], 18, "11rem")} />
             <Button type="submit" disabled={!(parseFloat(otherTotal) > 0)} className="h-14 rounded-xl px-6 font-bold">Next</Button>
           </div>
         </form>

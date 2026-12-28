@@ -10,7 +10,10 @@ import {
     DialogDescription,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
-import { CurrencyAmount, joinMoney } from "@/lib/currency"
+import { format, parseISO } from "date-fns"
+import { Checkbox } from "@/components/ui/checkbox"
+import { CurrencyAmount, formatMoney, joinMoney } from "@/lib/currency"
+import { initialsOf } from "@/lib/names"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
     Select,
@@ -19,7 +22,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select"
-import { Upload, FileSpreadsheet, ArrowRight, Check, AlertCircle, Loader2, UserPlus } from "lucide-react"
+import { Upload, FileSpreadsheet, ArrowRight, Check, Loader2, UserPlus } from "lucide-react"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
 import { invalidateBalances } from "@/hooks/use-groups"
@@ -40,12 +43,15 @@ interface PreviewResponse {
     expense_count: number
     payment_count: number
     totals: CurrencyAmount[]
+    /** Rows that the group seems to have already. */
+    repeated?: { date: string; description: string; amount: number; currency: string }[]
 }
 
 interface ImportResponse {
     success: boolean
     imported_expenses: number
     imported_payments: number
+    repeated?: number
     created_placeholders: string[]
     errors: string[]
 }
@@ -75,6 +81,9 @@ export const SplitwiseImportDialog = ({
     const [previewData, setPreviewData] = useState<PreviewResponse | null>(null)
     const [mappings, setMappings] = useState<Record<string, string | null>>({})
     const [importResult, setImportResult] = useState<ImportResponse | null>(null)
+    const [keepsRepeated, setKeepsRepeated] = useState(false)
+    const repeated = previewData?.repeated ?? []
+    const importCount = (previewData?.expense_count ?? 0) + (previewData?.payment_count ?? 0) - (keepsRepeated ? 0 : repeated.length)
 
     const resetState = () => {
         setStep("upload")
@@ -82,6 +91,7 @@ export const SplitwiseImportDialog = ({
         setPreviewData(null)
         setMappings({})
         setImportResult(null)
+        setKeepsRepeated(false)
         setIsLoading(false)
     }
 
@@ -121,6 +131,7 @@ export const SplitwiseImportDialog = ({
 
             const data: PreviewResponse = await response.json()
             setPreviewData(data)
+            setKeepsRepeated(false)
             setMappings(data.suggested_mappings || {})
             setStep("mapping")
         } catch (error) {
@@ -140,6 +151,7 @@ export const SplitwiseImportDialog = ({
             const formData = new FormData()
             formData.append("file", selectedFile)
             formData.append("member_mapping", JSON.stringify(mappings))
+            if (keepsRepeated) formData.append("keep_repeated", "true")
 
             const response = await authFetch(`/api/groups/${groupId}/import/splitwise`, {
                 method: "POST",
@@ -171,15 +183,6 @@ export const SplitwiseImportDialog = ({
             ...prev,
             [csvMember]: groupMemberId
         }))
-    }
-
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map((n) => n[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2)
     }
 
     const renderUploadStep = () => (
@@ -318,7 +321,7 @@ export const SplitwiseImportDialog = ({
                                     updateMapping(csvMember, value === "create_placeholder" ? null : value)
                                 }
                             >
-                                <SelectTrigger className="w-[120px] h-8 text-xs border border-gray-300 rounded-md">
+                                <SelectTrigger className="w-[150px] h-8 text-xs border border-gray-300 rounded-md">
                                     <SelectValue placeholder="Select" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -334,10 +337,10 @@ export const SplitwiseImportDialog = ({
                                                 <Avatar className="h-4 w-4">
                                                     <AvatarImage src={member.avatar_url} />
                                                     <AvatarFallback className="text-[6px] font-bold">
-                                                        {getInitials(member.name)}
+                                                        {initialsOf(member.name)}
                                                     </AvatarFallback>
                                                 </Avatar>
-                                                <span className="text-xs truncate max-w-[70px]">{member.name}</span>
+                                                <span className="text-xs truncate max-w-[92px]">{member.name}</span>
                                             </div>
                                         </SelectItem>
                                     ))}
@@ -348,12 +351,23 @@ export const SplitwiseImportDialog = ({
                 </div>
             </div>
 
-            <div className="bg-yellow-50 border border-yellow-300 rounded-lg p-2">
-                <p className="text-[11px] font-medium text-yellow-800">
-                    <AlertCircle className="h-3 w-3 inline mr-1" />
-                    Unmapped members will be created as placeholders.
-                </p>
-            </div>
+            {repeated.length > 0 && (
+                <div className="rounded-xl border-2 border-black bg-[#FFF6CC] p-3">
+                    <p className="font-black">{repeated.length === 1 ? "1 is in this group already" : `${repeated.length} are in this group already`}</p>
+                    <ul className="mt-1.5 max-h-28 space-y-1 overflow-y-auto text-sm font-medium">
+                        {repeated.map((row, i) => (
+                            <li key={i} className="flex gap-3">
+                                <span className="min-w-0 flex-1 truncate">{row.description}</span>
+                                <span className="shrink-0 tabular-nums">{formatMoney(row.amount, row.currency)}, {format(parseISO(row.date), "d MMM")}</span>
+                            </li>
+                        ))}
+                    </ul>
+                    <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 border-t-2 border-black/10 pt-2 font-bold">
+                        <Checkbox checked={keepsRepeated} onCheckedChange={(checked) => setKeepsRepeated(checked === true)} className="h-6 w-6 border-2 border-black data-[state=checked]:bg-black" />
+                        Add {repeated.length === 1 ? "it" : "them"} again
+                    </label>
+                </div>
+            )}
 
             <div className="flex gap-3">
                 <Button
@@ -365,10 +379,10 @@ export const SplitwiseImportDialog = ({
                 </Button>
                 <Button
                     onClick={handleImport}
-                    disabled={isLoading}
+                    disabled={isLoading || importCount <= 0}
                     className="flex-1 h-10 font-bold text-sm"
                 >
-                    Import {previewData?.expense_count || 0}
+                    {importCount > 0 ? `Import ${importCount}` : "Nothing new"}
                 </Button>
             </div>
         </div>
@@ -405,6 +419,8 @@ export const SplitwiseImportDialog = ({
                     <p className="text-sm font-bold text-muted-foreground">Payments imported</p>
                 </div>
             </div>
+
+            {!!importResult?.repeated && <p className="text-center font-bold">{importResult.repeated === 1 ? "1 was here already" : `${importResult.repeated} were here already`}</p>}
 
             {(importResult?.created_placeholders?.length || 0) > 0 && (
                 <div className="bg-yellow-50 border-2 border-yellow-300 rounded-xl p-4">

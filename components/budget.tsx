@@ -13,8 +13,9 @@ import { Drawer, DrawerContent, DrawerTitle } from "@/components/ui/drawer"
 import { useBudget, useSaveBudget } from "@/hooks/use-budget"
 import { Expense } from "@/hooks/use-groups"
 import { Budget, budgetPace, dayCount } from "@/lib/budget"
-import { formatMoney, MAX_AMOUNT } from "@/lib/currency"
+import { formatMoney, MAX_AMOUNT, typedMoney, fitMoney } from "@/lib/currency"
 import { cn } from "@/lib/utils"
+import { lastCurrency } from "@/lib/last-currency"
 
 const isoDay = (date: Date) => format(date, "yyyy-MM-dd")
 
@@ -76,7 +77,8 @@ export const BudgetDrawer = ({ groupId, currency: groupCurrency, expenses, isOpe
   useEffect(() => {
     if (!isOpen) return
     setAmount(budget ? String(budget.amount) : "")
-    setCurrency(budget?.currency ?? groupCurrency)
+    // The same one that a new bill starts with.
+    setCurrency(budget?.currency ?? lastCurrency.get(groupId, groupCurrency) ?? groupCurrency)
     setRange(budget ? { from: parseISO(budget.from), to: parseISO(budget.to) } : undefined)
     setCountsEarlier(budget?.counts_earlier ?? true)
   }, [isOpen])
@@ -106,17 +108,18 @@ export const BudgetDrawer = ({ groupId, currency: groupCurrency, expenses, isOpe
         >
           <DrawerTitle className="text-2xl font-black tracking-tight">Budget for everyone</DrawerTitle>
           <div className="mt-4 flex items-center gap-3">
-            <CurrencySelect compact value={currency} onChange={setCurrency} recent={[groupCurrency]} className="h-14 data-[size=default]:h-14 w-24 shrink-0 rounded-xl border-2 border-black text-lg font-bold" />
+            <CurrencySelect compact value={currency} onChange={setCurrency} recent={[groupCurrency]} className="h-14 data-[size=default]:h-14 w-20 shrink-0 rounded-xl border-2 border-black text-lg font-bold" />
             <input
               type="number"
               inputMode="decimal"
               min="0"
               step="any"
               value={amount}
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => setAmount(typedMoney(e.target.value, amount))}
               placeholder="0"
               aria-label="Amount"
-              className="h-14 w-full min-w-0 rounded-xl border-2 border-black px-4 text-2xl font-black placeholder:text-black/30"
+              style={fitMoney([amount], 24, "11rem")}
+              className="h-14 w-full min-w-0 rounded-xl border-2 border-black px-3 font-black placeholder:text-black/30"
             />
           </div>
 

@@ -2,6 +2,7 @@
 
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { useState } from "react"
+import { isGone } from "@/lib/api-error"
 
 let globalQueryClient: QueryClient | null = null
 
@@ -17,6 +18,7 @@ export function getQueryClient(): QueryClient {
                     // Kept on the phone too, so nothing should be forgotten while the app is open.
                     gcTime: 14 * 24 * 60 * 60 * 1000,
                     refetchOnWindowFocus: false,
+                    retry: (count, error) => count < 3 && !isGone(error),
                 },
             },
         })

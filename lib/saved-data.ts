@@ -1,5 +1,5 @@
 import { dehydrate, DehydratedState, hydrate, QueryClient } from "@tanstack/react-query"
-import { lastChange } from "@/lib/last-change"
+import { isGone } from "@/lib/api-error"
 import { deviceStore } from "@/lib/device-store"
 import { drafts } from "@/lib/draft"
 import { ticketsPrefix } from "@/lib/ticket-files"
@@ -26,12 +26,9 @@ export const restoreData = async (client: QueryClient, userId: string) => {
     const saved = await deviceStore.get<Saved>(keyOf(userId))
     if (saved?.format === FORMAT && Date.now() - saved.savedAt < KEEP_FOR) {
       hydrate(client, saved.state)
-      // Saving something and closing the app right away leaves what was stored a moment before. It is still shown,
-      // but asked for again.
-      // A version of the app from before this was noted can have changed anything until now.
-      if (!lastChange.get()) lastChange.set()
-      const changed = lastChange.get()
-      client.invalidateQueries({ predicate: (query) => query.state.dataUpdatedAt <= changed, refetchType: "none" })
+      // Shown at once, and asked for again: others can have changed anything since, and so can this person right
+      // before closing the app.
+      client.invalidateQueries({ refetchType: "none" })
     }
   } catch {
     // Private windows can refuse storage. Everything is loaded instead.
@@ -41,17 +38,27 @@ export const restoreData = async (client: QueryClient, userId: string) => {
 /** Keeps the phone up to date with what the app shows. Returns how to stop. */
 export const keepData = (client: QueryClient, userId: string) => {
   let timer: ReturnType<typeof setTimeout> | undefined
+  /** What the server said is gone, or not for this person any more. A lost connection after that changes nothing. */
+  const gone = new Set<string>()
   const write = () => {
     clearTimeout(timer)
     timer = undefined
     const state = dehydrate(client, {
       shouldDehydrateMutation: () => false,
-      shouldDehydrateQuery: ({ queryKey, state }) => state.status === "success" && KEPT.includes(String(queryKey[0])) && queryKey[2] !== "tab",
+      // Also when asking again failed: what was known before is still worth having.
+      shouldDehydrateQuery: ({ queryKey, queryHash, state }) => state.data !== undefined && !gone.has(queryHash) && KEPT.includes(String(queryKey[0])) && queryKey[2] !== "tab",
     })
+    state.queries.forEach((query) => { query.state = { ...query.state, status: "success", error: null, fetchFailureReason: null, fetchStatus: "idle" } })
     deviceStore.set(keyOf(userId), { format: FORMAT, savedAt: Date.now(), state } satisfies Saved).catch(() => {})
   }
   const unsubscribe = client.getQueryCache().subscribe((event) => {
-    if (event.type === "updated" && event.action.type === "success") timer ??= setTimeout(write, WRITE_EVERY)
+    if (event.type !== "updated") return
+    const { action, query } = event
+    const isRefused = action.type === "error" && isGone(action.error)
+    if (!isRefused && action.type !== "success") return
+    if (isRefused) gone.add(query.queryHash)
+    else gone.delete(query.queryHash)
+    timer ??= setTimeout(write, WRITE_EVERY)
   })
   // The phone can end the app at any time once it is in the background.
   const flush = () => { if (document.visibilityState === "hidden" && timer) write() }
