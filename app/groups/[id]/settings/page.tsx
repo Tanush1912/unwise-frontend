@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { invalidateBalances, useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, useUpdateGroupCurrency, useAddPlaceholderMember } from "@/hooks/use-groups"
+import { invalidateBalances, useGroupDetails, useAddMember, useRemoveMember, useDeleteGroup, useUpdateGroup, usePickGroupType, useUpdateGroupCurrency, useAddPlaceholderMember } from "@/hooks/use-groups"
 import { Button } from "@/components/ui/button"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import {
@@ -65,6 +65,8 @@ import { standIn } from "@/lib/couples"
 import { RecurringDrawer } from "@/components/recurring"
 import { useRecurring } from "@/hooks/use-recurring"
 import { useRouteId } from "@/hooks/use-route-id"
+import { useWrapped } from "@/hooks/use-wrapped"
+import { GroupTypePicker } from "@/components/group-type-picker"
 import { useBudget } from "@/hooks/use-budget"
 import { CodeDrawer } from "@/components/code-drawer"
 import { AssignPlaceholdersDialog } from "@/components/assign-placeholders-dialog"
@@ -83,6 +85,8 @@ export default function GroupSettingsPage() {
     const deleteGroupAction = useDeleteGroup()
     const updateGroupAction = useUpdateGroup(groupId)
     const updateCurrencyAction = useUpdateGroupCurrency(groupId)
+    const { data: wrapped } = useWrapped(groupId)
+    const pickType = usePickGroupType(groupId)
     const handleError = useApiErrorHandler()
     const { uploadAvatar, isUploading: isUploadingAvatar } = useAvatarUpload()
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -439,6 +443,11 @@ export default function GroupSettingsPage() {
                         onChange={(currency) => updateCurrencyAction.mutate(currency, { onError: (error) => handleError(error) })}
                         className="font-bold"
                     />
+                </div>
+
+                <div className="bg-white border-4 border-black rounded-3xl p-5 space-y-4 shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                    <h3 className="text-lg font-bold">Type</h3>
+                    <GroupTypePicker value={pickType.isPending ? pickType.variables : wrapped?.group_type} onChange={(type) => pickType.mutate(type, { onError: (error) => handleError(error) })} />
                 </div>
 
                 {/* Group Members Section */}

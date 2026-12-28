@@ -9,6 +9,7 @@ import { authFetch, canSend, OfflineError, SAVES_WITHIN } from "@/lib/auth-fetch
 import { useOutbox, wait, Waiting } from "@/lib/outbox"
 import { fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { parseApiError } from "@/lib/api-error"
+import type { GroupType } from "@/components/group-type-picker"
 import { useAuth } from "@/contexts/auth-context"
 import { CurrencyAmount, Debt, DEFAULT_CURRENCY, Payment } from "@/lib/currency"
 import { DefaultSplit } from "@/lib/split"
@@ -651,6 +652,18 @@ export const useSetDefaultSplit = (groupId?: string) => {
             if (!response.ok) throw await parseApiError(response)
         },
         onSuccess: () => queryClient.invalidateQueries({ queryKey: ["group", groupId] }),
+    })
+}
+
+export const usePickGroupType = (groupId: string) => {
+    const queryClient = useQueryClient()
+
+    return useMutation({
+        mutationFn: async (type: GroupType) => {
+            const response = await authFetch(`/api/groups/${groupId}`, { method: "PUT", body: JSON.stringify({ type }) })
+            if (!response.ok) throw await parseApiError(response)
+        },
+        onSuccess: () => queryClient.invalidateQueries({ queryKey: ["group", groupId, "wrapped"] }),
     })
 }
 

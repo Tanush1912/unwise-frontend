@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "@/contexts/auth-context"
 import { authFetch } from "@/lib/auth-fetch"
+import { GroupType } from "@/components/group-type-picker"
 import { parseApiError } from "@/lib/api-error"
 
 export interface WrappedFacts {
@@ -12,7 +13,10 @@ export interface WrappedFacts {
   is_estimate: boolean
   total: number
   people: number
+  /** Whole months, like "2026-03", when it is a long story. */
   days: { date: string; amount: number }[]
+  /** Every bill with its time, when all of them are from one night. */
+  night?: { time?: string; name: string; amount: number }[]
   worst_day?: string
   payers: { user_id: string; bills: number }[]
   top_payer?: string
@@ -27,7 +31,7 @@ export interface WrappedFacts {
 }
 
 /** With too few bills there is only their number. */
-export type Wrapped = { offer?: "ask" | "ready"; offer_key?: string; bills: number } & Partial<WrappedFacts>
+export type Wrapped = { offer?: "ask" | "ready"; offer_key?: string; group_type?: GroupType; bills: number } & Partial<WrappedFacts>
 
 export const hasStory = (wrapped?: Wrapped): wrapped is WrappedFacts & Pick<Wrapped, "offer" | "offer_key"> => !!wrapped?.biggest
 

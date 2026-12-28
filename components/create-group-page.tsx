@@ -3,24 +3,16 @@
 import { useState, useRef, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useQueryClient } from "@tanstack/react-query"
-import { Plane, Home, Heart, List, X, UserPlus, Plus, Search, Loader2, Check, Users } from "lucide-react"
+import { List, X, Plus, Search, Loader2, Check } from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { authFetch } from "@/lib/auth-fetch"
 import { useSearchUsers, useFriends } from "@/hooks/use-friends"
 import { useGroups } from "@/hooks/use-groups"
 import { DEFAULT_CURRENCY } from "@/lib/currency"
+import { GroupType, GroupTypePicker } from "@/components/group-type-picker"
 import { CurrencySelect } from "@/components/currency-select"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
-
-type GroupType = "home" | "trip" | "couple" | "other"
-
-const groupTypes = [
-  { value: "trip", label: "Trip", icon: Plane },
-  { value: "home", label: "Home", icon: Home },
-  { value: "couple", label: "Couple", icon: Heart },
-  { value: "other", label: "Other", icon: List },
-]
 
 export const CreateGroupPage = () => {
   const router = useRouter()
@@ -28,7 +20,7 @@ export const CreateGroupPage = () => {
   const queryClient = useQueryClient()
 
   const [groupName, setGroupName] = useState("")
-  const [groupType, setGroupType] = useState<GroupType>("home")
+  const [groupType, setGroupType] = useState<GroupType>()
   const [pickedCurrency, setPickedCurrency] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -76,7 +68,7 @@ export const CreateGroupPage = () => {
         method: "POST",
         body: JSON.stringify({
           name: groupName.trim(),
-          type: groupType.toUpperCase(),
+          type: groupType,
           currency,
           member_emails: members.map((member) => member.who),
         }),
@@ -153,34 +145,7 @@ export const CreateGroupPage = () => {
           <label className="text-sm font-bold text-gray-500 uppercase tracking-wider block">
             Type
           </label>
-          <div className="grid grid-cols-4 gap-4">
-            {groupTypes.map((type) => {
-              const Icon = type.icon
-              return (
-                <button
-                  key={type.value}
-                  onClick={() => setGroupType(type.value as GroupType)}
-                  className={cn(
-                    "flex flex-col items-center justify-center p-4 rounded-xl border-2 transition-all space-y-2",
-                    groupType === type.value
-                      ? "border-black bg-white shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] -translate-x-1 -translate-y-1"
-                      : "border-gray-200 bg-white hover:border-gray-300 text-gray-400"
-                  )}
-                >
-                  <Icon className={cn(
-                    "h-8 w-8",
-                    groupType === type.value ? "text-black" : "text-gray-400"
-                  )} />
-                  <span className={cn(
-                    "text-xs font-bold",
-                    groupType === type.value ? "text-black" : "text-gray-500"
-                  )}>
-                    {type.label}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
+          <GroupTypePicker value={groupType} onChange={(type) => setGroupType(type === groupType ? undefined : type)} />
         </div>
 
         <div className="space-y-4">
