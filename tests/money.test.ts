@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { Adjustment, workOutBill } from "@/lib/bill"
 import { EQUAL_SPLIT, personInCredit, receiptShares, splitShares, sumAmounts } from "@/lib/split"
-import { tabItems } from "@/lib/tab-items"
+import { tabItems, tileTotal } from "@/lib/tab-items"
 import { explainShares } from "@/components/bill-shares"
 import type { Expense } from "@/hooks/use-groups"
 import { useExpenseStore } from "@/store/expense-store"
@@ -74,8 +74,9 @@ test("the explanation of a share ends at that share", () => {
   assert.ok(explained > 2_900, `only ${explained} explained`)
 })
 
-test("a second shared plate is only for those who took one", () => {
-  const tile = { id: "t", name: "Fries", emoji: "", kind: "food" as const, is_shared: true, counts: { robin: 2, asha: 1 } }
-  const { items } = tabItems([{ name: "Fries", price: 12, tile }], (id) => id, [])
-  assert.deepEqual(receiptShares(items, 12, [], "GBP"), { robin: 9, asha: 3 })
+test("a shared plate is one plate, split by everyone on it", () => {
+  const tile = { id: "t", name: "Fries", emoji: "", kind: "food" as const, is_shared: true, counts: { robin: 1, asha: 1 } }
+  assert.equal(tileTotal(tile), 1)
+  const { items } = tabItems([{ name: "Fries", price: 12, tile }, { name: "Extra cheese", price: 3, tile }], (id) => id, [])
+  assert.deepEqual(receiptShares(items, 15, [], "GBP"), { robin: 7.5, asha: 7.5 })
 })

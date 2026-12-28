@@ -20,7 +20,7 @@ import { ReceiptUpload } from "@/components/receipt-upload"
 import { GroupDetails } from "@/hooks/use-groups"
 import { matchTab, TabTile, useCloseTab } from "@/hooks/use-tab"
 import { currencySymbol, formatMoney, formatSigned, MAX_AMOUNT } from "@/lib/currency"
-import { BillLine, peopleOn, tabItems, tileTotal, upTo } from "@/lib/tab-items"
+import { BillLine, peopleOn, tabItems, tileTotal } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
 import { useExpenseStore } from "@/store/expense-store"
 
@@ -52,18 +52,13 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
   const everyone = group.members.filter((m) => tiles.some((t) => t.counts[m.id] > 0)).map((m) => m.id)
   const nameOf = (id: string) => group.members.find((m) => m.id === id)?.name.split(" ")[0] ?? "Someone"
 
-  /** What was printed counts, like "1 x Nachos". Somebody may only have tapped twice. */
-  const orderedOf = (tile: TabTile) => {
-    const matching = step === "match" ? lines.filter((_, i) => tileOf[i] === tile.id) : []
-    const printed = matching.length === 1 ? Number(/^\s*(\d{1,2})\s*[x×]\s/i.exec(matching[0].name)?.[1]) : 0
-    return ordered[tile.id] ?? (tile.is_shared && printed > 0 ? Math.min(printed, tileTotal(tile)) : tileTotal(tile))
-  }
+  const orderedOf = (tile: TabTile) => ordered[tile.id] ?? tileTotal(tile)
   const counter = (tile: TabTile) => (
     <div className="-ml-3 flex flex-wrap items-center">
       <button onClick={() => setOrdered({ ...ordered, [tile.id]: orderedOf(tile) - 1 })} disabled={orderedOf(tile) === 1} aria-label={`Fewer ${tile.name} ordered`} className="h-11 w-11 flex items-center justify-center disabled:opacity-25"><Minus className="h-4 w-4" strokeWidth={3} /></button>
       <span className="min-w-8 text-center font-black tabular-nums" aria-live="polite">×{orderedOf(tile)}</span>
       <button onClick={() => setOrdered({ ...ordered, [tile.id]: orderedOf(tile) + 1 })} disabled={orderedOf(tile) === tileTotal(tile)} aria-label={`More ${tile.name} ordered`} className="h-11 w-11 flex items-center justify-center disabled:opacity-25"><Plus className="h-4 w-4" strokeWidth={3} /></button>
-      {step === "prices" && parseFloat(prices[tile.id]) > 0 && <span className="ml-3 font-bold text-muted-foreground tabular-nums [overflow-wrap:anywhere]">{formatMoney(parseFloat(prices[tile.id]) * orderedOf(tile), currency)}</span>}
+      {parseFloat(prices[tile.id]) > 0 && <span className="ml-3 font-bold text-muted-foreground tabular-nums [overflow-wrap:anywhere]">{formatMoney(parseFloat(prices[tile.id]) * orderedOf(tile), currency)}</span>}
     </div>
   )
 
@@ -158,18 +153,13 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
                     )
                   })}
                 </div>
-                {/* How many plates it was decides who pays for them, when somebody tapped more than the others. */}
-                {tiles.filter((tile) => tile.id === tileOf[i] && tile.is_shared && tileTotal(tile) > 1).map((tile) => <div key={tile.id} className="mt-2">{counter(tile)}</div>)}
               </section>
             )
           })}
         </div>
         {bar(
           <Button
-            onClick={() => finish(lines.map((line, i) => {
-              const tile = tiles.find((t) => t.id === tileOf[i])
-              return { ...line, tile: tile?.is_shared ? upTo(tile, orderedOf(tile)) : tile }
-            }), currency)}
+            onClick={() => finish(lines.map((line, i) => ({ ...line, tile: tiles.find((tile) => tile.id === tileOf[i]) })), currency)}
             className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold"
           >
             <Check className="h-5 w-5" strokeWidth={3} /> Looks right
@@ -222,7 +212,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
                 return
               }
               setReceipt({ receiptImageUrl: null, totalAmount: total, tax: 0, cgst: 0, sgst: 0, serviceCharge: 0, adjustments: [], place: "", isSaved: false })
-              finish(priced.filter(({ price }) => price > 0).map(({ tile, price }) => ({ name: tile.name, price, tile: tile.is_shared ? upTo(tile, orderedOf(tile)) : tile })), currency)
+              finish(priced.filter(({ price }) => price > 0).map(({ tile, price }) => ({ name: tile.name, price, tile })), currency)
             }}
             className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold"
           >

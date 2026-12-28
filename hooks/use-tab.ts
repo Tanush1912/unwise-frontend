@@ -13,7 +13,7 @@ export interface TabTile {
   kind: "food" | "drink"
   /** How many each person had, by user ID. */
   counts: Record<string, number>
-  /** Everyone on it shares one plate. */
+  /** One plate, shared by everyone on it. Another plate is another tile. */
   is_shared?: boolean
 }
 
@@ -188,7 +188,7 @@ export const useLiveTab = (source: TabSource) => {
     const counts = { ...tile.counts }
     pending.forEach((tap) => {
       if (tap.tileId !== tile.id || tab.recent.includes(tap.id)) return
-      tap.userIds.forEach((id) => { counts[id] = Math.max(0, (counts[id] ?? 0) + tap.change) })
+      tap.userIds.forEach((id) => { counts[id] = Math.min(tile.is_shared ? 1 : Infinity, Math.max(0, (counts[id] ?? 0) + tap.change)) })
     })
     return { ...tile, counts }
   }) ?? [], [tab, pending])

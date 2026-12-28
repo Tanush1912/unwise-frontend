@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils"
 import { initialsOf } from "@/lib/names"
 
 const EVERYONE = "everyone"
+const MOST_LETTERS = 30
 const SECTIONS = [
   { kind: "food", title: "Food", example: "Nachos" },
   { kind: "drink", title: "Drinks", example: "Lime soda" },
@@ -128,24 +129,32 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
 
   const nameOf = (id: string) => (id === meId ? "You" : tab.people.find((p) => p.id === id)?.name.split(" ")[0] ?? "Someone")
   const people = who === EVERYONE ? tab.people.map((p) => p.id) : [who]
-  const order = (tile: Pick<TabTile, "name" | "emoji" | "kind" | "is_shared">, onDone: () => void) => {
+  const order = (tile: Pick<TabTile, "name" | "emoji" | "kind" | "is_shared">, onDone: () => void, who = people) => {
     // The same ID when the same thing is tried again, because the first try can have arrived.
-    const key = JSON.stringify([tile, people])
+    const key = JSON.stringify([tile, who])
     if (orderRef.current?.key !== key) orderRef.current = { key, id: crypto.randomUUID() }
     // Whoever adds something is having it.
-    addTile.mutate({ ...tile, id: orderRef.current.id, user_ids: people }, {
+    addTile.mutate({ ...tile, id: orderRef.current.id, user_ids: who }, {
       onSuccess: () => {
         orderRef.current = null
         onDone()
       },
     })
   }
+  /** Everybody on the plate that is asked about, when it is about another one. */
+  const sharers = asking?.is_shared ? tab.people.map((p) => p.id).filter((id) => asking.counts[id] > 0) : people
   const orderToShare = (tile: TabTile) => {
-    const plate = tiles.find((t) => t.is_shared && t.name.toLowerCase() === tile.name.toLowerCase())
-    if (plate) {
-      change(plate.id, people, 1)
-      setAsking(null)
-    } else order({ name: tile.name, emoji: tile.emoji, kind: tile.kind, is_shared: true }, () => setAsking(null))
+    const name = tile.name.replace(/ \d+$/, "")
+    const plates = tiles.filter((t) => t.is_shared && t.name.replace(/ \d+$/, "").toLowerCase() === name.toLowerCase()).length
+    order({ name: plates > 0 ? `${name.slice(0, MOST_LETTERS - 3)} ${plates + 1}` : name, emoji: tile.emoji, kind: tile.kind, is_shared: true }, () => setAsking(null), sharers)
+  }
+  const tapped = (tile: TabTile, by: 1 | -1) => {
+    if (by === -1) return change(tile.id, people.filter((id) => tile.counts[id] > 0), -1)
+    if (!tile.is_shared) return people.length > 1 ? setAsking(tile) : change(tile.id, people, 1)
+    // Joining the plate. Whoever is on it already can only mean another one.
+    const joining = people.filter((id) => !tile.counts[id])
+    if (joining.length > 0) change(tile.id, joining, 1)
+    else setAsking(tile)
   }
   const submitNew = (isShared: boolean) => {
     const name = newName.trim()
@@ -219,7 +228,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
             </div>
             <div className="mt-1 grid grid-cols-3 sm:grid-cols-4 gap-2.5">
               {tiles.filter((tile) => tile.kind === section.kind).map((tile) => (
-                <Tile key={tile.id} tile={tile} people={people} onChange={(by) => by === 1 && people.length > 1 && !tile.is_shared ? setAsking(tile) : change(tile.id, by === 1 ? people : people.filter((id) => tile.counts[id] > 0), by)} />
+                <Tile key={tile.id} tile={tile} people={people} onChange={(by) => tapped(tile, by)} />
               ))}
             </div>
           </section>
@@ -233,7 +242,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
               <motion.li key={person.id} initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="px-4 py-3 flex items-start gap-3">
                 <span className="w-20 shrink-0 truncate font-black">{nameOf(person.id)}</span>
                 <span className="flex-1 flex flex-wrap justify-end gap-x-3 gap-y-1">
-                  {had.map((t) => <span key={t.id} className="font-bold tabular-nums whitespace-nowrap">{t.emoji} {t.is_shared ? `shared${t.counts[person.id] > 1 ? ` ×${t.counts[person.id]}` : ""}` : t.counts[person.id]}</span>)}
+                  {had.map((t) => <span key={t.id} className="font-bold tabular-nums whitespace-nowrap">{t.emoji} {t.is_shared ? "shared" : t.counts[person.id]}</span>)}
                 </span>
               </motion.li>
             ))}
@@ -259,7 +268,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
             <DrawerTitle className="text-2xl font-black tracking-tight">{people.length > 1 ? "What did everyone order?" : who === meId ? "What did you order?" : `What did ${nameOf(who)} order?`}</DrawerTitle>
             <div className="flex gap-3">
               <span className="h-14 w-14 shrink-0 rounded-xl border-2 border-black flex items-center justify-center text-3xl">{emojiFor(newName, adding?.kind)}</span>
-              <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={30} autoFocus placeholder={adding?.example} aria-label="Name" className="h-14 rounded-xl border-2 border-black text-lg font-bold" />
+              <Input value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={MOST_LETTERS} autoFocus placeholder={adding?.example} aria-label="Name" className="h-14 rounded-xl border-2 border-black text-lg font-bold" />
             </div>
             <div className="flex gap-3">
               <Button type="submit" disabled={!newName.trim() || addTile.isPending} className="flex-1 h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold">
@@ -274,20 +283,25 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
       <Drawer open={!!asking} onOpenChange={(open) => !open && setAsking(null)}>
         <DrawerContent aria-describedby={undefined}>
           <div className="mx-auto w-full max-w-md px-6 pt-5 pb-8">
-            <DrawerTitle className="text-2xl font-black tracking-tight">{asking?.emoji} {asking?.name} for everyone</DrawerTitle>
+            <DrawerTitle className="text-2xl font-black tracking-tight">{asking?.emoji} {asking?.is_shared ? `Another ${asking.name.replace(/ \d+$/, "")}?` : `${asking?.name} for everyone`}</DrawerTitle>
             <div className="mt-5 grid grid-cols-2 gap-3">
               <button onClick={() => asking && orderToShare(asking)} disabled={addTile.isPending} className="flex h-24 flex-col items-center justify-center rounded-2xl border-2 border-black bg-[#FFD60A] active:scale-[0.97] transition-transform disabled:opacity-60">
                 <span className="text-lg font-black">One to share</span>
-                <span className="font-semibold">1 plate, {people.length} people</span>
+                <span className="font-semibold">1 plate, {sharers.length} {sharers.length === 1 ? "person" : "people"}</span>
               </button>
               <button
                 onClick={() => {
-                  if (asking) change(asking.id, people, 1)
+                  if (!asking) return
+                  const name = asking.name.replace(/ \d+$/, "")
+                  const own = asking.is_shared ? tiles.find((t) => !t.is_shared && t.name.toLowerCase() === name.toLowerCase()) : asking
+                  if (!own) return order({ name, emoji: asking.emoji, kind: asking.kind, is_shared: false }, () => setAsking(null))
+                  change(own.id, people, 1)
                   setAsking(null)
                 }}
+                disabled={addTile.isPending}
                 className="flex h-24 flex-col items-center justify-center rounded-2xl border-2 border-black active:scale-[0.97] transition-transform"
               >
-                <span className="text-lg font-black">One each</span>
+                <span className="text-lg font-black">{people.length > 1 ? "One each" : `Just for ${who === meId ? "you" : nameOf(who)}`}</span>
                 <span className="font-semibold">{people.length} ordered</span>
               </button>
             </div>

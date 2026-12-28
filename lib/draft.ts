@@ -1,5 +1,4 @@
 import type { Every } from "@/hooks/use-recurring"
-import type { ExpenseBody } from "@/lib/outbox-merge"
 import type { Amounts, Split } from "@/lib/split"
 import type { useExpenseStore } from "@/store/expense-store"
 
@@ -7,7 +6,7 @@ type Receipt = Partial<Parameters<ReturnType<typeof useExpenseStore.getState>["s
 
 /** A bill that someone was still typing. */
 export interface Draft {
-  /** The ID that the bill will get. If it was sent just before the page closed, sending it again changes nothing. */
+  /** The ID that the bill will get. */
   id: string
   description: string
   amount: string
@@ -16,8 +15,6 @@ export interface Draft {
   split: Split | null
   date: string | null
   repeat?: Every | null
-  /** What was sent for it without an answer yet. The server can have any of these. */
-  tried?: ExpenseBody[]
   /** Set when it came from a scanned receipt. */
   receipt?: Receipt
 }

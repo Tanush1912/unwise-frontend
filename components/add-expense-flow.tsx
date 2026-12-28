@@ -29,7 +29,7 @@ import { useExpenseStore } from "@/store/expense-store"
 import { motion } from "framer-motion"
 import { toast } from "sonner"
 import { authFetch, canSend, OfflineError, SAVES_WITHIN } from "@/lib/auth-fetch"
-import { alsoChangeNext, wait, waitingFor } from "@/lib/outbox"
+import { alsoChangeNext, wait, waitingFor, sendNew } from "@/lib/outbox"
 import { NotOnPhone } from "@/components/connection"
 import { ExpenseBody, fromBody, SavedExpense } from "@/lib/outbox-merge"
 import { ApiError, parseApiError } from "@/lib/api-error"
@@ -285,32 +285,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   const [draftGroupId, setDraftGroupId] = useState<string>()
   /** The group that the draft is kept under. Another bill can already lie in the group that was picked since. */
   const draftHomeRef = useRef<string>(undefined)
-  const triedRef = useRef<ExpenseBody[]>([])
-  const sentFromRef = useRef<{ groupId: string; id: string; tried: ExpenseBody[] } | null>(null)
   const [isRestored, setIsRestored] = useState(false)
   const isDoneRef = useRef(false)
   useEffect(() => {
     if (!canDraft || !user || !internalGroupId || !detailsData || draftGroupId === internalGroupId) return
     const isEmpty = !description.trim() && !amount && receiptItems.length === 0
-    // A bill that may have arrived in one group cannot become a bill of another one. It stays there as it is, and
-    // this form goes on as a new bill, until its own group is picked again.
-    if (draftGroupId && triedRef.current.length > 0) {
-      sentFromRef.current = { groupId: draftGroupId, id: newId, tried: triedRef.current }
-      triedRef.current = []
-      draftHomeRef.current = undefined
-      const id = crypto.randomUUID()
-      setNewId(id)
-      if (!drafts.get(user.id, internalGroupId)) draftHomeRef.current = internalGroupId
-      return setDraftGroupId(internalGroupId)
-    }
-    if (sentFromRef.current?.groupId === internalGroupId) {
-      if (draftHomeRef.current) drafts.set(user.id, draftHomeRef.current, null)
-      setNewId(sentFromRef.current.id)
-      triedRef.current = sentFromRef.current.tried
-      sentFromRef.current = null
-      draftHomeRef.current = internalGroupId
-      return setDraftGroupId(internalGroupId)
-    }
     const kept = drafts.get(user.id, internalGroupId)
     const draft = isEmpty ? kept : null
     // What was typed moves along to another group, unless a different bill lies there.
@@ -322,7 +301,6 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     if (!draft) return
     const isHere = (ids: string[]) => ids.every((id) => detailsData.group.members.some((m) => m.id === id))
     setNewId(draft.id)
-    triedRef.current = draft.tried ?? []
     setDescription(draft.description)
     setAmount(draft.amount)
     setPickedCurrency(draft.currency)
@@ -344,11 +322,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const hasReceipt = isItemized && receiptItems.length > 0
     const { receiptImageUrl, place, tax, cgst, sgst, serviceCharge } = useExpenseStore.getState()
     drafts.set(user.id, draftHomeRef.current, !description.trim() && !amount && !hasReceipt ? null : {
-      id: newId, description, amount, currency: pickedCurrency, payer: pickedPayer, split: pickedSplit, date: pickedDate?.toISOString() ?? null, tried: triedRef.current, repeat,
+      id: newId, description, amount, currency, payer: pickedPayer, split: pickedSplit, date: pickedDate?.toISOString() ?? null, repeat,
       ...(hasReceipt && { receipt: { receiptItems, adjustments, totalAmount, rounding, receiptImageUrl, place, tax, cgst, sgst, serviceCharge } }),
     })
   }
-  useEffect(keepDraft, [canDraft, user, internalGroupId, draftGroupId, newId, description, amount, pickedCurrency, pickedPayer, pickedSplit, pickedDate, repeat, isItemized, receiptItems, adjustments, totalAmount, rounding])
+  useEffect(keepDraft, [canDraft, user, internalGroupId, draftGroupId, newId, description, amount, currency, pickedPayer, pickedSplit, pickedDate, repeat, isItemized, receiptItems, adjustments, totalAmount, rounding])
 
   const finishDraft = () => {
     if (!canDraft) return
@@ -357,7 +335,6 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   }
   const startOver = () => {
     discardReceipt()
-    triedRef.current = []
     setDescription("")
     setAmount("")
     setPickedCurrency(null)
@@ -501,9 +478,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     // An old receipt without assignments stays a receipt as long as its amounts are untouched.
     const isOldReceipt = savedExpense?.split_method === "ITEMIZED" && !loadedItemsRef.current && total === savedExpense.total_amount
     const keepsReceipt = isItemized || isOldReceipt
-    // The first try decides when it was, or the same bill sent again would look like a changed one.
-    const firstTry = triedRef.current[0]?.date
-    const date = pickedDate ?? (expenseId ? null : firstTry ? parseISO(firstTry) : new Date())
+    const date = pickedDate ?? (expenseId ? null : new Date())
 
     rememberGroup(internalGroupId)
     isSavingRef.current = true
@@ -539,7 +514,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     const saveForLater = async (wasSent = false) => {
       await wait({
         expenseId: expenseId ?? newId, userId: user!.id, groupId: internalGroupId, kind: expenseId ? "edit" : "add", body, base: savedExpense,
-        ...((wasSent || triedRef.current.length > 0) && { tried: wasSent ? [...triedRef.current, body] : triedRef.current }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }), ...(suggestion && { isSuggestion: true }),
+        ...(wasSent && { tried: [body] }), ...(place && !expenseId && { place }), ...(repeat && { every: repeat }), ...(suggestion && { isSuggestion: true }),
       })
       lastCurrency.set(internalGroupId, currency, defaultCurrency)
       finishDraft()
@@ -551,17 +526,23 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
     try {
       // Without a version, the bill was only on this phone when the form opened, and can have been sent since.
       if (waitingFor(expenseId, user?.id) || (savedExpense && !savedExpense.updated_at)) return await saveForLater()
-      // An earlier version may have arrived, and this one is different: the two are brought together.
-      if (canDraft && triedRef.current.some((sent) => JSON.stringify(sent) !== JSON.stringify(body))) return await saveForLater()
       if (!tab && !canSend()) {
         await saveForLater()
         saidOffline()
         return
       }
-      const triedBefore = triedRef.current
       if (canDraft) {
-        triedRef.current = [body]
-        keepDraft()
+        // From here on the queue has the bill, and no longer the draft: two places would disagree about it.
+        finishDraft()
+        const { saved, refused } = await sendNew({ expenseId: newId, userId: user!.id, groupId: internalGroupId, body, ...(place && { place }), ...(repeat && { every: repeat }) })
+        lastCurrency.set(internalGroupId, currency, defaultCurrency)
+        if (saved) toast.success("Expense added!")
+        else saidOffline()
+        refused.forEach((message) => toast.error(message))
+        await invalidateBalances(queryClient)
+        if (isItemized) router.push(`/groups/${internalGroupId}`)
+        else router.back()
+        return
       }
       const response = await authFetch(expenseId ? `/api/expenses/${expenseId}` : "/api/expenses", {
         method: expenseId ? "PUT" : "POST",
@@ -573,19 +554,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           ...body,
         }),
       })
-      if (!response.ok) {
-        if (canDraft && response.status < 500) {
-          triedRef.current = triedBefore
-          keepDraft()
-        }
-        throw await parseApiError(response)
-      }
+      if (!response.ok) throw await parseApiError(response)
 
+      lastCurrency.set(internalGroupId, currency, defaultCurrency)
       // Two people can save the same tab or suggestion. The first one counts.
       const saved = await response.json() as SavedExpense
-      // Not before the whole answer is here: without it, this form has to know that the bill may be there.
-      finishDraft()
-      lastCurrency.set(internalGroupId, currency, defaultCurrency)
       if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
       else toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // The expense is saved either way, and the place can still be added later.
@@ -617,6 +590,9 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       }
       if (error instanceof ApiError && error.code === "CONFLICT_006") setHasTabChanged(true)
       else toast.error(error instanceof Error ? error.message : "Could not save this expense")
+      // The bill was refused, so it is a draft again.
+      isDoneRef.current = false
+      keepDraft()
       isSavingRef.current = false
       setIsSaving(false)
     }
@@ -719,7 +695,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               <span className="shrink-0 text-muted-foreground">With you and:</span>
               <button
                 // A tab or suggestion belongs to its group.
-                disabled={!!expenseId || !!tab || !!suggestion}
+                disabled={!!expenseId || !!tab || !!suggestion || isSaving}
                 onClick={() => {
                   // Everyone and everything picked so far belongs to the other group.
                   setPickedPayer(null)
