@@ -96,6 +96,8 @@ test("an amount stays what was typed", () => {
   assert.equal(type("12,5"), "12.5")
   assert.equal(typedMoney("£1,234.50", ""), "1234.50")
   assert.equal(typedMoney("1,234", ""), "1234")
+  assert.equal(typedMoney("1.234", "12.34"), "12.34")
+  assert.equal(typedMoney("1.23", "1.234"), "1.23")
   assert.ok(hasFraction(100.5, "JPY") && !hasFraction(100, "JPY") && !hasFraction(100.5, "HUF") && !hasFraction(100.5, "GBP"))
 })
 

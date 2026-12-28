@@ -170,7 +170,9 @@ export const hasFraction = (amount: number, code: string) => NO_SMALLER_UNIT.inc
 export const typedMoney = (text: string, before: string, digits = 2) => {
   // "12,5" is how half of Europe writes it, and "1,234" is a thousand.
   const cleaned = (text.includes(".") ? text : text.replace(/,(\d{0,2})$/, ".$1")).replace(/[^\d.\-e]/gi, "")
-  return cleaned.length > before.length && new RegExp(`\\.\\d{${digits + 1}}`).test(cleaned) ? before : cleaned
+  const tooLong = new RegExp(`\\.\\d{${digits + 1}}`)
+  // Taking digits away always works, also from an amount that had too many from the start.
+  return tooLong.test(cleaned) && !(tooLong.test(before) && cleaned.length < before.length) ? before : cleaned
 }
 
 export const DEFAULT_CURRENCY = "INR"

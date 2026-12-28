@@ -444,7 +444,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       setIsReceiptOpen(false)
       return
     }
-    if (!isUntouched && smallestUnit(total, currency) === 1 && [...Object.values(paid), ...Object.values(shares)].some((amount) => !Number.isInteger(amount))) {
+    if (!isUntouched && [...Object.values(paid), ...Object.values(shares)].some((amount) => hasFraction(amount, currency))) {
       toast.error(`Use whole amounts, like ${formatMoney(Math.ceil(total / 2), currency)}`)
       if (Object.values(shares).every(Number.isInteger)) setIsPaidByOpen(true)
       else openSplit()
