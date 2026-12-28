@@ -7,6 +7,7 @@ import { Expense } from "@/hooks/use-groups"
 import { Debt, formatMoney } from "@/lib/currency"
 import { cn } from "@/lib/utils"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { initialsOf } from "@/lib/names"
 
 interface Member {
     id: string
@@ -90,8 +91,8 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
 
     return (
         <div className="border-4 border-black rounded-2xl overflow-hidden shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white transition-all">
-            <div className="p-4 flex items-center justify-between">
-                <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div className="p-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                <div className="flex items-center gap-3 flex-1 basis-44 min-w-0">
                     <Avatar className={cn(
                         "h-10 w-10 border-2 border-black shrink-0",
                         isRepayment ? "ring-2 ring-blue-400" : ""
@@ -101,11 +102,11 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                             "font-black text-xs",
                             isRepayment ? "bg-blue-100 text-blue-600" : "bg-orange-100 text-orange-600"
                         )}>
-                            {(payer?.name || expense.description || "U")[0].toUpperCase()}
+                            {initialsOf(payer?.name || expense.description, 1)}
                         </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
-                        <h3 className="font-black text-base truncate">
+                        <h3 className="font-black text-base line-clamp-2 [overflow-wrap:anywhere]">
                             {isRepayment
                                 ? `${payer?.name || "Someone"} paid ${recipient?.name || "someone"}`
                                 : expense.description}
@@ -117,7 +118,7 @@ function InsightCard({ expense, members }: { expense: Expense; members: Member[]
                 {!explanation && !loading && !error && (
                     <button
                         onClick={() => refetch()}
-                        className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white rounded-xl border-2 border-black text-xs font-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:translate-y-[-2px] hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-y-0 active:shadow-none transition-all whitespace-nowrap"
+                        className="ml-auto shrink-0 flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 text-white rounded-xl border-2 border-black text-xs font-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:translate-y-[-2px] hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:translate-y-0 active:shadow-none transition-all whitespace-nowrap"
                     >
                         <Sparkles className="h-3.5 w-3.5" />
                         Magic Explain

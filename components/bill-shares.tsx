@@ -5,6 +5,7 @@ import { adjustmentsFromTaxes, isRounding, loadAdjustments, withoutIncluded, wor
 import { formatMoney, formatSigned } from "@/lib/currency"
 import { receiptShares } from "@/lib/split"
 import { cn } from "@/lib/utils"
+import { initialsOf } from "@/lib/names"
 
 interface Line {
   name: string
@@ -55,9 +56,11 @@ export const BillShares = ({ expense }: { expense: Expense }) => {
           const isOpen = openId === split.userId
           const row = (
             <>
-              <span className="h-8 w-8 shrink-0 rounded-full bg-black text-white flex items-center justify-center text-xs font-bold">{split.userName.charAt(0).toUpperCase()}</span>
-              <span className="min-w-0 flex-1 truncate font-bold">{split.userName}</span>
-              <span className="font-bold tabular-nums">{formatMoney(split.amount, expense.currency)}</span>
+              <span className="h-8 w-8 shrink-0 rounded-full bg-black text-white flex items-center justify-center text-xs font-bold">{initialsOf(split.userName, 1)}</span>
+              <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+                <span className="min-w-0 flex-1 basis-24 font-bold [overflow-wrap:anywhere]">{split.userName}</span>
+                <span className="ml-auto font-bold tabular-nums">{formatMoney(split.amount, expense.currency)}</span>
+              </span>
             </>
           )
           return (

@@ -27,6 +27,7 @@ import {
 } from "@/components/ui/popover"
 import { toast } from "sonner"
 import { AnimatePresence, motion } from "framer-motion"
+import { initialsOf } from "@/lib/names"
 
 interface Reaction {
     emoji: string
@@ -267,7 +268,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
                                 <Avatar className="h-8 w-8 border-2 border-black shrink-0">
                                     <AvatarImage src={comment.user.avatar_url} />
                                     <AvatarFallback className="bg-white text-xs font-bold">
-                                        {comment.user.name?.substring(0, 2).toUpperCase()}
+                                        {initialsOf(comment.user.name)}
                                     </AvatarFallback>
                                 </Avatar>
 
@@ -287,7 +288,7 @@ export const ExpenseChat = ({ expenseId, currentUserId }: ExpenseChatProps) => {
                                         <div
                                             onClick={() => setActiveCommentId(activeCommentId === comment.id ? null : comment.id)}
                                             className={cn(
-                                                "px-4 py-2 rounded-2xl border-2 border-black relative text-sm font-medium shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] cursor-pointer transition-all active:scale-95",
+                                                "px-4 py-2 rounded-2xl border-2 border-black relative [overflow-wrap:anywhere] text-sm font-medium shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] cursor-pointer transition-all active:scale-95",
                                                 isMe ? "bg-black text-white rounded-tr-none" : "bg-white text-black rounded-tl-none",
                                                 activeCommentId === comment.id ? "ring-2 ring-offset-2 ring-black" : ""
                                             )}

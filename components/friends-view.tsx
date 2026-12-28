@@ -28,6 +28,7 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
+import { initialsOf } from "@/lib/names"
 
 const getAccentColor = (name: string) => {
     let hash = 0
@@ -334,7 +335,7 @@ const FriendCard = ({
                     <Avatar className="h-14 w-14 sm:h-16 sm:w-16 rounded-xl border-2 border-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] bg-white transition-transform group-hover:scale-105 overflow-hidden">
                         <AvatarImage src={friend.avatar_url || friend.avatar || undefined} className="object-cover rounded-xl" />
                         <AvatarFallback className="flex items-center justify-center font-black bg-blue-100 text-blue-700 rounded-xl">
-                            {friend.name.slice(0, 2).toUpperCase()}
+                            {initialsOf(friend.name)}
                         </AvatarFallback>
                     </Avatar>
                 </div>
@@ -394,7 +395,7 @@ const FriendCard = ({
                                                                 <Avatar className="h-5 w-5 border border-black bg-white shrink-0 shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]">
                                                                     <AvatarImage src={group.avatar_url || undefined} className="object-cover" />
                                                                     <AvatarFallback className="bg-gray-100 text-[8px] font-black">
-                                                                        {(group.name || "??").slice(0, 2).toUpperCase()}
+                                                                        {initialsOf(group.name)}
                                                                     </AvatarFallback>
                                                                 </Avatar>
                                                                 <div className="flex flex-col min-w-0">

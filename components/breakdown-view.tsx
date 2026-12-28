@@ -6,6 +6,7 @@ import { fitMoney, formatMoney } from "@/lib/currency"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { cn } from "@/lib/utils"
 import { PieChart, Wallet } from "lucide-react"
+import { initialsOf } from "@/lib/names"
 
 interface BreakdownViewProps {
     expenses: Expense[]
@@ -58,14 +59,6 @@ export const BreakdownView = ({ expenses, members, totalSpend, currency, onSetBu
         })
         .sort((a, b) => b.value - a.value)
 
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map((n) => n[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2)
-    }
 
     return (
         <div className="bg-white pb-8">
@@ -114,20 +107,20 @@ export const BreakdownView = ({ expenses, members, totalSpend, currency, onSetBu
                 <div className="space-y-6">
                     {breakdown.map((item, index) => (
                         <div key={item.id} className="space-y-2">
-                            <div className="flex items-center justify-between">
-                                <div className="flex items-center gap-3">
-                                    <div className="flex items-center justify-center h-6 w-6 rounded-full bg-black text-white text-[10px] font-bold border border-black italic">
+                            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                                <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">
+                                    <div className="flex shrink-0 items-center justify-center h-6 w-6 rounded-full bg-black text-white text-[10px] font-bold border border-black italic">
                                         #{index + 1}
                                     </div>
                                     <Avatar className="h-10 w-10 border-2 border-black shrink-0">
                                         <AvatarImage src={item.avatar_url || undefined} alt={item.name} className="object-cover" />
                                         <AvatarFallback className="bg-gray-100 font-bold text-xs">
-                                            {getInitials(item.name)}
+                                            {initialsOf(item.name)}
                                         </AvatarFallback>
                                     </Avatar>
-                                    <span className="font-bold text-base truncate max-w-[140px]">{item.name}</span>
+                                    <span className="min-w-0 font-bold text-base line-clamp-2 [overflow-wrap:anywhere]">{item.name}</span>
                                 </div>
-                                <div className="text-right">
+                                <div className="ml-auto text-right">
                                     <p className="font-black text-lg leading-none">{formatMoney(item.value, currency)}</p>
                                     <p className="text-[10px] font-bold text-muted-foreground uppercase mt-1">
                                         {item.percentage.toFixed(1)}% of total

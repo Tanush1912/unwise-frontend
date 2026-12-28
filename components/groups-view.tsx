@@ -14,6 +14,7 @@ import { BalanceBadge, BalanceBox } from "./balance-box"
 import { CurrencyAmount, DEFAULT_CURRENCY, formatMoney, sumByCurrency } from "@/lib/currency"
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar"
 import { Owl } from "@/components/owl"
+import { initialsOf } from "@/lib/names"
 
 const getAccentColor = (name: string) => {
   let hash = 0
@@ -173,13 +174,14 @@ const GroupCard = ({ group, index, onClick }: { group: Group & { balances?: Curr
         style={group.avatar_url ? { backgroundImage: `url(${group.avatar_url})`, backgroundSize: 'cover' } : { backgroundColor: accentColor }}
       />
 
-      <div className="flex gap-3 sm:gap-4 items-start relative z-10 pl-2">
+      <div className="flex flex-wrap gap-3 sm:gap-4 items-start relative z-10 pl-2">
+        <div className="flex min-w-0 flex-1 basis-36 gap-3 sm:gap-4">
         {/* Avatar Area */}
         <div className="relative shrink-0 mt-1">
           <Avatar className="h-14 w-14 sm:h-16 sm:w-16 rounded-xl border-2 border-black shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] bg-white transition-transform group-hover:scale-105">
             <AvatarImage src={group.avatar_url} className="object-cover" />
             <AvatarFallback className="flex items-center justify-center font-black" style={{ color: 'black', backgroundColor: 'white' }}>
-              {group.name.slice(0, 2).toUpperCase()}
+              {initialsOf(group.name)}
             </AvatarFallback>
           </Avatar>
         </div>
@@ -187,7 +189,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group & { balances?: Curr
         {/* Info Area */}
         <div className="flex-1 min-w-0">
           <div className="flex flex-col gap-1">
-            <h2 className="text-lg font-black text-black leading-tight uppercase italic tracking-tighter line-clamp-2">
+            <h2 className="text-lg font-black text-black leading-tight uppercase italic tracking-tighter line-clamp-2 [overflow-wrap:anywhere]">
               {group.name}
             </h2>
 
@@ -216,7 +218,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group & { balances?: Curr
                       <div className="absolute left-[-16px] top-1/2 -translate-y-1/2 w-4 h-[1px] bg-black/10" />
 
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="text-[11px] font-bold text-gray-500 leading-none whitespace-nowrap">
+                        <p className="text-[11px] font-bold text-gray-500 leading-tight [overflow-wrap:anywhere]">
                           {isOwed ? (
                             <span>
                               <span className="text-black font-black uppercase italic mr-1">{counterParty.name.split(' ')[0]}</span>
@@ -242,6 +244,7 @@ const GroupCard = ({ group, index, onClick }: { group: Group & { balances?: Curr
               </div>
             )}
           </div>
+        </div>
         </div>
 
         {group.balances && <BalanceBox balances={group.balances} emptyCurrency={group.currency} />}

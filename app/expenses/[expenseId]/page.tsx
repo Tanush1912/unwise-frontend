@@ -238,9 +238,9 @@ export default function ExpensePage() {
                             <div className="w-16 h-16 bg-gray-100 border-2 border-black rounded-2xl flex items-center justify-center mx-auto shadow-[4px_4px_0_0_rgba(0,0,0,1)] mb-4">
                                 <span className="text-2xl">🧾</span>
                             </div>
-                            <h2 className="text-2xl font-bold leading-tight">{expense.description}</h2>
+                            <h2 className="text-2xl font-bold leading-tight [overflow-wrap:anywhere]">{expense.description}</h2>
                             <p className="font-black leading-tight" style={fitMoney([formatMoney(expense.amount, expense.currency)], 36, "4rem")}>{formatMoney(expense.amount, expense.currency)}</p>
-                            <div className="inline-block px-3 py-1 bg-gray-100 border border-black rounded-full text-sm font-medium">
+                            <div className="inline-block max-w-full px-3 py-1 bg-gray-100 border border-black rounded-2xl text-sm font-medium [overflow-wrap:anywhere]">
                                 Paid by <span className="font-bold">
                                     {expense.payers.length > 1
                                         ? expense.payers.map((p) => `${p.userName} (${formatMoney(p.amount, expense.currency)})`).join(", ")

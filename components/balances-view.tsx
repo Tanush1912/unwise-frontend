@@ -19,6 +19,7 @@ import { Member, useSettleDebt, useSimplifiedDebts } from "@/hooks/use-groups"
 import { balancesFromDebts, Debt, formatMoney, joinMoney } from "@/lib/currency"
 import { Couples, partnerOf, standIn } from "@/lib/couples"
 import { cn } from "@/lib/utils"
+import { initialsOf } from "@/lib/names"
 
 interface BalancesViewProps {
   groupId: string
@@ -32,8 +33,6 @@ interface BalancesViewProps {
   isRefreshing?: boolean
 }
 
-const getInitials = (name: string) =>
-  name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 
 export const BalancesView = ({
   groupId,
@@ -163,10 +162,10 @@ export const BalancesView = ({
               <div className="px-4 py-4 flex items-center gap-4">
                 <Avatar className="h-12 w-12 border-2 border-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
                   <AvatarImage src={member.avatar_url} className="object-cover" />
-                  <AvatarFallback className="bg-gray-100 font-bold">{getInitials(member.name)}</AvatarFallback>
+                  <AvatarFallback className="bg-gray-100 font-bold">{initialsOf(member.name)}</AvatarFallback>
                 </Avatar>
                 <div className="flex-1 min-w-0">
-                  <p className="text-base font-bold truncate">{subject(member.id)}</p>
+                  <p className="text-base font-bold line-clamp-2 [overflow-wrap:anywhere]">{subject(member.id)}</p>
                   {memberDebts.length === 0 && (
                     <p className="text-sm font-medium text-muted-foreground">Settled up</p>
                   )}
@@ -202,9 +201,9 @@ export const BalancesView = ({
                         <div className="flex-1 min-w-0 flex items-center gap-3 p-2 bg-gray-50/50 rounded-lg mr-4 border border-transparent hover:border-gray-200 transition-all mb-1">
                           <Avatar className="h-8 w-8 border border-black shrink-0">
                             <AvatarImage src={members.find((m) => m.id === other.id)?.avatar_url} className="object-cover" />
-                            <AvatarFallback className="text-[10px] font-bold">{getInitials(other.name)}</AvatarFallback>
+                            <AvatarFallback className="text-[10px] font-bold">{initialsOf(other.name)}</AvatarFallback>
                           </Avatar>
-                          <p className="flex-1 min-w-0 text-sm">
+                          <p className="flex-1 min-w-0 text-sm [overflow-wrap:anywhere]">
                             <span className="font-bold">{subject(debt.from_user.id)}</span>
                             <span className="text-muted-foreground"> {verb(debt.from_user.id, "owe", "owes")} </span>
                             <span className={cn("font-bold", isIncoming ? "text-green-600" : "text-orange-600")}>

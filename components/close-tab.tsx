@@ -52,6 +52,21 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
   const everyone = group.members.filter((m) => tiles.some((t) => t.counts[m.id] > 0)).map((m) => m.id)
   const nameOf = (id: string) => group.members.find((m) => m.id === id)?.name.split(" ")[0] ?? "Someone"
 
+  /** What was printed counts, like "1 x Nachos". Somebody may only have tapped twice. */
+  const orderedOf = (tile: TabTile) => {
+    const matching = step === "match" ? lines.filter((_, i) => tileOf[i] === tile.id) : []
+    const printed = matching.length === 1 ? Number(/^\s*(\d{1,2})\s*[x×]\s/i.exec(matching[0].name)?.[1]) : 0
+    return ordered[tile.id] ?? (tile.is_shared && printed > 0 ? Math.min(printed, tileTotal(tile)) : tileTotal(tile))
+  }
+  const counter = (tile: TabTile) => (
+    <div className="-ml-3 flex flex-wrap items-center">
+      <button onClick={() => setOrdered({ ...ordered, [tile.id]: orderedOf(tile) - 1 })} disabled={orderedOf(tile) === 1} aria-label={`Fewer ${tile.name} ordered`} className="h-11 w-11 flex items-center justify-center disabled:opacity-25"><Minus className="h-4 w-4" strokeWidth={3} /></button>
+      <span className="min-w-8 text-center font-black tabular-nums" aria-live="polite">×{orderedOf(tile)}</span>
+      <button onClick={() => setOrdered({ ...ordered, [tile.id]: orderedOf(tile) + 1 })} disabled={orderedOf(tile) === tileTotal(tile)} aria-label={`More ${tile.name} ordered`} className="h-11 w-11 flex items-center justify-center disabled:opacity-25"><Plus className="h-4 w-4" strokeWidth={3} /></button>
+      {step === "prices" && parseFloat(prices[tile.id]) > 0 && <span className="ml-3 font-bold text-muted-foreground tabular-nums [overflow-wrap:anywhere]">{formatMoney(parseFloat(prices[tile.id]) * orderedOf(tile), currency)}</span>}
+    </div>
+  )
+
   const finish = (billLines: (BillLine & { tile?: TabTile })[], paidIn: string) => {
     const { items, idsOf } = tabItems(billLines, nameOf, everyone)
     const { adjustments } = useExpenseStore.getState()
@@ -143,13 +158,18 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
                     )
                   })}
                 </div>
+                {/* How many plates it was decides who pays for them, when somebody tapped more than the others. */}
+                {tiles.filter((tile) => tile.id === tileOf[i] && tile.is_shared && tileTotal(tile) > 1).map((tile) => <div key={tile.id} className="mt-2">{counter(tile)}</div>)}
               </section>
             )
           })}
         </div>
         {bar(
           <Button
-            onClick={() => finish(lines.map((line, i) => ({ ...line, tile: tiles.find((tile) => tile.id === tileOf[i]) })), currency)}
+            onClick={() => finish(lines.map((line, i) => {
+              const tile = tiles.find((t) => t.id === tileOf[i])
+              return { ...line, tile: tile?.is_shared ? upTo(tile, orderedOf(tile)) : tile }
+            }), currency)}
             className="w-full h-14 rounded-xl bg-black text-white hover:bg-gray-800 text-base font-bold"
           >
             <Check className="h-5 w-5" strokeWidth={3} /> Looks right
@@ -160,7 +180,6 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
   }
 
   if (step === "prices") {
-    const orderedOf = (tile: TabTile) => ordered[tile.id] ?? tileTotal(tile)
     const priced = tiles.map((tile) => ({ tile, price: Math.round((parseFloat(prices[tile.id]) || 0) * orderedOf(tile) * 100) / 100 }))
     const total = Math.round(priced.reduce((sum, { price }) => sum + price, 0) * 100) / 100
     return (
@@ -171,15 +190,8 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
             <li key={tile.id} className="flex items-center gap-3 px-4 py-3">
               <span className="text-3xl">{tile.emoji}</span>
               <div className="flex-1 min-w-0">
-                <p className="truncate text-lg font-black">{tile.name}</p>
-                {tileTotal(tile) === 1 ? <p className="text-sm font-bold text-muted-foreground">×1{peopleOn(tile) > 1 && `, shared by ${peopleOn(tile)}`}</p> : (
-                  <div className="-ml-3 flex items-center">
-                    <button onClick={() => setOrdered({ ...ordered, [tile.id]: orderedOf(tile) - 1 })} disabled={orderedOf(tile) === 1} aria-label={`Fewer ${tile.name} ordered`} className="h-11 w-11 flex items-center justify-center disabled:opacity-25"><Minus className="h-4 w-4" strokeWidth={3} /></button>
-                    <span className="min-w-8 text-center font-black tabular-nums" aria-live="polite">×{orderedOf(tile)}</span>
-                    <button onClick={() => setOrdered({ ...ordered, [tile.id]: orderedOf(tile) + 1 })} disabled={orderedOf(tile) === tileTotal(tile)} aria-label={`More ${tile.name} ordered`} className="h-11 w-11 flex items-center justify-center disabled:opacity-25"><Plus className="h-4 w-4" strokeWidth={3} /></button>
-                    {parseFloat(prices[tile.id]) > 0 && <span className="ml-1 truncate font-bold text-muted-foreground tabular-nums">{formatMoney(parseFloat(prices[tile.id]) * orderedOf(tile), currency)}</span>}
-                  </div>
-                )}
+                <p className="text-lg leading-tight font-black line-clamp-2 [overflow-wrap:anywhere]">{tile.name}</p>
+                {tileTotal(tile) === 1 ? <p className="text-sm font-bold text-muted-foreground">×1{peopleOn(tile) > 1 && `, shared by ${peopleOn(tile)}`}</p> : counter(tile)}
                 {orderedOf(tile) < tileTotal(tile) && <p className="text-sm font-bold text-muted-foreground">shared by {peopleOn(tile)}</p>}
               </div>
               <label className="flex items-center gap-2">
@@ -192,7 +204,7 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
                   onChange={(e) => /^\d*\.?\d{0,2}$/.test(e.target.value) && setPrices({ ...prices, [tile.id]: e.target.value })}
                   placeholder="0"
                   aria-label={`Price of one ${tile.name}`}
-                  className="w-28 h-12 rounded-xl border-2 border-black text-right text-lg font-black"
+                  className={cn("w-28 h-12 rounded-xl border-2 border-black text-right font-black", (prices[tile.id]?.length ?? 0) > 8 ? "text-sm md:text-sm" : "text-lg md:text-lg")}
                 />
               </label>
             </li>

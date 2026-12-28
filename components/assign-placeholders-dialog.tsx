@@ -22,6 +22,7 @@ import { ArrowRight, Loader2, UserCheck, AlertCircle } from "lucide-react"
 import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
 import { invalidateBalances } from "@/hooks/use-groups"
+import { initialsOf } from "@/lib/names"
 
 interface Member {
     id: string
@@ -52,14 +53,6 @@ export const AssignPlaceholdersDialog = ({
     const placeholders = members.filter(m => m.is_placeholder && !m.claimed_by)
     const realMembers = members.filter(m => !m.is_placeholder)
 
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map((n) => n[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2)
-    }
 
     const updateAssignment = (placeholderId: string, realMemberId: string | null) => {
         setAssignments(prev => {
@@ -204,7 +197,7 @@ export const AssignPlaceholdersDialog = ({
                                                             <Avatar className="h-4 w-4">
                                                                 <AvatarImage src={member.avatar_url} />
                                                                 <AvatarFallback className="text-[6px] font-bold">
-                                                                    {getInitials(member.name)}
+                                                                    {initialsOf(member.name)}
                                                                 </AvatarFallback>
                                                             </Avatar>
                                                             <span className="text-xs truncate max-w-[70px]">{member.name}</span>

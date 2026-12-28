@@ -10,6 +10,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import { AddFriendDialog } from "./add-friend-dialog"
+import { initialsOf } from "@/lib/names"
 
 interface GroupMember {
     id: string
@@ -97,14 +98,6 @@ export const AddGroupMemberDialog = ({
         }
     }
 
-    const getInitials = (name: string) => {
-        return name
-            .split(" ")
-            .map((n) => n[0])
-            .join("")
-            .toUpperCase()
-            .slice(0, 2)
-    }
 
     useEffect(() => {
         if (!isOpen) {
@@ -181,7 +174,6 @@ export const AddGroupMemberDialog = ({
                                             isInGroup={user.isInGroup}
                                             isAdding={addingUserId === user.id}
                                             onAdd={() => handleAddMember(user)}
-                                            getInitials={getInitials}
                                         />
                                     ))
                                 )}
@@ -208,7 +200,6 @@ export const AddGroupMemberDialog = ({
                                                 isInGroup={true}
                                                 isAdding={false}
                                                 onAdd={() => { }}
-                                                getInitials={getInitials}
                                             />
                                         ))}
                                     </div>
@@ -231,7 +222,6 @@ export const AddGroupMemberDialog = ({
                                                 isInGroup={false}
                                                 isAdding={addingUserId === friend.id}
                                                 onAdd={() => handleAddMember(friend)}
-                                                getInitials={getInitials}
                                             />
                                         ))}
                                     </div>
@@ -271,10 +261,9 @@ interface UserRowProps {
     isInGroup: boolean
     isAdding: boolean
     onAdd: () => void
-    getInitials: (name: string) => string
 }
 
-const UserRow = ({ user, isInGroup, isAdding, onAdd, getInitials }: UserRowProps) => {
+const UserRow = ({ user, isInGroup, isAdding, onAdd }: UserRowProps) => {
     return (
         <div
             className={cn(
@@ -287,7 +276,7 @@ const UserRow = ({ user, isInGroup, isAdding, onAdd, getInitials }: UserRowProps
                 <Avatar className="h-10 w-10 border-2 border-black">
                     <AvatarImage src={user.avatar_url} />
                     <AvatarFallback className="bg-orange-100 text-orange-700 font-bold text-sm">
-                        {getInitials(user.name)}
+                        {initialsOf(user.name)}
                     </AvatarFallback>
                 </Avatar>
                 <div className="min-w-0">

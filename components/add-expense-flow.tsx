@@ -286,22 +286,37 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
   /** The group that the draft is kept under. Another bill can already lie in the group that was picked since. */
   const draftHomeRef = useRef<string>(undefined)
   const triedRef = useRef<ExpenseBody[]>([])
+  const sentFromRef = useRef<{ groupId: string; id: string; tried: ExpenseBody[] } | null>(null)
   const [isRestored, setIsRestored] = useState(false)
   const isDoneRef = useRef(false)
   useEffect(() => {
     if (!canDraft || !user || !internalGroupId || !detailsData || draftGroupId === internalGroupId) return
     const isEmpty = !description.trim() && !amount && receiptItems.length === 0
+    // A bill that may have arrived in one group cannot become a bill of another one. It stays there as it is, and
+    // this form goes on as a new bill, until its own group is picked again.
+    if (draftGroupId && triedRef.current.length > 0) {
+      sentFromRef.current = { groupId: draftGroupId, id: newId, tried: triedRef.current }
+      triedRef.current = []
+      draftHomeRef.current = undefined
+      const id = crypto.randomUUID()
+      setNewId(id)
+      if (!drafts.get(user.id, internalGroupId)) draftHomeRef.current = internalGroupId
+      return setDraftGroupId(internalGroupId)
+    }
+    if (sentFromRef.current?.groupId === internalGroupId) {
+      if (draftHomeRef.current) drafts.set(user.id, draftHomeRef.current, null)
+      setNewId(sentFromRef.current.id)
+      triedRef.current = sentFromRef.current.tried
+      sentFromRef.current = null
+      draftHomeRef.current = internalGroupId
+      return setDraftGroupId(internalGroupId)
+    }
     const kept = drafts.get(user.id, internalGroupId)
     const draft = isEmpty ? kept : null
     // What was typed moves along to another group, unless a different bill lies there.
     if (isEmpty || !kept || kept.id === newId) {
       if (draftHomeRef.current) drafts.set(user.id, draftHomeRef.current, null)
       draftHomeRef.current = internalGroupId
-    }
-    // A bill that may have arrived in one group cannot become a bill of another one.
-    if (draftGroupId && triedRef.current.length > 0) {
-      triedRef.current = []
-      setNewId(crypto.randomUUID())
     }
     setDraftGroupId(internalGroupId)
     if (!draft) return
@@ -566,10 +581,11 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
         throw await parseApiError(response)
       }
 
-      lastCurrency.set(internalGroupId, currency, defaultCurrency)
-      finishDraft()
       // Two people can save the same tab or suggestion. The first one counts.
       const saved = await response.json() as SavedExpense
+      // Not before the whole answer is here: without it, this form has to know that the bill may be there.
+      finishDraft()
+      lastCurrency.set(internalGroupId, currency, defaultCurrency)
       if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
       else toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // The expense is saved either way, and the place can still be added later.
@@ -699,8 +715,8 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
           </div>
 
           <div className="flex items-center justify-center">
-            <div className="flex items-center gap-2 px-4 py-1.5 border-2 border-black rounded-full bg-white text-sm font-medium">
-              <span className="text-muted-foreground">With you and:</span>
+            <div className="flex min-w-0 items-center gap-2 px-4 py-1.5 border-2 border-black rounded-full bg-white text-sm font-medium">
+              <span className="shrink-0 text-muted-foreground">With you and:</span>
               <button
                 // A tab or suggestion belongs to its group.
                 disabled={!!expenseId || !!tab || !!suggestion}
@@ -712,12 +728,12 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
                   discardReceipt()
                   setPickedGroupId(null)
                 }}
-                className="flex items-center gap-1.5 hover:opacity-70 transition-opacity"
+                className="flex min-w-0 items-center gap-1.5 hover:opacity-70 transition-opacity"
               >
-                <div className="h-5 w-5 rounded-md bg-green-900 flex items-center justify-center">
+                <div className="h-5 w-5 shrink-0 rounded-md bg-green-900 flex items-center justify-center">
                   <Users className="h-3 w-3 text-white" />
                 </div>
-                <span className="font-bold">{detailsData?.group.name || "..."}</span>
+                <span className="truncate font-bold">{detailsData?.group.name || "..."}</span>
               </button>
             </div>
           </div>
@@ -776,14 +792,14 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
             <span>Paid by</span>
             <button
               onClick={() => setIsPaidByOpen(true)}
-              className="px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+              className="max-w-full [overflow-wrap:anywhere] px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
             >
               {getPaidByLabel()}
             </button>
             <span>and split</span>
             <button
               onClick={openSplit}
-              className="px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
+              className="max-w-full [overflow-wrap:anywhere] px-3 py-1.5 border-2 border-black rounded-xl bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50 active:translate-x-[1px] active:translate-y-[1px] active:shadow-none transition-all"
             >
               {getSplitMethodLabel()}
             </button>

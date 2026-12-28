@@ -196,12 +196,14 @@ export const SplitMethodDrawer = ({
                       onCheckedChange={(checked) => handleEqualChange(member.id, checked as boolean)}
                       className="h-6 w-6 border-2 border-black data-[state=checked]:bg-black"
                     />
-                    <span className="flex-1 font-bold text-lg">
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3">
+                    <span className="min-w-0 flex-1 basis-24 font-bold text-lg [overflow-wrap:anywhere]">
                       {member.name}
                     </span>
                     {equalIds.includes(member.id) && (
-                      <span className="font-black text-black">{formatMoney(shares[member.id] ?? 0, currency)}</span>
+                      <span className="ml-auto font-black text-black">{formatMoney(shares[member.id] ?? 0, currency)}</span>
                     )}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -212,9 +214,9 @@ export const SplitMethodDrawer = ({
                 {members.map((member) => (
                   <div
                     key={member.id}
-                    className="flex items-center gap-4 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+                    className="flex flex-wrap items-center gap-x-4 gap-y-2 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
                   >
-                    <label className="font-bold text-lg flex-1 truncate">{member.name}</label>
+                    <label className="min-w-0 flex-1 basis-28 font-bold text-lg [overflow-wrap:anywhere]">{member.name}</label>
                     <div className="relative w-48 shrink-0">
                       <span className="absolute left-3 top-1/2 -translate-y-1/2 text-lg font-black text-black">
                         {currencySymbol(currency).trim()}
@@ -231,13 +233,13 @@ export const SplitMethodDrawer = ({
                   </div>
                 ))}
                 <div className="mt-8 p-6 bg-black text-white border-2 border-black rounded-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.2)]">
-                  <div className="flex justify-between items-center mb-2">
+                  <div className="flex flex-wrap justify-between items-center gap-x-3 mb-2">
                     <span className="font-bold opacity-80">Total split:</span>
                     <span className="font-black text-2xl">
                       {formatMoney(exactTotal, currency)} / {formatMoney(totalAmount, currency)}
                     </span>
                   </div>
-                  <div className="flex justify-between items-center">
+                  <div className="flex flex-wrap justify-between items-center gap-x-3">
                     <span className="font-bold opacity-80">Remaining:</span>
                     <span
                       className={cn(
@@ -257,9 +259,9 @@ export const SplitMethodDrawer = ({
                 {members.map((member) => (
                   <div
                     key={member.id}
-                    className="flex items-center gap-2 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
+                    className="flex flex-wrap items-center justify-end gap-2 p-3 rounded-xl border-2 border-black bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]"
                   >
-                    <label className="font-bold text-base flex-1 truncate min-w-0">{member.name}</label>
+                    <label className="min-w-0 flex-1 basis-24 font-bold text-base [overflow-wrap:anywhere]">{member.name}</label>
                     <div className="relative w-24 shrink-0">
                       <Input
                         type="text"
@@ -273,7 +275,7 @@ export const SplitMethodDrawer = ({
                         %
                       </span>
                     </div>
-                    <div className="w-20 shrink-0 text-right">
+                    <div className="min-w-20 text-right">
                       <span className="font-black text-black text-sm">
                         {formatMoney(shares[member.id] ?? 0, currency)}
                       </span>
@@ -281,11 +283,11 @@ export const SplitMethodDrawer = ({
                   </div>
                 ))}
                 <div className="mt-8 p-6 bg-black text-white border-2 border-black rounded-xl shadow-[4px_4px_0px_0px_rgba(0,0,0,0.2)]">
-                  <div className="flex justify-between items-center mb-2">
+                  <div className="flex flex-wrap justify-between items-center gap-x-3 mb-2">
                     <span className="font-bold opacity-80">Total split:</span>
                     <span className="font-black text-2xl">{percentageTotal.toFixed(2)}% / 100%</span>
                   </div>
-                  <div className="flex justify-between items-center">
+                  <div className="flex flex-wrap justify-between items-center gap-x-3">
                     <span className="font-bold opacity-80">Remaining:</span>
                     <span
                       className={cn(

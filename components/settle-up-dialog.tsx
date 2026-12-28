@@ -27,6 +27,7 @@ import { toast } from "sonner"
 import { authFetch } from "@/lib/auth-fetch"
 import { useAuth } from "@/contexts/auth-context"
 import { invalidateBalances } from "@/hooks/use-groups"
+import { initialsOf } from "@/lib/names"
 
 interface Member {
   id: string
@@ -199,14 +200,6 @@ export const SettleUpDialog = ({
   const payer = members.find((m) => m.id === payerId)
   const recipient = members.find((m) => m.id === recipientId)
 
-  const getInitials = (name: string) => {
-    return name
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2)
-  }
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
@@ -225,7 +218,7 @@ export const SettleUpDialog = ({
                 <Avatar className="h-14 w-14 border-4 border-black">
                   {payer.avatar_url && <AvatarImage src={payer.avatar_url} />}
                   <AvatarFallback className="bg-primary/10 text-primary font-bold text-lg">
-                    {getInitials(payer.name)}
+                    {initialsOf(payer.name)}
                   </AvatarFallback>
                 </Avatar>
                 <p className="text-sm font-bold">{payer.name}</p>
@@ -235,7 +228,7 @@ export const SettleUpDialog = ({
                 <Avatar className="h-14 w-14 border-4 border-black">
                   {recipient.avatar_url && <AvatarImage src={recipient.avatar_url} />}
                   <AvatarFallback className="bg-green-100 text-green-700 font-bold text-lg">
-                    {getInitials(recipient.name)}
+                    {initialsOf(recipient.name)}
                   </AvatarFallback>
                 </Avatar>
                 <p className="text-sm font-bold">{recipient.name}</p>

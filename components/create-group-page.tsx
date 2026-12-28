@@ -13,6 +13,7 @@ import { DEFAULT_CURRENCY } from "@/lib/currency"
 import { GroupType, GroupTypePicker } from "@/components/group-type-picker"
 import { CurrencySelect } from "@/components/currency-select"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { initialsOf } from "@/lib/names"
 
 export const CreateGroupPage = () => {
   const router = useRouter()
@@ -243,7 +244,7 @@ export const CreateGroupPage = () => {
                         <Avatar className="h-10 w-10 border-2 border-black">
                           <AvatarImage src={user.avatar_url || (user as any).avatar} />
                           <AvatarFallback className="bg-orange-100 text-orange-700 font-bold text-sm">
-                            {getInitials(user.name)}
+                            {initialsOf(user.name)}
                           </AvatarFallback>
                         </Avatar>
                         <div className="min-w-0">
@@ -289,11 +290,3 @@ function useDebounce<T>(value: T, delay: number): T {
   return debouncedValue
 }
 
-const getInitials = (name: string) => {
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2)
-}

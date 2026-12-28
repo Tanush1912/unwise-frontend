@@ -12,14 +12,13 @@ import { LANDING, Owl, OwlMood } from "@/components/owl"
 import { Expense, GroupDetails, Member, useSimplifiedDebts } from "@/hooks/use-groups"
 import { OwlPick, owlRemark, pickPayer } from "@/lib/owl"
 import { cn } from "@/lib/utils"
+import { initialsOf } from "@/lib/names"
 
 /** How long the owl looks at each face, in ms: a dizzy rush, then slower and slower. */
 const DIZZY_HOPS = 9
 const HOPS = [...Array(DIZZY_HOPS).fill(85), 120, 150, 190, 240, 310, 400]
 const STARE = 550
 
-const getInitials = (name: string) =>
-  name.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 
 interface OwlBarProps {
   members: Member[]
@@ -244,7 +243,7 @@ export const WhoseTurn = ({ group, expenses, currentUserId, isOpen, onOpenChange
                       >
                         <Avatar className="h-14 w-14 border-2 border-black">
                           <AvatarImage src={member.avatar_url} className="object-cover" />
-                          <AvatarFallback className="bg-gray-100 font-bold">{getInitials(member.name)}</AvatarFallback>
+                          <AvatarFallback className="bg-gray-100 font-bold">{initialsOf(member.name)}</AvatarFallback>
                         </Avatar>
                       </motion.span>
                     </span>

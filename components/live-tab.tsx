@@ -12,6 +12,7 @@ import { Owl, OwlMood } from "@/components/owl"
 import { TabSource, TabTile, useLiveTab } from "@/hooks/use-tab"
 import { emojiFor, tileTotal } from "@/lib/tab-items"
 import { cn } from "@/lib/utils"
+import { initialsOf } from "@/lib/names"
 
 const EVERYONE = "everyone"
 const SECTIONS = [
@@ -47,14 +48,14 @@ const Tile = ({ tile, people, onChange }: TileProps) => {
         className="w-full h-[132px] rounded-2xl border-[3px] border-black bg-white p-2.5 text-left shadow-[3px_3px_0px_0px_rgba(0,0,0,1)] flex flex-col touch-manipulation select-none"
       >
         <span className="text-[2.125rem] leading-none">{tile.emoji}</span>
-        <span className="mt-1.5 w-full font-black text-[15px] leading-tight line-clamp-2 break-words">{tile.name}{tile.is_shared && <span className="block text-xs font-bold text-black/60">to share</span>}</span>
+        <span className="mt-1.5 w-full font-black text-[15px] leading-tight [overflow-wrap:anywhere]"><span className={tile.is_shared ? "line-clamp-1" : "line-clamp-2"}>{tile.name}</span>{tile.is_shared && <span className="block text-xs font-bold text-black/60">to share</span>}</span>
       </motion.button>
       <motion.span
         key={total}
         initial={isStill ? false : { scale: 1.5 }}
         animate={{ scale: 1 }}
         transition={{ type: "spring", stiffness: 500, damping: 16 }}
-        className={cn("absolute bottom-2 left-3 text-3xl leading-none font-black tabular-nums tracking-tighter pointer-events-none", total === 0 && "opacity-20")}
+        className={cn("absolute bottom-2 left-3 leading-none font-black tabular-nums tracking-tighter pointer-events-none", total > 99 ? "text-xl" : "text-3xl", total === 0 && "opacity-20")}
       >
         {total}
       </motion.span>
@@ -191,7 +192,7 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
             <button key={person.id} role="radio" aria-checked={who === person.id} onClick={() => setWho(person.id)} className="w-[68px] shrink-0 flex flex-col items-center gap-1">
               <Avatar className={cn("h-12 w-12 border-2 border-black transition-transform", who === person.id ? "ring-4 ring-black scale-105" : "opacity-60")}>
                 <AvatarImage src={person.avatar_url} className="object-cover" />
-                <AvatarFallback className="bg-white font-black">{person.name.slice(0, 1).toUpperCase()}</AvatarFallback>
+                <AvatarFallback className="bg-white font-black">{initialsOf(person.name, 1)}</AvatarFallback>
               </Avatar>
               <span className="w-full truncate text-center text-xs font-bold">{nameOf(person.id)}</span>
             </button>

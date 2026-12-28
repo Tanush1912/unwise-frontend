@@ -8,6 +8,7 @@ import { Search, UserPlus, Loader2 } from "lucide-react"
 import { useSearchUsers, useAddFriend } from "@/hooks/use-friends"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { toast } from "sonner"
+import { initialsOf } from "@/lib/names"
 
 interface AddFriendDialogProps {
     isOpen: boolean
@@ -86,7 +87,7 @@ export const AddFriendDialog = ({ isOpen, onClose }: AddFriendDialogProps) => {
                                         <Avatar className="h-10 w-10 border-2 border-black">
                                             <AvatarImage src={user.avatar_url} />
                                             <AvatarFallback className="bg-orange-100 text-orange-700 font-bold">
-                                                {user.name.slice(0, 2).toUpperCase()}
+                                                {initialsOf(user.name)}
                                             </AvatarFallback>
                                         </Avatar>
                                         <div className="min-w-0">

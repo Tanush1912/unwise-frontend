@@ -30,6 +30,7 @@ import { fitMoney, DEFAULT_CURRENCY, formatMoney, joinMoney, sumByCurrency } fro
 import { useState } from "react"
 import { CodeDrawer } from "@/components/code-drawer"
 import { Owl } from "@/components/owl"
+import { initialsOf } from "@/lib/names"
 
 const getTimeAgo = (dateString: string): string => {
   try {
@@ -109,14 +110,6 @@ export const Dashboard = () => {
   // With nothing going on, the settled ones are better than an empty space.
   const shownGroups = activeGroups.length > 0 ? activeGroups : groups
 
-  const getInitials = (name: string) => {
-    return (name || "??")
-      .split(" ")
-      .map((n) => n[0])
-      .join("")
-      .toUpperCase()
-      .slice(0, 2)
-  }
 
   const emptyCurrency = groups[0]?.currency ?? DEFAULT_CURRENCY
 
@@ -255,7 +248,7 @@ export const Dashboard = () => {
                       <Avatar className="h-12 w-12 border-2 border-black shrink-0">
                         {group.avatar_url && <AvatarImage src={group.avatar_url} className="object-cover" />}
                         <AvatarFallback className="bg-black text-white font-bold">
-                          {getInitials(group.name)}
+                          {initialsOf(group.name)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">
@@ -302,9 +295,11 @@ export const Dashboard = () => {
                     <Icon className="h-6 w-6" />
                   </div>
 
-                  <div className="flex-1 min-w-0">
-                    <p className="font-bold text-base mb-1 truncate text-black">{activity.description}</p>
-                    <p className="truncate text-xs text-muted-foreground">
+                  {/* A large amount goes below the name, instead of leaving no room for it. */}
+                  <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-0 flex-1 basis-24">
+                    <p className="font-bold text-base mb-1 line-clamp-2 [overflow-wrap:anywhere] text-black">{activity.description}</p>
+                    <p className="break-words text-xs text-muted-foreground">
                       {isExpense && activity.paid_by ? `${activity.paid_by} paid ${formatMoney(activity.amount, activity.currency)}` : activity.action_text}
                     </p>
                     <p className="text-xs text-muted-foreground">
@@ -314,13 +309,14 @@ export const Dashboard = () => {
                     </p>
                   </div>
 
-                  <div className="text-right shrink-0">
+                  <div className="ml-auto text-right">
                     {isExpense && net !== undefined ? net === 0 ? <p className="text-xs font-medium text-muted-foreground">{activity.is_involved ? "you're even" : "not involved"}</p> : (
                       <>
                         <p className={cn("text-xs font-semibold", net > 0 ? "text-green-600" : "text-orange-600")}>{net > 0 ? "you lent" : "you borrowed"}</p>
                         <p className={cn("font-bold text-lg", net > 0 ? "text-green-600" : "text-orange-600")}>{net > 0 ? "+" : "-"}{formatMoney(net, activity.currency)}</p>
                       </>
                     ) : <p className="font-bold text-lg text-black">{formatMoney(activity.amount, activity.currency)}</p>}
+                  </div>
                   </div>
                 </div>
               )

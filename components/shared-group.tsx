@@ -20,6 +20,7 @@ import { fitMoney, balancesFromDebts, formatMoney, joinMoney, MAX_AMOUNT, format
 import { forViewer, partnerOf, standIn } from "@/lib/couples"
 import { agreedInvite } from "@/lib/links"
 import { cn } from "@/lib/utils"
+import { initialsOf } from "@/lib/names"
 
 const JUST_LOOKING = "nobody"
 const meKey = (code: string) => `unwise-shared-me:${code}`
@@ -42,7 +43,6 @@ export const sharedMe = {
   },
 }
 /** Without the "(guest 2)" of someone with the same name as another. */
-const initials = (name: string) => name.replace(/ \(.*\)$/, "").split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2)
 
 export const BrokenLink = ({ message }: { message: string }) => {
   const router = useRouter()
@@ -58,14 +58,14 @@ export const BrokenLink = ({ message }: { message: string }) => {
 const Face = ({ member, className }: { member: SharedGroup["members"][number]; className?: string }) => (
   <Avatar className={cn("border-2 border-black", className)}>
     <AvatarImage src={member.avatar_url} className="object-cover" />
-    <AvatarFallback className="bg-white font-black">{initials(member.name)}</AvatarFallback>
+    <AvatarFallback className="bg-white font-black">{initialsOf(member.name)}</AvatarFallback>
   </Avatar>
 )
 
 const WhoAreYou = ({ group, onPick }: { group: SharedGroup; onPick: (id: string) => void }) => (
   <main className="min-h-[100svh] bg-[#FFD60A] px-6 pt-[calc(env(safe-area-inset-top)+3rem)] pb-10 flex flex-col items-center">
     <Owl isBlack isFull className="h-36 w-[130px]" />
-    <p className="mt-5 text-lg font-bold text-center break-words">{group.name}</p>
+    <p className="mt-5 text-lg font-bold text-center [overflow-wrap:anywhere]">{group.name}</p>
     <h1 className="text-4xl font-black italic uppercase tracking-tighter leading-[0.95] text-center">Which one are you?</h1>
     <div className="mt-8 w-full max-w-md flex flex-wrap justify-center gap-x-3 gap-y-5">
       {group.members.filter((m) => m.is_guest).map((member) => (
@@ -267,7 +267,7 @@ export const SharedGroupView = ({ code }: { code: string }) => {
         <div className="mx-auto max-w-2xl">
           <div className="flex items-center gap-3">
             <Owl className="h-11 w-[38px]" />
-            <h1 className="min-w-0 text-3xl font-black italic uppercase tracking-tighter leading-none line-clamp-2 break-words">{group.name}</h1>
+            <h1 className="min-w-0 text-3xl font-black italic uppercase tracking-tighter leading-none line-clamp-2 [overflow-wrap:anywhere]">{group.name}</h1>
           </div>
           {me && (
             <div className="mt-6">

@@ -210,9 +210,9 @@ function ExpenseListItem({
           <Banknote className="h-5 w-5 text-black" />
         </div>
 
-        {/* Payment Description */}
-        <div className="flex-1 min-w-0">
-          <p className="text-base text-gray-700">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <div className="min-w-0 flex-1 basis-24">
+          <p className="break-words text-base text-gray-700">
             <span className={cn("font-semibold", isPayer && "text-black")}>
               {payerName}
             </span>
@@ -224,7 +224,8 @@ function ExpenseListItem({
         </div>
 
         {/* No sign: getting money back is no gain, and paying it is no cost. */}
-        <p className="shrink-0 text-lg font-bold">{formatMoney(paymentAmount, expense.currency)}</p>
+        <p className="ml-auto text-lg font-bold">{formatMoney(paymentAmount, expense.currency)}</p>
+        </div>
       </button>
     )
   }
@@ -241,20 +242,21 @@ function ExpenseListItem({
         <Icon className="h-6 w-6" />
       </div>
 
-      {/* Middle Content */}
-      <div className="flex-1 min-w-0">
-        <p className="font-bold text-base truncate mb-1">
+      {/* A large amount goes below the name, instead of leaving no room for it. */}
+      <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+      <div className="min-w-0 flex-1 basis-24">
+        <p className="font-bold text-base line-clamp-2 [overflow-wrap:anywhere] mb-1">
           {expense.description}
         </p>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           {expense.isWaiting && <CloudOff className="h-3.5 w-3.5 shrink-0 text-black" strokeWidth={2.5} aria-label="Not sent yet" />}
-          <span className="truncate">{whoPaid(expense, currentUserId)} paid {formatMoney(expense.amount, expense.currency)}</span>
+          <span className="min-w-0 break-words">{whoPaid(expense, currentUserId)} paid {formatMoney(expense.amount, expense.currency)}</span>
         </p>
         {foundItem && <p className="truncate text-sm font-semibold">{foundItem}</p>}
       </div>
 
       {/* Right Content */}
-      <div className="flex flex-col items-end ml-2 shrink-0">
+      <div className="ml-auto flex flex-col items-end">
         {amount === 0 ? (
           <p className="text-xs font-medium text-muted-foreground">
             {isInvolved(expense, currentUserId) ? "you're even" : "not involved"}
@@ -279,6 +281,7 @@ function ExpenseListItem({
             </p>
           </>
         )}
+      </div>
       </div>
     </button>
   )

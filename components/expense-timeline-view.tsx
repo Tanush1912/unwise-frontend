@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation"
 import { CacheSnapshot, WindowVirtualizer, WindowVirtualizerHandle } from "virtua"
 import { savedPlace, savePlace } from "@/lib/place"
 import { cn } from "@/lib/utils"
-import { formatMoney } from "@/lib/currency"
+import { fitMoney, formatMoney } from "@/lib/currency"
 import { isInvolved, whoPaid } from "@/lib/search"
 import { dayName } from "@/components/expense-list-view"
 import { ChangeLine, changesOf } from "@/components/bill-history"
@@ -301,7 +301,7 @@ function TimelineItem({
         {/* Expense details */}
         <div className="bg-white border-2 border-black rounded-xl p-4">
           <div className="flex flex-wrap items-start justify-between gap-x-4 mb-2">
-            <div className="min-w-0 flex-1 basis-24 break-words">
+            <div className="min-w-0 flex-1 basis-24 [overflow-wrap:anywhere]">
               {isRepayment ? (
                 <>
                   <h3 className="font-bold text-lg mb-1">
@@ -320,7 +320,7 @@ function TimelineItem({
                 </>
               )}
             </div>
-            <div className="text-right whitespace-nowrap">
+            <div className="ml-auto text-right whitespace-nowrap">
               {isGroupView ? (
                 <p className="font-bold text-xl text-black">
                   {formatMoney(expense.amount, expense.currency)}
@@ -333,8 +333,9 @@ function TimelineItem({
                     </p>
                   ) : (
                     <p
+                      style={fitMoney([`+${formatMoney(isRepayment ? expense.amount : amount, expense.currency)}`], 20, "9.5rem")}
                       className={cn(
-                        "font-bold text-xl",
+                        "font-bold leading-snug",
                         isRepayment
                           ? "text-black"
                           : isOwed
@@ -350,7 +351,7 @@ function TimelineItem({
             </div>
           </div>
 
-          {memory?.place && <p className="mt-2 flex items-center gap-1.5 font-bold"><MapPin className="h-4 w-4 shrink-0" strokeWidth={2.5} /> <span className="min-w-0 break-words">{memory.place}</span></p>}
+          {memory?.place && <p className="mt-2 flex items-center gap-1.5 font-bold"><MapPin className="h-4 w-4 shrink-0" strokeWidth={2.5} /> <span className="min-w-0 [overflow-wrap:anywhere]">{memory.place}</span></p>}
           {memory?.note && <p className="mt-2 line-clamp-4 whitespace-pre-wrap break-words font-medium">{memory.note}</p>}
           {!!memory?.photos.length && (
             <div className="mt-3 grid grid-cols-3 gap-2">
@@ -370,7 +371,7 @@ function TimelineItem({
               <p className="text-xs font-semibold text-muted-foreground mb-1">
                 {isGroupView ? "Breakdown" : amount === 0 ? "Breakdown" : isOwed ? "You lent" : "You borrowed"}
               </p>
-              <p className="text-sm font-medium">
+              <p className="text-sm font-medium [overflow-wrap:anywhere]">
                 {expense.splits
                   .map((s: { userName: string; amount: number }) => `${s.userName}: ${formatMoney(s.amount, expense.currency)}`)
                   .join(", ")}
