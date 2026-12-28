@@ -275,6 +275,7 @@ const DEMO_WRAPPED: Record<string, Wrapped> = {
   "g-trip": {
     offer: "ready",
     offer_key: "demo",
+    group_type: "TRIP",
     bills: 4,
     from: daysAgo(12).slice(0, 10),
     to: daysAgo(9).slice(0, 10),

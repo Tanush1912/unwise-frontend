@@ -123,8 +123,9 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
   const answerTrip = useAnswerTrip(groupId ?? "")
   const showStory = useShowStory(groupId ?? "")
   const [isCodeOpen, setIsCodeOpen] = useState(false)
-  const [seenTrip, setSeenTrip] = useState<string | null>(null)
-  const offer = hasStory(wrapped) && wrapped.offer_key !== seenTrip ? wrapped.offer : undefined
+  /** Every offer that was put away, because an older one can come back after a newer one. */
+  const [seenOffers, setSeenOffers] = useState<string[]>([])
+  const offer = hasStory(wrapped) && !seenOffers.includes(wrapped.offer_key ?? "") ? wrapped.offer : undefined
 
   useEffect(() => {
     if (data && groupId) rememberGroup(groupId)
@@ -132,7 +133,7 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
   useEffect(() => {
     try {
-      setSeenTrip(localStorage.getItem(wrappedSeenKey(groupId)))
+      setSeenOffers(localStorage.getItem(wrappedSeenKey(groupId))?.split(",") ?? [])
     } catch {
       // Private windows can refuse storage. The story is offered again.
     }
@@ -140,9 +141,10 @@ export const GroupDetailsPage = ({ groupId }: { groupId?: string }) => {
 
   const markTripSeen = () => {
     if (!wrapped?.offer_key) return
-    setSeenTrip(wrapped.offer_key)
+    const seen = [...seenOffers, wrapped.offer_key].slice(-10)
+    setSeenOffers(seen)
     try {
-      localStorage.setItem(wrappedSeenKey(groupId), wrapped.offer_key)
+      localStorage.setItem(wrappedSeenKey(groupId), seen.join(","))
     } catch {
       // It stays away until the page is opened again.
     }
