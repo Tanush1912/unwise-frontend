@@ -563,7 +563,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
       if (saved.total_amount !== total) toast.info(`Someone else saved this first, for ${formatMoney(saved.total_amount, saved.currency)}`)
       else toast.success(expenseId ? "Expense updated!" : "Expense added!")
       // The expense is saved either way, and the place can still be added later.
-      if (place && !expenseId) await saveMemory(saved.id, { place }).catch(() => {})
+      if (place && !expenseId) await saveMemory(saved.id, { place, only_first: true }).catch(() => {})
       // It is accepted already. This only stops it from coming back if the expense is deleted later.
       if (suggestion) authFetch(`/api/groups/${internalGroupId}/suggestions/${suggestion.id}`, { method: "DELETE" }).catch(() => {})
       // Also when it was saved a bit differently from what they picked.
@@ -903,7 +903,7 @@ export const AddExpenseFlow = ({ groupId: initialGroupId, expenseId, payerId, wi
               </Button>
             )}
           </DrawerHeader>
-          <div className="overflow-y-auto p-4">
+          <div inert={isSaving} className="overflow-y-auto p-4">
             {receiptStep === "upload" && (
               <ReceiptUpload onUploaded={handleReceiptUploaded} />
             )}

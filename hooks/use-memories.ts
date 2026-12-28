@@ -37,7 +37,8 @@ export const memoriesQuery = (groupId?: string) => ({
 
 export const useMemories = (groupId?: string) => useQuery({ ...memoriesQuery(groupId), enabled: !!groupId, retry: false })
 
-export const saveMemory = (expenseId: string, memory: { place?: string; note?: string }) =>
+/** With `only_first`, whatever someone has written there already stays. */
+export const saveMemory = (expenseId: string, memory: { place?: string; note?: string; only_first?: boolean }) =>
   send(`/api/expenses/${expenseId}/memory`, { method: "PUT", body: JSON.stringify(memory) })
 
 export const useSaveMemory = (groupId: string, expenseId: string) => {

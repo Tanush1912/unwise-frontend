@@ -82,11 +82,14 @@ export const CloseTab = ({ tabId, tiles: allTiles, version, group, onBack }: Clo
     setStep("matching")
     try {
       const matched = Object.entries(await matchTab(group.id, items)).map(([line, id]) => ({ line, tile: tiles.find((t) => t.id === id) }))
-      // Equal plates are often printed on one line, and only one of them is matched then.
+      // Equal plates are often printed on one line, like "2 x Nachos", and only one of them is matched then. Without
+      // a number it stays at that one: the others are listed as missing, instead of paying for something unasked.
       setTilesOf(Object.fromEntries(matched.flatMap(({ line, tile }) => {
         if (!tile) return []
         const isOnlyLine = matched.filter((other) => other.tile && dishOf(other.tile) === dishOf(tile)).length === 1
-        return [[line, isOnlyLine ? tiles.filter((t) => dishOf(t) === dishOf(tile)).map((t) => t.id) : [tile.id]]]
+        const printed = Number(/^\s*(\d{1,2})\s*[x×]?\s/i.exec(items[Number(line)].name)?.[1] ?? 1)
+        const others = isOnlyLine ? tiles.filter((t) => t.id !== tile.id && dishOf(t) === dishOf(tile)) : []
+        return [[line, [tile, ...others].slice(0, Math.max(1, printed)).map((t) => t.id)]]
       })))
     } catch {
       // Every line can still be matched by hand.

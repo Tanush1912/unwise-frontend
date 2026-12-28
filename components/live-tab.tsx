@@ -296,7 +296,8 @@ export const LiveTab = ({ source, title, meId, actions, footer, closed }: LiveTa
                   if (!asking) return
                   const name = asking.name.replace(/ \d+$/, "")
                   const own = asking.is_shared ? tiles.find((t) => !t.is_shared && t.name.toLowerCase() === name.toLowerCase()) : asking
-                  if (!own) return order({ name, emoji: asking.emoji, kind: asking.kind, is_shared: false }, () => setAsking(null))
+                  // It can be there from a first try whose answer was lost. Then this is still the same order.
+                  if (!own || own.id === orderRef.current?.id) return order({ name, emoji: asking.emoji, kind: asking.kind, is_shared: false }, () => setAsking(null))
                   change(own.id, people, 1)
                   setAsking(null)
                 }}
