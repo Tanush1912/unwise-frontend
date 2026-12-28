@@ -13,7 +13,7 @@ export interface WrappedFacts {
   is_estimate: boolean
   total: number
   people: number
-  /** Whole months, like "2026-03", when it is a long story. */
+  /** Whole months, like "2026-03", or years, when it is a long story. */
   days: { date: string; amount: number }[]
   /** Every bill with its time, when all of them are from one night. */
   night?: { time?: string; name: string; amount: number }[]

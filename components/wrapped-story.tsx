@@ -62,10 +62,12 @@ const dateRange = (from: string, to: string) => {
 }
 
 const dayCount = ({ from, to }: WrappedFacts) => differenceInCalendarDays(parseISO(to), parseISO(from)) + 1
-const hasMonths = (facts: WrappedFacts) => facts.days[0]?.date.length === "2026-03".length
+/** Whole months, or years when it has two of the same month. */
+const hasMonths = (facts: WrappedFacts) => (facts.days[0]?.date.length ?? 10) <= "2026-03".length
+const hasYears = (facts: WrappedFacts) => facts.days[0]?.date.length === "2026".length
 /** Within a week the weekday says enough, and in a year the month does. */
 const dayName = (facts: WrappedFacts, date: string, isShort = false) =>
-  hasMonths(facts) ? format(parseISO(`${date}-01`), !isShort ? "MMMM" : facts.days.length > 8 ? "MMMMM" : "MMM") : format(parseISO(date), dayCount(facts) <= 7 ? (isShort ? "EEE" : "EEEE") : (isShort ? "d MMM" : "d MMMM"))
+  hasYears(facts) ? date : hasMonths(facts) ? format(parseISO(`${date}-01`), !isShort ? "MMMM" : facts.days.length > 8 ? "MMMMM" : "MMM") : format(parseISO(date), dayCount(facts) <= 7 ? (isShort ? "EEE" : "EEEE") : (isShort ? "d MMM" : "d MMMM"))
 
 const Intro = ({ title, facts }: CardProps) => (
   <div className={cn(CARD, "bg-black text-white text-center")}>
@@ -412,7 +414,7 @@ export const WrappedStory = ({ title, facts, members, stops: givenStops = NO_STO
   const rows: Row[] = [
     { label: "Spent", value: isMoneyHidden ? HIDDEN_AMOUNT : (facts.is_estimate ? "≈" : "") + formatMoney(facts.total, facts.currency, 0), isAmount: true },
     ...(facts.top_payer ? [{ label: "Paid the most", value: nameOf(facts.top_payer) }] : []),
-    ...(facts.worst_day && !facts.night ? [{ label: hasMonths(facts) ? "Worst month" : "Worst day", value: dayName(facts, facts.worst_day) }] : []),
+    ...(facts.worst_day && !facts.night ? [{ label: hasYears(facts) ? "Worst year" : hasMonths(facts) ? "Worst month" : "Worst day", value: dayName(facts, facts.worst_day) }] : []),
     ...(facts.never_paid ? [{ label: "Missing wallet", value: `${nameOf(facts.never_paid.user_id)}'s`, canLeaveOut: true }] : []),
   ].filter(({ label }) => !leftOut.includes(label))
   const rowsKey = JSON.stringify(rows)
